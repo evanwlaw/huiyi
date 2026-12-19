@@ -31,7 +31,10 @@ Then open the address Vite prints (usually http://localhost:5173).
 
 Tests: `pytest` for the pipeline. In `web/`, `npm test` runs the learning
 logic tests and `npm run e2e` runs the browser tests; the first time, run
-`npx playwright install chromium`.
+`npx playwright install chromium`. `npm run e2e:webkit` runs them in
+WebKit, Safari's engine (first run `npx playwright install webkit`), and
+`npm run ui-pinyin` checks the interface's pinyin against the dictionary.
+The visual design is described in [interface](docs/interface.md).
 
 Evaluations, each described in the [learning
 design](docs/learning-design.md):
