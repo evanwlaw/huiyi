@@ -29,3 +29,7 @@ data/review/
 
 # Generated app data (rebuilt by python -m pipeline.mvp)
 data/build/mvp/
+
+# Design kit (kept local: its reference images are unlicensed placeholders;
+# the implemented design is described in docs/interface.md)
+docs/design/

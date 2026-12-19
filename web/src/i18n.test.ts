@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { hanCount, hanSet, mergeGuards, NO_GUARD, plain, render, TextContext, useTextAvoiding, type TextSettings } from './i18n.tsx'
 import { ALTERNATIVES, MESSAGES, type MessageKey } from './messages.ts'
-import { type Language } from './prefs.ts'
+import { DEFAULT_PREFERENCES, type Language } from './prefs.ts'
+import { SettingsPage } from './settings.tsx'
 
 const keys = Object.keys(MESSAGES) as MessageKey[]
 const placeholders = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]))].sort()
@@ -98,6 +99,20 @@ describe('the assessment guard', () => {
     expect(rt(markup(render('nav.home', settings({ avoid: hanSet('首') }))))).toEqual(['主zhǔ', '页yè'])
     expect(markup(render('nav.home', settings({ avoid: hanSet('首页起') })))).toBe('<div>Home</div>')
     expect(rt(markup(render('nav.search', settings({ avoid: hanSet('首') }))))).toEqual(['搜sōu', '索suǒ'])
+  })
+
+  it('keeps the Settings sample and language buttons safe while a card is paused', () => {
+    const page = createElement(SettingsPage, { preferences: DEFAULT_PREFERENCES, onPreferences: () => {} })
+    const reading = settings({ withhold: hanSet('字学') })
+    const html = markup(createElement(TextContext.Provider, { value: reading }, page))
+    expect(html).toContain('书<rt>shū</rt>')
+    expect(html).not.toMatch(/[字学]<rt/)
+    for (const character of '字中文拼音的') {
+      const choice = settings({ avoid: hanSet(character), withhold: hanSet(character) })
+      const guarded = markup(createElement(TextContext.Provider, { value: choice }, page))
+      expect(guarded).not.toContain(character)
+      expect(guarded).not.toContain('Pinyin placement')
+    }
   })
 
   it('has no effect in English', () => {

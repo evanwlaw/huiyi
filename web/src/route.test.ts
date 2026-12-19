@@ -11,16 +11,26 @@ describe('routes', () => {
     expect(parseRoute('#/search?q=yin%20hang')).toEqual({ page: 'search', query: 'yin hang' })
     expect(parseRoute('#/about')).toEqual({ page: 'about' })
     expect(parseRoute('#/placement')).toEqual({ page: 'placement' })
+    expect(parseRoute('#/settings')).toEqual({ page: 'settings' })
+  })
+
+  it('recovers from incomplete percent escapes in links', () => {
+    expect(parseRoute('#/word/%E9%93')).toEqual({ page: 'home' })
+    expect(parseRoute('#/character/%')).toEqual({ page: 'home' })
+    expect(parseRoute('#/search?q=50%25')).toEqual({ page: 'search', query: '50%' })
   })
 
   it('round-trip through href', () => {
     const routes: Route[] = [
       { page: 'home' },
+      { page: 'practice' },
       { page: 'search', query: '银行 hang' },
       { page: 'word', word: '银行' },
       { page: 'character', character: '行' },
       { page: 'about' },
+      { page: 'sources' },
       { page: 'placement' },
+      { page: 'settings' },
     ]
     for (const route of routes) expect(parseRoute(href(route))).toEqual(route)
   })

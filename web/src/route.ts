@@ -1,28 +1,40 @@
 // Pages by the URL's hash, so the app stays a set of static files:
-// #/ home and sessions, #/search?q=, #/word/银行, #/character/行, #/about,
-// #/placement.
+// #/ home, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行, #/about, #/sources,
+// #/placement, #/settings.
 
 import { useEffect, useState } from 'react'
 
 export type Route =
   | { page: 'home' }
+  | { page: 'practice' }
   | { page: 'search'; query: string }
   | { page: 'word'; word: string }
   | { page: 'character'; character: string }
   | { page: 'about' }
+  | { page: 'sources' }
   | { page: 'placement' }
+  | { page: 'settings' }
 
 /** A location hash in ('#/word/%E9%93%B6%E8%A1%8C'); the page it names out. Anything unknown is home. */
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
   const [head, ...rest] = path.split('/')
   const [name, queryString = ''] = head.split('?')
-  const value = decodeURIComponent(rest.join('/'))
+  if (name === 'practice') return { page: 'practice' }
   if (name === 'search') return { page: 'search', query: new URLSearchParams(queryString).get('q') ?? '' }
-  if (name === 'word' && value) return { page: 'word', word: value }
-  if (name === 'character' && value) return { page: 'character', character: value }
+  if (name === 'word' || name === 'character') {
+    try {
+      const value = decodeURIComponent(rest.join('/'))
+      if (value) return name === 'word' ? { page: 'word', word: value } : { page: 'character', character: value }
+    } catch {
+      // A malformed percent escape in a shared link should not break the app.
+      return { page: 'home' }
+    }
+  }
+  if (name === 'sources') return { page: 'sources' }
   if (name === 'about') return { page: 'about' }
   if (name === 'placement') return { page: 'placement' }
+  if (name === 'settings') return { page: 'settings' }
   return { page: 'home' }
 }
 
