@@ -39,11 +39,6 @@ export function key(character: string): Shortcut {
   return { keys: [character.toLowerCase()], label: character.toUpperCase() }
 }
 
-/** Number shortcuts for answers in a row, by position: 1, 2, 3... */
-export function position(index: number): Shortcut {
-  return key(String(index + 1))
-}
-
 export function characterKey(shortcut: Shortcut): boolean {
   return shortcut.keys.every((value) => value.length === 1 && value !== ' ')
 }

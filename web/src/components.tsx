@@ -1,10 +1,11 @@
 // Pieces shared by the cards and pages.
 
 import { useContext, useRef, type ReactNode } from 'react'
+import { Controls } from './controls.tsx'
 import { useText } from './i18n.tsx'
-import { Keycap } from './keycaps.tsx'
+import { Keycap, vocabularyKey } from './keycaps.tsx'
 import { href } from './route.ts'
-import { CharacterShortcuts, key, useShortcut, type Shortcut } from './keys.ts'
+import { CharacterShortcuts, KeyboardContext, key, useShortcut } from './keys.ts'
 import { Icon } from './icons.tsx'
 import type { MessageKey } from './messages.ts'
 import type { Role } from './model/journal.ts'
@@ -234,69 +235,65 @@ export function ReadingContext({ word }: { word: LessonWord }) {
   return word.context ? <p className="note context">{t('answer.context', { context: <span lang="zh-CN">{word.context}</span> })}</p> : null
 }
 
-/** A keyboard hint on a control; hidden on touch screens. */
-export function Kbd({ shortcut }: { shortcut?: Shortcut }) {
-  if (!shortcut) return null
-  return (
-    <kbd className="kbd" aria-hidden="true">
-      {shortcut.label}
-    </kbd>
-  )
-}
-
-/** The answer side for a word: pinyin, meaning, traditional form if different, dictionary entries. */
-export function Answer({ word }: { word: LessonWord }) {
+/**
+ * The answer side under a word: meaning, accepted alternatives and the
+ * traditional form if different. The pinyin sits over the characters
+ * (WordHanzi); only a word whose reading does not fit there shows it here.
+ * Entries follow separately.
+ */
+export function Answer({ word, study = false }: { word: LessonWord; study?: boolean }) {
+  const { t, s } = useText()
   return (
     <div className="answer">
-      <div className="pronunciation">
-        <span className="pinyin">{word.display}</span>
-      </div>
-      {word.alternatives && <p className="note">Also correct here: {word.alternatives.join(' or ')}</p>}
-      <p className="meaning">{word.meaning}</p>
-      {word.traditional && (
-        <p className="traditional-line">
-          Traditional <span lang="zh-TW">{word.traditional}</span>
-        </p>
+      {answerSyllables(word) === null && (
+        <div className="pronunciation">
+          <span className="pinyin" lang="zh-Latn-pinyin">{word.display}</span>
+        </div>
       )}
-      <Entries word={word} />
+      {study && <h2 className="support-label">{t('answer.meaning')}</h2>}
+      {word.alternatives && <p className="note">{t('answer.alternatives', { alternatives: word.alternatives.join(s('answer.or')) })}</p>}
+      <p className="meaning" lang="en">{word.meaning}</p>
+      {word.traditional && (
+        <p className="traditional-line">{t('answer.traditional', { forms: <span lang="zh-TW">{word.traditional}</span> })}</p>
+      )}
     </div>
   )
 }
 
 export interface Choice {
-  label: string
-  hint?: string
+  label: ReactNode
+  hint?: ReactNode
   onClick: () => void
   tone?: 'good' | 'bad' | 'primary'
-  shortcut?: Shortcut
+  primary?: boolean
   lang?: string
+  /** A stable identity when labels are elements. */
+  id?: string
 }
 
 function ChoiceButton({ choice }: { choice: Choice }) {
-  useShortcut(choice.shortcut, choice.onClick)
   return (
     <button type="button" className={`choice ${choice.tone ?? ''}`} onClick={choice.onClick}>
       <span className="choice-label" lang={choice.lang}>
         {choice.label}
       </span>
       {choice.hint && <small>{choice.hint}</small>}
-      <Kbd shortcut={choice.shortcut} />
     </button>
   )
 }
 
-/** Answer buttons in a row, each with its keyboard shortcut. */
 export function Choices({ choices }: { choices: Choice[] }) {
   return (
-    <div className="choices">
-      {choices.map((choice) => (
-        <ChoiceButton key={choice.label} choice={choice} />
-      ))}
-    </div>
+    <Controls key={choices.map(choice => choice.id).join('|')}
+      primary={choices.findIndex(choice => choice.primary)} reveal={choices.some(choice => choice.id === 'show')}>
+      <div className="choices">
+        {choices.map((choice, index) => (
+          <ChoiceButton key={choice.id ?? index} choice={choice} />
+        ))}
+      </div>
+    </Controls>
   )
 }
-
-const NEW_WORD_KEY = key('N')
 
 /**
  * "New word to me": the vocabulary answer, given on the answer side instead
@@ -304,14 +301,18 @@ const NEW_WORD_KEY = key('N')
  * marked new (the "known" vocabulary answer).
  */
 export function NewWordToggle({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
-  useShortcut(NEW_WORD_KEY, () => onChange(!checked))
+  const { t } = useText()
+  const { scheme, layout } = useContext(KeyboardContext)
+  const shortcuts = useContext(CharacterShortcuts)
+  const shortcut = scheme === 'both' ? { keys: ['n', 'q'], label: 'N / Q' } : key(vocabularyKey[scheme])
+  useShortcut(shortcut, () => onChange(!checked), true, true)
   return (
     <label className={`toggle ${checked ? 'on' : ''}`}>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <input type="checkbox" aria-keyshortcuts={shortcuts ? vocabularyKey[layout] : undefined}
+        checked={checked} onChange={(event) => onChange(event.target.checked)} />
       <span>
-        New word to me <small>I don't know it by ear</small>
+        {t('newWord.label')} {shortcuts && <Keycap name={vocabularyKey[layout]} decorative />} <small>{t('newWord.hint')}</small>
       </span>
-      <Kbd shortcut={NEW_WORD_KEY} />
     </label>
   )
 }

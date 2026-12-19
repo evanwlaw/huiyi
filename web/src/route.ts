@@ -59,12 +59,18 @@ export function navigate(route: Route): void {
 }
 
 /** The current page, updated when the hash changes. */
-export function useRoute(): Route {
+export function useRoute(): [Route, (route: Route) => void] {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash))
   useEffect(() => {
     const update = () => setRoute(parseRoute(window.location.hash))
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
-  return route
+  // Commit the new URL and the card together. Waiting for hashchange
+  // would leave Home listening to the first key intended for the card.
+  function openPage(next: Route) {
+    window.history.pushState(null, '', href(next))
+    setRoute(next)
+  }
+  return [route, openPage]
 }
