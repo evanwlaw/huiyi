@@ -395,6 +395,12 @@ def test_check_shiberu_rejects_non_numeric_frequency() -> None:
         download.check_shiberu(SHIBERU_SAMPLE.replace("650", "lots"), 1)
 
 
+@pytest.mark.parametrize("frequency", ["-1", "nan", "inf"])
+def test_check_shiberu_rejects_invalid_frequency(frequency: str) -> None:
+    with pytest.raises(ValueError, match="line 3: frequency"):
+        download.check_shiberu(SHIBERU_SAMPLE.replace("25237.616", frequency), 1)
+
+
 def test_check_shiberu_rejects_too_few() -> None:
     with pytest.raises(ValueError, match="7 words"):
         download.check_shiberu(SHIBERU_SAMPLE, min_entries=8)

@@ -19,6 +19,7 @@ Notes:
 
 from __future__ import annotations
 
+import math
 from typing import TypedDict
 
 HEADER = ("rank", "lemma", "per_million")
@@ -28,6 +29,19 @@ class ShiberuWord(TypedDict):
     word: str
     rank: int
     per_million: float
+
+
+def parse_frequency(text: str) -> float:
+    """Accept only frequencies that can be represented in the JSON export."""
+    try:
+        frequency = float(text)
+    except ValueError as error:
+        raise ValueError(f"frequency is not a number: {text!r}") from error
+    if not math.isfinite(frequency):
+        raise ValueError(f"frequency is not finite: {text!r}")
+    if frequency < 0:
+        raise ValueError(f"frequency is negative: {text!r}")
+    return frequency
 
 
 def parse_line(line: str) -> ShiberuWord:
@@ -45,13 +59,7 @@ def parse_line(line: str) -> ShiberuWord:
         raise ValueError(f"rank is not a positive whole number: {line!r}")
     if not word.strip():
         raise ValueError(f"empty word: {line!r}")
-    try:
-        per_million = float(per_million_text)
-    except ValueError as error:
-        raise ValueError(f"frequency is not a number: {line!r}") from error
-    if per_million < 0:
-        raise ValueError(f"frequency is negative: {line!r}")
-    return {"word": word, "rank": int(rank_text), "per_million": per_million}
+    return {"word": word, "rank": int(rank_text), "per_million": parse_frequency(per_million_text)}
 
 
 def parse_shiberu(text: str) -> list[ShiberuWord]:

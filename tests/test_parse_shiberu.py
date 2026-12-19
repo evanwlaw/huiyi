@@ -95,6 +95,8 @@ def test_parse_line_strips_crlf() -> None:
         ("319\t\t312.022", "empty word"),
         ("319\t行\tlots", "not a number"),
         ("319\t行\t-1", "negative"),
+        ("319\t行\tNaN", "not finite"),
+        ("319\t行\t1e999", "not finite"),
     ],
 )
 def test_parse_line_rejects_bad_rows(line: str, message: str) -> None:

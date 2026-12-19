@@ -40,6 +40,8 @@ from typing import Any, Callable
 
 import requests
 
+from pipeline.parse_shiberu import HEADER as SHIBERU_COLUMNS, parse_frequency
+
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
 MANIFEST_NAME = "sources.json"
 USER_AGENT = "huiyi-data-pipeline/0.1"
@@ -98,7 +100,7 @@ HSK_CHARACTERS = HskFile(
 )
 
 SHIBERU_BASE_URL = "https://shiberu.app/data/frequency/"
-SHIBERU_HEADER = "rank\tlemma\tper_million"
+SHIBERU_HEADER = "\t".join(SHIBERU_COLUMNS)
 
 
 @dataclass(frozen=True)
@@ -273,11 +275,9 @@ def check_shiberu(text: str, min_entries: int) -> int:
         if rank != str(entries + 1):
             raise ValueError(f"Shiberu line {line_number}: rank {rank!r} out of order")
         try:
-            float(per_million)
+            parse_frequency(per_million)
         except ValueError as error:
-            raise ValueError(
-                f"Shiberu line {line_number}: frequency {per_million!r} is not a number"
-            ) from error
+            raise ValueError(f"Shiberu line {line_number}: {error}") from error
         entries += 1
     if entries < min_entries:
         raise ValueError(f"Shiberu list has {entries} words, expected >= {min_entries}")
