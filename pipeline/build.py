@@ -62,7 +62,7 @@ from pipeline.characters import (
     character_problems,
     unmatched_words,
 )
-from pipeline.download import RAW_DIR, save_atomic
+from pipeline.download import RAW_DIR, save_atomic, sha256_hex as sha256
 from pipeline.learning_use import (
     ExerciseUse,
     LearningRow,
@@ -77,6 +77,7 @@ from pipeline.merge import (
     TraditionalFrequency,
     WordReading,
     WordRecord,
+    unique_in_order,
 )
 from pipeline.parse_cedict import parse_cedict
 from pipeline.parse_hsk import parse_hsk_characters
@@ -291,7 +292,7 @@ def common_words(record: ExportCharacter, words: dict[str, ExportWord]) -> list[
     COMMON_WORD_CUTOFF, by rank; if none qualify, the first non-reference word.
     Used to check the export; the app owns the real setting.
     """
-    listed = unique([entry["word"] for entry in record["words"]])
+    listed = unique_in_order(entry["word"] for entry in record["words"])
     eligible = [word for word in listed if words[word]["learning_use"] != "reference"]
     ranked = [
         word
@@ -300,11 +301,6 @@ def common_words(record: ExportCharacter, words: dict[str, ExportWord]) -> list[
     ]
     ranked.sort(key=lambda word: words[word]["frequency_rank"])  # type: ignore[arg-type, return-value]
     return ranked[:COMMON_WORD_CAP] or eligible[:1]
-
-
-def unique(items: list[str]) -> list[str]:
-    """Items in, the same items without repeats out, first occurrence kept."""
-    return list(dict.fromkeys(items))
 
 
 # --- checks -------------------------------------------------------------
@@ -372,11 +368,6 @@ def to_json(records: Any) -> bytes:
         lines = [f"{dump(key)}:{dump(value)}" for key, value in records.items()]
         return ("{\n" + ",\n".join(lines) + "\n}\n").encode("utf-8")
     return ("[\n" + ",\n".join(dump(record) for record in records) + "\n]\n").encode("utf-8")
-
-
-def sha256(data: bytes) -> str:
-    """Bytes in, their SHA-256 hex digest out."""
-    return hashlib.sha256(data).hexdigest()
 
 
 def code_hash(files: list[Path]) -> str:
