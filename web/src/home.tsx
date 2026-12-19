@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { OtherTab, SaveError } from './components.tsx'
 import { useText } from './i18n.tsx'
 import { Icon, type IconName } from './icons.tsx'
@@ -66,6 +66,24 @@ function HomeAction({ mode, resume, reason, onStart }: {
 
 const MINUTE = 60_000
 
+function NextReview({ remaining }: { remaining: number }) {
+  const { t } = useText()
+  const total = Math.ceil(remaining / MINUTE)
+  const days = Math.floor(total / 1440)
+  const hours = Math.floor(total / 60) % 24
+  const minutes = total % 60
+  const time = (
+    <span className="review-time">
+      {days > 0 && t('home.days', { count: days })}
+      {days > 0 && hours > 0 && ' '}
+      {hours > 0 && t('home.hours', { count: hours })}
+      {total >= 60 && minutes > 0 && ' '}
+      {minutes > 0 && t('home.minutes', { count: minutes })}
+    </span>
+  )
+  return <span className="next-review">{t('home.nextReview', { time })}</span>
+}
+
 export function Home({
   data,
   state,
@@ -92,8 +110,22 @@ export function Home({
   onReset: () => void
 }) {
   const { t, s } = useText()
+  // Due times and the pronunciation exposure window can pass with Home open.
+  const [, refresh] = useState(0)
   const now = Date.now()
   const figures = progress(state, data, now)
+  const remaining = figures.nextDueAt === null ? null : figures.nextDueAt - now
+  useEffect(() => {
+    const update = () => refresh(n => n + 1)
+    // Align ticks to the countdown so the final tick lands on the due time.
+    const delay = remaining === null ? MINUTE : remaining % MINUTE || MINUTE
+    const timer = window.setTimeout(update, delay)
+    window.addEventListener('focus', update)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', update)
+    }
+  }, [now, remaining])
   const exposure = includePreviews(recentExposure(log, data, now), now)
   const plan = startSession(state, data, now, DEFAULT_SETTINGS, exposure)
   const guided = paused?.mode === 'guided' ? paused : plan
@@ -158,7 +190,9 @@ export function Home({
             <>
               {figures.lessonsDone === 0 && <p className="welcome-guide">{t('home.guide')}</p>}
               <p className="today">
-                {t('home.lessons', { lessons: lessonsToday })} · {t('home.reviews', { reviews: reviewsToday })}
+                {t('home.lessons', { lessons: lessonsToday })} · {reviewsToday === 0 && remaining !== null
+                  ? <NextReview remaining={remaining} />
+                  : t('home.reviews', { reviews: reviewsToday })}
                 {waiting > 0 && t('home.waiting', { waiting })}
               </p>
               <div className="home-actions">

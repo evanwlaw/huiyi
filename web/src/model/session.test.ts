@@ -148,6 +148,21 @@ describe('afterAnswer', () => {
 })
 
 describe('progress', () => {
+  it('counts down only to an active, current review that the learner can answer', () => {
+    const state = emptyState()
+    expect(progress(state, DATA, START).nextDueAt).toBeNull()
+    applyEvent(state, lessonEvent(1, 'read_correct'))
+    // Tomorrow's choice needs another character. Neither a retired meaning nor an old reading counts.
+    state.cards.set('meaning|的|de5', cardAtStep(MASTERED_STEP, START - 15 * DAY_MS))
+    state.cards.set('read|了|liao3', cardAtStep(0, START))
+    expect(progress(state, DATA, START)).toMatchObject({ dueNow: 0, nextDueAt: START + 3 * DAY_MS })
+    applyEvent(state, lessonEvent(2, 'read_correct'))
+    expect(progress(state, DATA, START).nextDueAt).toBe(START + DAY_MS)
+    const tomorrow = START + DAY_MS
+    expect(progress(state, DATA, tomorrow).dueNow).toBe(dueItems(state, DATA, tomorrow).length)
+    expect(progress(state, DATA, START + 3 * DAY_MS)).toMatchObject({ dueNow: 4, nextDueAt: null })
+  })
+
   it('separates what has been introduced from what has been mastered', () => {
     const state = replay([...firstLessons(7), readEvent('不是', 'got', START, true)])
     state.cards.set(cardKey('read', '我', 'wo3'), cardAtStep(3, START))

@@ -986,6 +986,13 @@ button.link {
   margin: 0 0 var(--space-4);
   font-size: 15px;
 }
+.next-review {
+  display: inline-block;
+  max-width: 100%;
+}
+.review-time {
+  white-space: nowrap;
+}
 .welcome .note {
   margin: var(--space-3) 0 0;
 }

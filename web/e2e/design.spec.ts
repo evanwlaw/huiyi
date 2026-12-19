@@ -1032,6 +1032,26 @@ test('home actions fill narrow banners and keep the resume label beside Space an
   await page.context().close()
 })
 
+test('home countdown changes on minute boundaries and enables review at the deadline', async ({ page }) => {
+  await page.clock.install({ time: START - 1000 })
+  await page.clock.pauseAt(START)
+  const at = new Date(START - 3 * 86_400_000 + 134 * 60_000 + 15_000).toISOString()
+  await page.addInitScript(event => localStorage.setItem('huiyi.events.v1', JSON.stringify([event])),
+    { at, kind: 'lesson', lesson: 1, word: '的', pinyin: 'de5', readings: ['的|de5'], recognition: 'read_correct' })
+  await page.goto('/')
+  const countdown = page.locator('.next-review')
+  await expect(page.locator('.today')).toHaveText('10 lessons available · Next review in 2h 15m.')
+  await page.clock.fastForward(15_000)
+  await expect(countdown).toHaveText('Next review in 2h 14m.')
+  await page.clock.fastForward(133 * 60_000)
+  await expect(countdown).toHaveText('Next review in 1m.')
+  await expect(page.locator('.review-action')).toBeDisabled()
+  await page.clock.fastForward(60_000)
+  await expect(countdown).toHaveCount(0)
+  await expect(page.locator('.today')).toHaveText('10 lessons available · 1 review due')
+  await expect(page.locator('.review-action')).toBeEnabled()
+})
+
 test('landscape navigation clears simulated horizontal safe areas', async ({ page }) => {
   // Browser emulation reports zero for the hardware insets, even on iPhone profiles.
   await page.route('**/*.css', async route => {

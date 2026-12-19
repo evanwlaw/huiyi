@@ -123,6 +123,10 @@ export const MESSAGES = {
     zh: '{reviews} 张卡片待复习',
     py: 'zhāng kǎ piàn dài fù xí',
   },
+  'home.nextReview': { en: 'Next review in {time}.', zh: '距离下次复习还有 {time}。', py: 'jù lí xià cì fù xí hái yǒu' },
+  'home.days': { en: '{count}d', zh: '{count} 天', py: 'tiān' },
+  'home.hours': { en: '{count}h', zh: '{count} 小时', py: 'xiǎo shí' },
+  'home.minutes': { en: '{count}m', zh: '{count} 分钟', py: 'fēn zhōng' },
   'home.waiting': {
     en: (v) => ` ({waiting} more ${plural(v.waiting, 'review', 'reviews')} after this session)`,
     zh: '（本次之后还有 {waiting} 张待复习）',

@@ -104,15 +104,20 @@ export function isLessonDone(state: LearnerState, lesson: Lesson): boolean {
   return state.lessons.has(lesson.number) || lesson.new.every((reading) => state.introduced.has(readingKey(reading.character, reading.pinyin)))
 }
 
+/** Among current cards, count only reviews the session can actually ask. */
+function isScheduled(key: string, card: CardState, canChoose: boolean): boolean {
+  return isActive(key, card) && (canChoose || !key.startsWith('choose|'))
+}
+
 /** The state, the data and a time in; due cards out, most overdue first. */
 export function dueItems(state: LearnerState, data: AppData, now: number): Item[] {
   const due: Array<[number, Item]> = []
   const askable = canAsk(state)
   for (const [key, card] of state.cards) {
-    if (card.due > now || !isActive(key, card) || !isCurrentCard(key, data)) continue
+    if (card.due > now || !isScheduled(key, card, askable) || !isCurrentCard(key, data)) continue
     const [kind, word, pinyin] = key.split('|')
     if (kind === 'choose') {
-      if (askable) due.push([card.due, { type: 'choose', character: word, pinyin }])
+      due.push([card.due, { type: 'choose', character: word, pinyin }])
       continue
     }
     due.push([card.due, kind === 'meaning' ? { type: 'meaning', word } : { type: 'read', word, first: false }])
@@ -324,6 +329,7 @@ export interface Progress {
   wordsMastered: number
   newVocabulary: number
   dueNow: number
+  nextDueAt: number | null // earliest future review, in epoch milliseconds
   lessonsDone: number
   lessonsTotal: number
 }
@@ -332,6 +338,14 @@ export interface Progress {
 export function progress(state: LearnerState, data: AppData, now: number): Progress {
   const cards = [...state.cards].filter(([key]) => isCurrentCard(key, data))
   const readCards = cards.filter(([key]) => key.startsWith('read|'))
+  const canChoose = canAsk(state)
+  let dueNow = 0
+  let nextDueAt: number | null = null
+  for (const [key, card] of cards) {
+    if (!isScheduled(key, card, canChoose)) continue
+    if (card.due <= now) dueNow++
+    else if (nextDueAt === null || card.due < nextDueAt) nextDueAt = card.due
+  }
   return {
     readingsIntroduced: state.introduced.size,
     readingsRecognized: cards.filter(([key, card]) => key.startsWith('choose|') && isMastered(card)).length,
@@ -339,7 +353,8 @@ export function progress(state: LearnerState, data: AppData, now: number): Progr
     wordsMastered: readCards.filter(([, card]) => isMastered(card)).length,
     // Words with their current reading only: 结果 marked new as jie1 guo3 and again as jie2 guo3 is one word.
     newVocabulary: [...state.vocabulary].filter(([key, answer]) => answer === 'new' && isCurrentCard(`meaning|${key}`, data)).length,
-    dueNow: dueItems(state, data, now).length,
+    dueNow,
+    nextDueAt,
     lessonsDone: data.lessons.filter((lesson) => isLessonDone(state, lesson)).length,
     lessonsTotal: data.lessons.length,
   }
