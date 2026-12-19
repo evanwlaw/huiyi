@@ -12,6 +12,7 @@
 // A word made of introduced characters is still unlearned until it has its
 // own card.
 
+import { readingKey, type Lesson } from './types.ts'
 import { DAY_MS, LADDER, QUICK_CHECK_STEP, type CardState, type Grade, type Scheduler } from './scheduler.ts'
 
 /**
@@ -49,6 +50,18 @@ export type LearnerEvent =
 
 /** An event before it is time-stamped (each variant without "at"). */
 export type UnstampedEvent = LearnerEvent extends infer Event ? (Event extends unknown ? Omit<Event, 'at'> : never) : never
+
+/** The same lesson identity and reading keys are recorded by practice, placement and simulations. */
+export function lessonRecord(lesson: Lesson, recognition: Recognition) {
+  return {
+    kind: 'lesson' as const,
+    lesson: lesson.number,
+    word: lesson.word,
+    pinyin: lesson.pinyin,
+    readings: lesson.new.map(reading => readingKey(reading.character, reading.pinyin)),
+    recognition,
+  }
+}
 
 export interface FirstAttempt {
   word: string

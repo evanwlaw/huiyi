@@ -8,27 +8,26 @@
 // asked to do again (their anchor or reading changed). Exits 1 on a failure.
 
 import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
+import { loadData } from './data.ts'
 import { choiceQuestion } from '../src/model/choices.ts'
 import { reconcile } from '../src/model/curriculum.ts'
-import { replay, type LearnerEvent } from '../src/model/learner.ts'
+import { lessonRecord, replay, type LearnerEvent } from '../src/model/learner.ts'
 import { DAY_MS } from '../src/model/scheduler.ts'
 import { dueItems, isLessonDone } from '../src/model/session.ts'
-import { indexData, readingKey, type Lesson } from '../src/model/types.ts'
+import type { Lesson } from '../src/model/types.ts'
 
-const [oldFolder, currentFolder] = [resolve(process.argv[2]), resolve(process.argv[3] ?? process.env.HUIYI_DATA ?? '../data/build/mvp')]
-const read = (folder: string, name: string) => JSON.parse(readFileSync(join(folder, name), 'utf-8'))
-const data = indexData(read(currentFolder, 'lessons.json'), read(currentFolder, 'lesson_words.json'), read(currentFolder, 'lesson_characters.json'))
-const oldLessons: Lesson[] = read(oldFolder, 'lessons.json')
+const oldFolder = process.argv[2]
+if (!oldFolder) {
+  console.error('Usage: node scripts/compat.ts OLD_MVP_FOLDER [CURRENT_MVP_FOLDER]')
+  process.exit(1)
+}
+const data = loadData(process.argv[3])
+const oldLessons: Lesson[] = JSON.parse(readFileSync(join(oldFolder, 'lessons.json'), 'utf-8'))
 const start = Date.parse('2027-01-04T09:00:00')
 const events: LearnerEvent[] = oldLessons.map((lesson, index) => ({
   at: new Date(start + Math.floor(index / 10) * DAY_MS).toISOString(),
-  kind: 'lesson',
-  lesson: lesson.number,
-  word: lesson.word,
-  pinyin: lesson.pinyin,
-  readings: lesson.new.map((reading) => readingKey(reading.character, reading.pinyin)),
-  recognition: 'not_yet',
+  ...lessonRecord(lesson, 'not_yet'),
 }))
 const state = replay(reconcile(events, data))
 // The log has lessons and no reviews, so the state never changes: a card due
