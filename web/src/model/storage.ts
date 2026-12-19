@@ -31,7 +31,8 @@ export function isEvent(value: unknown): value is LearnerEvent {
       Array.isArray(event.readings) &&
       event.readings.every((reading) => typeof reading === 'string' && READING_KEY.test(reading)) &&
       ['read_correct', 'read_wrong', 'not_yet', 'placed'].includes(event.recognition as string) &&
-      (event.check_in_days === undefined || typeof event.check_in_days === 'number')
+      (event.check_in_days === undefined ||
+        (typeof event.check_in_days === 'number' && Number.isSafeInteger(event.check_in_days) && event.check_in_days >= 0))
     )
   }
   if (event.kind === 'vocab') {

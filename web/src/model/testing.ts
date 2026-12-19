@@ -39,3 +39,34 @@ export function vocabEvent(word: string, answer: Vocabulary, at = START): Learne
 export function readEvent(word: string, answer: Grade, at = START, first = false): LearnerEvent {
   return { at: new Date(at).toISOString(), kind: 'review', card: 'read', word, pinyin: DATA.words.get(word)!.pinyin, answer, first }
 }
+
+/** A Storage kept in memory. `afterRead` runs once, just after the next read: to make another tab act mid-save. */
+export function memoryStorage() {
+  const items = new Map<string, string>()
+  let failures = 0
+  const storage = {
+    afterRead: null as null | (() => void),
+    failNextSaves: (count: number) => void (failures = count),
+    getItem: (key: string) => {
+      const value = items.get(key) ?? null // read first: the hook acts after this tab has read
+      const hook = storage.afterRead
+      storage.afterRead = null
+      hook?.()
+      return value
+    },
+    setItem: (key: string, value: string) => {
+      if (failures > 0) {
+        failures--
+        throw new DOMException('quota', 'QuotaExceededError')
+      }
+      items.set(key, value)
+    },
+    removeItem: (key: string) => void items.delete(key),
+    clear: () => items.clear(),
+    key: () => null,
+    get length() {
+      return items.size
+    },
+  }
+  return storage
+}

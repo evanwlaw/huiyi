@@ -8,38 +8,7 @@ import { replay, cardKey, type LearnerEvent } from './learner.ts'
 import { placementEvents } from './placement.ts'
 import { DAY_MS, QUICK_CHECK_STEP } from './scheduler.ts'
 import { STORAGE_KEY, parseLog } from './storage.ts'
-import { DATA, readEvent, START } from './testing.ts'
-
-/** A Storage kept in memory. `beforeRead` runs once, just after the next read: to make another tab act mid-save. */
-function memoryStorage() {
-  const items = new Map<string, string>()
-  let failures = 0
-  const storage = {
-    beforeRead: null as null | (() => void),
-    failNextSaves: (count: number) => void (failures = count),
-    getItem: (key: string) => {
-      const value = items.get(key) ?? null // read first: the hook acts after this tab has read
-      const hook = storage.beforeRead
-      storage.beforeRead = null
-      hook?.()
-      return value
-    },
-    setItem: (key: string, value: string) => {
-      if (failures > 0) {
-        failures--
-        throw new DOMException('quota', 'QuotaExceededError')
-      }
-      items.set(key, value)
-    },
-    removeItem: (key: string) => void items.delete(key),
-    clear: () => items.clear(),
-    key: () => null,
-    get length() {
-      return items.size
-    },
-  }
-  return storage
-}
+import { DATA, memoryStorage, readEvent, START } from './testing.ts'
 
 /** A minimal Web Locks manager (exclusive locks, ifAvailable, queued requests, abort), shared by "tabs". */
 function memoryLocks(): LockManager {
@@ -112,7 +81,7 @@ describe('two tabs open at once', () => {
     const le = readEvent('了', 'got', START)
     const de = readEvent('的', 'got', START + 1000)
     let tookLe = false
-    storage.beforeRead = () => (tookLe = answer(b, [le], storage)) // B answers while A is saving
+    storage.afterRead = () => (tookLe = answer(b, [le], storage)) // B answers while A is saving
     const tookDe = answer(a, [de], storage)
     const kept = [...stored(storage), ...a.journal.pending, ...b.journal.pending]
     expect(tookDe).toBe(true)

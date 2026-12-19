@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { LearnerEvent } from './learner.ts'
+import { replay, type LearnerEvent } from './learner.ts'
 import { appendEvents, parseLog, saveEvents, STORAGE_KEY } from './storage.ts'
-import { replay } from './learner.ts'
-import { lessonEvent, readEvent, vocabEvent } from './testing.ts'
+import { lessonEvent, memoryStorage, readEvent, vocabEvent } from './testing.ts'
 
 describe('parseLog', () => {
   it('reads a saved log and an empty one', () => {
@@ -40,6 +39,14 @@ describe('event validation before replay', () => {
     expect(parseLog(JSON.stringify([{ ...lessonEvent(1), readings: ['女|nü3'] }]))).toHaveLength(1)
   })
 
+  it('rejects invalid placement delays before they can corrupt review dates', () => {
+    const event = lessonEvent(1, 'placed')
+    for (const days of [-1, 0.5, 1e300]) {
+      expect(() => parseLog(JSON.stringify([{ ...event, check_in_days: days }]))).toThrow()
+    }
+    expect(parseLog(JSON.stringify([event, { ...event, check_in_days: 3 }]))).toHaveLength(2)
+  })
+
   it('refuses impossible lessons, words and readings', () => {
     expect(() => parseLog(JSON.stringify([{ ...lessonEvent(1), lesson: -1 }]))).toThrow()
     expect(() => parseLog(JSON.stringify([{ ...lessonEvent(1), lesson: 1.5 }]))).toThrow()
@@ -48,24 +55,6 @@ describe('event validation before replay', () => {
     expect(parseLog(JSON.stringify([{ ...readEvent('的', 'got'), pinyin: 'Zhong1 guo2' }]))).toHaveLength(1) // names keep capitals
   })
 })
-
-/** A Storage that keeps items in memory, shared between "tabs"; optionally full. */
-function memoryStorage(full = false): Storage {
-  const items = new Map<string, string>()
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      if (full) throw new DOMException('quota', 'QuotaExceededError')
-      items.set(key, value)
-    },
-    removeItem: (key: string) => void items.delete(key),
-    clear: () => items.clear(),
-    key: () => null,
-    get length() {
-      return items.size
-    },
-  }
-}
 
 describe('appending to the stored log', () => {
   it('keeps both tabs\' answers when each appends from a stale copy', () => {
@@ -80,6 +69,8 @@ describe('appending to the stored log', () => {
   })
 
   it('reports a failed save instead of losing the answer silently', () => {
-    expect(() => appendEvents([readEvent('的', 'got')], memoryStorage(true))).toThrow(/could not be saved/)
+    const storage = memoryStorage()
+    storage.failNextSaves(1)
+    expect(() => appendEvents([readEvent('的', 'got')], storage)).toThrow(/could not be saved/)
   })
 })
