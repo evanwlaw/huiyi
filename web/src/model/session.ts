@@ -75,7 +75,7 @@ export function isActive(key: string, card: CardState): boolean {
  */
 export function isCurrentCard(key: string, data: AppData): boolean {
   const [kind, word, pinyin] = key.split('|')
-  if (kind === 'choose') return data.characters.get(word)?.readings.some((reading) => reading.pinyin === pinyin && reading.lesson !== null) ?? false
+  if (kind === 'choose') return data.taughtReadings.has(readingKey(word, pinyin))
   return data.words.get(word)?.pinyin === pinyin
 }
 
@@ -223,7 +223,7 @@ export function startSession(
   const today = localDay(now)
   const lessonsLeft = Math.max(0, newLessonLimit(due.length, settings) - (state.lessonsByDay.get(today) ?? 0))
   const wordsLeft = Math.max(0, allowance(due.length, settings.newWordsPerDay, settings) - (state.newWordsByDay.get(today) ?? 0))
-  const pending = unlockedWords(state, data).slice(0, wordsLeft)
+  const pending = wordsLeft ? unlockedWords(state, data).slice(0, wordsLeft) : []
   const lessons = data.lessons.filter((lesson) => !isLessonDone(state, lesson)).slice(0, lessonsLeft)
   return {
     queue: [
@@ -266,11 +266,11 @@ export function afterAnswer(
   let queue = session.queue.filter((queued, index) => index > 0 || !sameItem(queued, item))
   let wordsLeft = session.wordsLeft
   if (item.type === 'lesson') {
-    const lesson = data.lessons.find((each) => each.number === item.lesson)
+    const lesson = data.lessonsByNumber.get(item.lesson)
     const queued = new Set(queue.flatMap((queuedItem) => (queuedItem.type === 'read' ? [queuedItem.word] : [])))
-    const unlocked = unlockedWords(state, data)
-      .filter((word) => !queued.has(word))
-      .slice(0, wordsLeft)
+    const unlocked = wordsLeft
+      ? unlockedWords(state, data).filter((word) => !queued.has(word)).slice(0, wordsLeft)
+      : []
     wordsLeft -= unlocked.length
     // Words listed under "You say 不 in" were just shown with their pinyin.
     const shown = new Set(lesson?.say_it_in.flatMap((group) => group.words) ?? [])

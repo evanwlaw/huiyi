@@ -23,7 +23,7 @@
 // with a placed lesson's time, so it is kept.
 
 import type { LearnerEvent } from './learner.ts'
-import { readingKey, type AppData } from './types.ts'
+import type { AppData } from './types.ts'
 
 /** The lesson number given to a lesson event whose anchor the current curriculum does not have. */
 export const OBSOLETE_LESSON = 0
@@ -38,19 +38,13 @@ export function withoutPlacementVocabulary(events: readonly LearnerEvent[]): Lea
 
 /** The review log and the current data in; the events to replay: lesson events matched to the current curriculum, placement's vocabulary answers left out. */
 export function reconcile(events: readonly LearnerEvent[], data: AppData): LearnerEvent[] {
-  const anchors = new Map(data.lessons.map((lesson) => [`${lesson.word}|${lesson.pinyin}`, lesson.number]))
-  const taught = new Set(
-    [...data.characters.values()].flatMap((record) =>
-      record.readings.filter((reading) => reading.lesson !== null).map((reading) => readingKey(record.simplified, reading.pinyin)),
-    ),
-  )
   return withoutPlacementVocabulary(events).map((event) =>
     event.kind !== 'lesson'
       ? event
       : {
           ...event,
-          lesson: anchors.get(`${event.word}|${event.pinyin}`) ?? OBSOLETE_LESSON,
-          readings: event.readings.filter((reading) => taught.has(reading)),
+          lesson: data.lessonByAnchor.get(`${event.word}|${event.pinyin}`) ?? OBSOLETE_LESSON,
+          readings: event.readings.filter((reading) => data.taughtReadings.has(reading)),
         },
   )
 }
