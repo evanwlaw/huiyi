@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { rememberCharacter, rememberPreviews } from './previewExposure.ts'
 import { Answer, Hanzi, Kbd } from './components.tsx'
 import { Icon } from './icons.tsx'
 import { ESCAPE, useShortcut } from './keys.ts'
@@ -56,6 +57,9 @@ export function SearchPage({ data, redirects, query }: { data: AppData; redirect
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
   const results = useMemo(() => search(text, data, redirects), [text, data, redirects])
+  useEffect(() => {
+    if (results.length) rememberPreviews(results.map(({ word }) => word))
+  }, [results])
   const character = Array.from(text.trim()).length === 1 && data.characters.has(text.trim()) ? text.trim() : null
   return (
     <Page title="Search">
@@ -107,6 +111,9 @@ const STATUS = { 'not yet': 'Not met yet', learning: 'Learning', mastered: 'Mast
 export function WordPage({ data, state, word: name }: { data: AppData; state: LearnerState; word: string }) {
   const word = data.words.get(name)
   const lessons = useMemo(() => wordLessons(data), [data])
+  useEffect(() => {
+    if (word) rememberPreviews([word], true)
+  }, [word])
   if (!word) {
     return (
       <Page title={name}>
@@ -152,6 +159,9 @@ const WORDS_PER_READING = 8
 export function CharacterPage({ data, character }: { data: AppData; character: string }) {
   const record = data.characters.get(character)
   const words = useMemo(() => wordsByReading(character, data), [character, data])
+  useEffect(() => {
+    if (record) rememberCharacter(record)
+  }, [record])
   if (!record) {
     return (
       <Page title={character}>

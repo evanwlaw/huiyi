@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { clearPreviews, includePreviews } from './previewExposure.ts'
 import { ChoiceCard, LessonCard, MeaningCard, ReadCard } from './cards.tsx'
 import { choiceQuestion } from './model/choices.ts'
 import { Kbd } from './components.tsx'
@@ -127,7 +128,7 @@ export default function App() {
   }, [events, data])
   const state = replayed.state
   /** Pronunciations shown in the current sitting (model/exposure.ts); used once the data is loaded. */
-  const exposureAt = (log: LearnerEvent[], now: number): Exposure => recentExposure(log, data!, now)
+  const exposureAt = (log: LearnerEvent[], now: number): Exposure => includePreviews(recentExposure(log, data!, now), now)
 
   if (loadError) {
     return (
@@ -248,7 +249,7 @@ export default function App() {
             key={key}
             word={data.words.get(item.word)!}
             first={item.first}
-            primed={isPrimed(item, data, exposureAt(replayed.log, Date.now()))}
+            checkPrimed={() => isPrimed(item, data, exposureAt(replayed.log, Date.now()))}
             askVocabulary={asksVocabulary(state, data, item)}
             onDone={onDone}
           />
@@ -275,6 +276,7 @@ export default function App() {
       onReset={() => {
         if (role !== 'writer') return
         saveEvents([])
+        clearPreviews()
         setJournal((current) => current && { ...current, stored: [], pending: [], error: null })
         setSession(null)
       }}

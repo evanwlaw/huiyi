@@ -181,17 +181,19 @@ const GRADES: Array<{ grade: Grade; label: string; hint?: string; tone?: 'good' 
 export function ReadCard({
   word,
   first,
-  primed = false,
+  checkPrimed,
   askVocabulary,
   onDone,
 }: {
   word: LessonWord
   first: boolean
-  primed?: boolean // a first attempt at a word shown in the previous 30 minutes
+  checkPrimed: () => boolean
   askVocabulary: boolean
   onDone: Emit
 }) {
-  const [shown, setShown] = useState(false)
+  // A lookup can help until reveal. Visiting the dictionary to study the answer comes later.
+  const [attempt, setAttempt] = useState<{ primed: boolean } | null>(null)
+  const shown = attempt !== null
   const [isNew, setIsNew] = useState(false)
   const graded = (answer: Grade) => {
     const review: UnstampedEvent = {
@@ -201,7 +203,7 @@ export function ReadCard({
       pinyin: word.pinyin,
       answer,
       first,
-      ...(first && primed ? { primed: true } : {}),
+      ...(attempt?.primed ? { primed: true } : {}),
     }
     onDone(askVocabulary ? [review, vocabEvent(word, isNew)] : [review], answer)
   }
@@ -213,7 +215,7 @@ export function ReadCard({
         <div className="question">
           <ReadingContext word={word} />
           <p>Read it aloud, then check.</p>
-          <Choices choices={[{ label: 'Show answer', onClick: () => setShown(true), tone: 'primary', shortcut: PRIMARY }]} />
+          <Choices choices={[{ label: 'Show answer', onClick: () => setAttempt({ primed: first && checkPrimed() }), tone: 'primary', shortcut: PRIMARY }]} />
         </div>
       ) : (
         <>
