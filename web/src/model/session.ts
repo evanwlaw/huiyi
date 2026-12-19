@@ -27,16 +27,36 @@ export const DEFAULT_SETTINGS: Settings = {
 /** How many words to show the learner at most for relearning, before moving it later. */
 const RELEARN_GAP = 3
 
-export type Item =
+export type SessionMode = 'guided' | 'review'
+export type ActivityKind = 'learning' | 'review'
+
+type CardItem =
   | { type: 'lesson'; lesson: number }
   | { type: 'read'; word: string; first: boolean; primed?: boolean } // primed: its pronunciation was shown earlier in the sitting
   | { type: 'meaning'; word: string }
   | { type: 'choose'; character: string; pinyin: string }
 
+export type Item = CardItem & { reinforcement?: true }
+
+export function activityOf(item: Item): ActivityKind {
+  return item.type === 'lesson' || item.reinforcement || (item.type === 'read' && item.first) ? 'learning' : 'review'
+}
+
 export interface Session {
+  mode: SessionMode
   queue: Item[]
   wordsLeft: number // unlocked words this session may still add
   held?: number // due reading checks held back: their pronunciation was shown in this sitting
+}
+
+/**
+ * Cards answered so far in a session and the session in; its progress. The
+ * queue holds every card still to come, including retries and unlocked words
+ * added after the session started, so the total grows when one is added and
+ * `done` never goes back.
+ */
+export function sessionProgress(answered: number, session: Session): { done: number; total: number } {
+  return { done: answered, total: answered + session.queue.length }
 }
 
 /**
@@ -213,6 +233,7 @@ export function startSession(
   now: number,
   settings: Settings = DEFAULT_SETTINGS,
   exposure: Exposure = NO_EXPOSURE,
+  mode: SessionMode = 'guided',
 ): Session {
   const due = dueItems(state, data, now)
   const fresh = due.filter(
@@ -220,19 +241,22 @@ export function startSession(
   )
   const ordered = withoutRevealed(state, inAssessmentOrder(fresh.slice(0, settings.reviewsPerSession)), data, exposure)
   const reviews = ordered.reviews
+  const held = due.length - fresh.length + ordered.held
+  if (mode === 'review') return { mode, queue: reviews, wordsLeft: 0, held }
   const today = localDay(now)
   const lessonsLeft = Math.max(0, newLessonLimit(due.length, settings) - (state.lessonsByDay.get(today) ?? 0))
   const wordsLeft = Math.max(0, allowance(due.length, settings.newWordsPerDay, settings) - (state.newWordsByDay.get(today) ?? 0))
   const pending = wordsLeft ? unlockedWords(state, data).slice(0, wordsLeft) : []
   const lessons = data.lessons.filter((lesson) => !isLessonDone(state, lesson)).slice(0, lessonsLeft)
   return {
+    mode,
     queue: [
       ...reviews,
       ...pending.map((word): Item => ({ type: 'read', word, first: true, primed: isPrimed({ type: 'read', word, first: true }, data, exposure) })),
       ...lessons.map((lesson): Item => ({ type: 'lesson', lesson: lesson.number })),
     ],
     wordsLeft: wordsLeft - pending.length,
-    held: due.length - fresh.length + ordered.held,
+    held,
   }
 }
 
@@ -264,6 +288,9 @@ export function afterAnswer(
   exposure: Exposure = NO_EXPOSURE,
 ): Session {
   let queue = session.queue.filter((queued, index) => index > 0 || !sameItem(queued, item))
+  // A review-only pass consumes the eligible scheduled checks. The grade
+  // still updates the ladder, including immediate eligibility after a miss.
+  if (session.mode === 'review') return { ...session, queue }
   let wordsLeft = session.wordsLeft
   if (item.type === 'lesson') {
     const lesson = data.lessonsByNumber.get(item.lesson)
@@ -281,10 +308,11 @@ export function afterAnswer(
     )
     const anchor = lesson && state.cards.get(cardKey('read', lesson.word, lesson.pinyin))
     if (lesson && anchor && anchor.step < 0) {
-      queue = insertAt(queue, unlocked.length + RELEARN_GAP, [{ type: 'read', word: lesson.word, first: false }])
+      queue = insertAt(queue, unlocked.length + RELEARN_GAP, [{ type: 'read', word: lesson.word, first: false, reinforcement: true }])
     }
   } else if (result === 'missed') {
-    queue = insertAt(queue, RELEARN_GAP, [item.type === 'read' ? { ...item, first: false } : item])
+    const retry = item.type === 'read' ? { ...item, first: false } : item
+    queue = insertAt(queue, RELEARN_GAP, [{ ...retry, reinforcement: true }])
   }
   return { ...session, queue, wordsLeft }
 }

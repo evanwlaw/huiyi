@@ -176,7 +176,7 @@ describe('first attempts primed earlier in the sitting', () => {
     ]
     const now = START + gap
     const session = afterAnswer(
-      { queue: [{ type: 'lesson', lesson: unlocking }], wordsLeft: 10 },
+      { mode: 'guided' as const, queue: [{ type: 'lesson', lesson: unlocking }], wordsLeft: 10 },
       replay(log),
       DATA,
       { type: 'lesson', lesson: unlocking },
@@ -269,7 +269,7 @@ describe('a single character tried right after a word showed its reading', () =>
 
   it('们 after 我们 is primed: the lesson just showed how 们 is read', () => {
     const now = START + 20_000
-    const session = afterAnswer({ queue: [{ type: 'lesson', lesson: 41 }], wordsLeft: 10 }, replay([lesson]), data, { type: 'lesson', lesson: 41 }, 'lesson', recentExposure([lesson], data, now))
+    const session = afterAnswer({ mode: 'guided' as const, queue: [{ type: 'lesson', lesson: 41 }], wordsLeft: 10 }, replay([lesson]), data, { type: 'lesson', lesson: 41 }, 'lesson', recentExposure([lesson], data, now))
     const men = session.queue.find((item): item is Extract<Item, { type: 'read' }> => item.type === 'read' && item.word === '们')!
     expect(men.first).toBe(true)
     expect(men.primed).toBe(true)

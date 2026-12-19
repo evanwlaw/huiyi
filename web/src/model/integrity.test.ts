@@ -84,7 +84,7 @@ describe('placement leaves vocabulary to the learner', () => {
 describe('first attempts right after a lesson showed the word', () => {
   it('are marked primed, start on the ordinary schedule and are not counted as transfer', () => {
     const state = replay([lessonEvent(4), lessonEvent(7)]) // 是, then 不
-    const session = afterAnswer({ queue: [{ type: 'lesson', lesson: 7 }], wordsLeft: 10 }, state, DATA, { type: 'lesson', lesson: 7 }, 'lesson')
+    const session = afterAnswer({ mode: 'guided' as const, queue: [{ type: 'lesson', lesson: 7 }], wordsLeft: 10 }, state, DATA, { type: 'lesson', lesson: 7 }, 'lesson')
     const reads = session.queue.filter((item): item is Extract<Item, { type: 'read' }> => item.type === 'read')
     expect(reads.find((item) => item.word === '不是')!.primed).toBe(true) // shown as bú shì under "You say 不 in"
     expect(reads.find((item) => item.word === '是不是')!.primed).toBe(false)

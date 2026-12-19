@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyEvent, cardKey, emptyState, replay, type LearnerEvent, type Recognition } from './learner.ts'
 import { cardAtStep, DAY_MS, MASTERED_STEP } from './scheduler.ts'
 import { transferEvidence } from './evidence.ts'
-import { afterAnswer, allowance, DEFAULT_SETTINGS, dueItems, newLessonLimit, progress, startSession, unlockedWords, type Item } from './session.ts'
+import { activityOf, afterAnswer, allowance, DEFAULT_SETTINGS, dueItems, newLessonLimit, progress, startSession, unlockedWords, type Item } from './session.ts'
 import { DATA, lessonEvent, readEvent, START } from './testing.ts'
 
 const firstLessons = (count: number, recognition: Recognition = 'not_yet'): LearnerEvent[] =>
@@ -87,6 +87,34 @@ describe('startSession', () => {
   })
 })
 
+describe('review only', () => {
+  it('uses the guided plan’s eligible reviews with the same cap and exposure protections', () => {
+    const state = replay(firstLessons(7, 'read_correct'))
+    const settings = { ...DEFAULT_SETTINGS, reviewsPerSession: 4 }
+    const exposure = { words: new Set(['的|de5']), readings: new Set(['的|de5']) }
+    const now = START + DAY_MS * 8
+    const guided = startSession(state, DATA, now, settings, exposure)
+    const review = startSession(state, DATA, now, settings, exposure, 'review')
+    expect(review.queue).toEqual(guided.queue.filter(item => activityOf(item) === 'review'))
+    expect(review.queue).toHaveLength(4)
+    expect(review.held).toBe(guided.held)
+    expect(review.held).toBeGreaterThan(0)
+    expect(review.wordsLeft).toBe(0)
+  })
+
+  it('records a miss on the usual ladder and leaves it eligible for another pass', () => {
+    const now = START + DAY_MS * 8
+    const state = replay([lessonEvent(1, 'read_correct')])
+    const review = startSession(state, DATA, now, DEFAULT_SETTINGS, undefined, 'review')
+    expect(review.queue).toEqual([{ type: 'read', word: '的', first: false }])
+    applyEvent(state, readEvent('的', 'missed', now))
+    const next = afterAnswer(review, state, DATA, review.queue[0], 'missed')
+    expect(next.queue).toHaveLength(0)
+    expect(dueItems(state, DATA, now)).toEqual(review.queue)
+    expect(state.cards.get(cardKey('read', '的', 'de5'))?.step).toBe(-1)
+  })
+})
+
 describe('afterAnswer', () => {
   it('places the words a lesson unlocks right after it, then the anchor again if it is still being learned', () => {
     const state = replay(firstLessons(6, 'read_correct'))
@@ -100,7 +128,7 @@ describe('afterAnswer', () => {
       { type: 'read', word: '是不是', first: true, primed: false },
       { type: 'read', word: '不了', first: true, primed: false },
     ])
-    expect(session.queue[6]).toEqual({ type: 'read', word: '不', first: false })
+    expect(session.queue[6]).toEqual({ type: 'read', word: '不', first: false, reinforcement: true })
     expect(session.wordsLeft).toBe(7)
   })
 
@@ -113,9 +141,9 @@ describe('afterAnswer', () => {
   })
 
   it('shows a missed card again a few cards later', () => {
-    const session = { queue: [{ type: 'read', word: '不是', first: true }, ...Array.from({ length: 5 }, (_, n) => ({ type: 'lesson', lesson: 10 + n }))] as Item[], wordsLeft: 0 }
+    const session = { mode: 'guided' as const, queue: [{ type: 'read', word: '不是', first: true }, ...Array.from({ length: 5 }, (_, n) => ({ type: 'lesson', lesson: 10 + n }))] as Item[], wordsLeft: 0 }
     const next = afterAnswer(session, emptyState(), DATA, session.queue[0], 'missed')
-    expect(next.queue[3]).toEqual({ type: 'read', word: '不是', first: false })
+    expect(next.queue[3]).toEqual({ type: 'read', word: '不是', first: false, reinforcement: true })
   })
 })
 
