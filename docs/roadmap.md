@@ -2,7 +2,7 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Next decision — [Step 3 persistence proposal](#persistence-design-review).** Review the storage, compatibility and shared-reading choices before implementation. Editing and same-tab recovery are complete. Persistent exclusions and optional Quick Check remain open.
+**Next decision — review [Step 3A](#3a-event-model-and-deterministic-replay) before starting [3B](#3b-indexeddb-storage-migration-and-export).** The persistence architecture is approved and the event model and replay are implemented and verified, but the app still saves the v1 log. Editing and same-tab recovery are complete. Persistent skips and optional Quick Check remain open (3D).
 
 ## Audit and scope
 
@@ -13,6 +13,19 @@ Rechecked main at `9d83960`. Since the original `7de8d2c` audit, `2b2ac2d` added
 - **Original audit checks at 7de8d2c** — 586 Python tests and 149 Vitest tests in 18 files passed. TypeScript passed with `--noEmit`. Checked all four MVP output hashes against `mvp_info.json`, queried the real app indexes and reran order, family, lookalike, placement and scheduler evaluations. A direct replay confirmed the 费 schedule and transfer outcomes below. The compatibility run used the current export on both sides. It cannot certify an upgrade. No export regeneration, production build, fresh browser matrix, physical device, listener or learner study in that audit.
 - [x] **Approved scope.** Prioritize the core heritage learning experience for the pilot. Keep the original step numbers. Steps 11–15 remain planned for 1.0, including wider lookup, personal collections, slang and improved traditional dictionary support.
 - [ ] Pilot the two-learner test on a reviewed subset with safe placement, familiarity reports, differentiated practice, independent reviews and progress. A local text-only trial can assess reading but cannot validate listening. Extended Step 7 testing, comprehensive Step 16 coverage and Step 17 traditional-first practice may follow 1.0.
+
+## Architecture decisions
+
+Approved 2026-12-20. These choices set the platform for the rest of 1.0; the [persistence design](#persistence-design-review) applies them to learner progress.
+
+- [x] **Frontend.** React, TypeScript and Vite remain the web app. A static single-page app suits a learner who studies offline, and server rendering would add nothing the lessons need.
+- [x] **Language data.** The Python pipeline in `pipeline/` remains a build-time tool. It generates static lesson and dictionary files and is never deployed. No server or database serves language data.
+- [x] **Local progress.** IndexedDB will store learner progress from Step 3B, behind an asynchronous storage interface. localStorage holds the v1 log until then.
+- [x] **Anonymous and offline learning stay fully supported.** An account is never required to learn, and every feature that works today keeps working without a network connection.
+- [x] **Accounts and sync are optional and come last.** They arrive in the final stage of 1.0, after the local event log, import and export have proved themselves. Sync exchanges the same events that import merges, so the server adds transport, not new learning rules.
+- [x] **Backend.** A future TypeScript API replaces the planned FastAPI backend, so the app, the API and the replay rules share one language and one copy of the merge code. The `api/` FastAPI plan is superseded.
+- [ ] **Preferred candidates, reviewed when backend work begins.** Hono for the API, Better Auth for accounts, Cloudflare Workers for hosting and Neon PostgreSQL for accounts and synced events. None is adopted yet; each needs a cost, licensing, privacy and data-residency review at that point.
+- [x] **Not now.** No backend, authentication, cloud sync or hosting infrastructure is built during Step 3.
 
 ## Development order
 
@@ -28,7 +41,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 **Home and navigation**
 
-- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — partial, Back and results verified, persistence design reviewed. Exclusions and optional diagnostic remain.
+- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — partial, Back and results verified, persistence architecture approved, 3A (event model and replay) verified. 3B–3E remain: IndexedDB storage, import and recovery, skips with optional Quick Check, release checks.
 - [ ] [Step 4. Link Home progress headings to word lists](#step-4-link-home-progress-headings-to-word-lists)
 
 **Heritage learning**
@@ -123,7 +136,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 ## Step 3. Make Quick Check optional and add Back
 
-**Partial · navigation, recovery and results verified. Persistence proposal awaiting approval.** The sampled diagnostic is still required for selected words. Placement still creates scheduled checks. Permanent skips are approved for later implementation.
+**Partial · navigation, recovery and results verified. Persistence architecture approved; 3A verified, 3B next after review.** The sampled diagnostic is still required for selected words. Placement still creates scheduled checks. Permanent skips are approved for later implementation.
 
 - [x] `web/src/placement.tsx` supports editing the current grid, finishing the sweep early, a sampled check, results and confirmation. Only an offer to apply eligible lessons warns about ending an open session. `placement.ts` samples unfinished lesson anchors in lesson-number bands 1–100, 101–300, 301–600, 601–1000 and 1001+. Up to 30 grids of 12 rotate across bands. Fewer than 25% tapped closes a band early.
 - [x] Up to 16 taps return as four-option pinyin questions. Known valid alternatives are excluded as distractors. Trust requires 75% per band, using overall accuracy for untested bands. Only tapped, trusted, non-failed lessons advance. Follow-up checks start on day three in groups of 20 lessons a day. **Superseded assumption** — no predictor promotes untapped words. With no checks the trust fallback is zero.
@@ -143,9 +156,9 @@ Use this index for assignments. Check the individual requirements under each hea
 
 ### Persistence design review
 
-- [x] **Reviewed, not implemented.** Skipping 不 must not strand 不是. In the current MVP, 1,071 of 1,646 anchors introduce at least one reading used by another word, including 1,037 used by a non-anchor. 223 anchors introduce multiple readings. Replaying one synthetic `not_yet` lesson per anchor leaves 3,146 eligible first reads before session limits. Omitting only lesson 7 leaves 3,081. Omitting only lesson 2 leaves 3,140. This measures prerequisite loss, not learner outcomes.
+- [x] **Prerequisite loss measured.** Skipping 不 must not strand 不是. In the current MVP, 1,071 of 1,646 anchors introduce at least one reading used by another word, including 1,037 used by a non-anchor. 223 anchors introduce multiple readings. Replaying one synthetic `not_yet` lesson per anchor leaves 3,146 eligible first reads before session limits. Omitting only lesson 7 leaves 3,081. Omitting only lesson 2 leaves 3,140. This measures prerequisite loss, not learner outcomes.
 
-**Verified current behavior** (paths under `web/src/`, see [learning design](learning-design.md#what-the-app-records))
+**Verified current behavior (v1 storage, unchanged by 3A)** (paths under `web/src/`, see [learning design](learning-design.md#what-the-app-records))
 
 - `model/storage.ts` validates the entire `huiyi.events.v1` localStorage array. Unknown kinds and object envelopes fail. `App.tsx` stamps batches. `model/journal.ts` rereads and rewrites the full log, combining stored and pending events for display and Home download. A non-null result from App's `record` can still mean an in-memory save with an error. Current placement can clear its draft and end practice in that case. Reload loses pending changes. Home resets by writing `[]` before clearing local state. There is no progress import UI. `web/scripts/pilot.ts` expects an event array.
 - `model/curriculum.ts` remaps lessons by anchor and lexical reading, filters obsolete introductions and suppresses legacy placement-generated vocabulary on replay. Preserve raw events and order. `model/learner.ts` derives cards, introductions, daily counts, vocabulary and first attempts. `model/scheduler.ts` applies the 1/3/7/16/35/80/180-day ladder. `placed` creates cards and introduces readings. It cannot represent a skip.
@@ -153,7 +166,114 @@ Use this index for assignments. Check the individual requirements under each hea
 - Practice queues live in memory. `placementDraft.ts` validates tab-local `huiyi.placement.v1` against a pool fingerprint, seed, grids, choices and cursor. `previewExposure.ts` supplements logged exposure with tab-local previews for 30 minutes. Neither is a durable learner preference. Browser storage notifications reload the log and end stale sessions. The `huiyi.writer` Web Lock serializes cooperating writers. Missing or failed locks allow racing writes. Refresh retains pending answers. An in-memory journal reproduction saved a pending 了 after an intervening reset and a new 的 answer.
 - **Compatibility baseline.** 153 Vitest tests passed. The writer from `99d9552` serialized six synthetic lesson events using historical `fixtures/previous.json` records. Current replay preserved the stored bytes, remapped 推荐 407 → 406 and treated five anchors as obsolete. This is neither a real learner save nor a v2 migration. A 1,646-event synthetic log was 243,277 UTF-8 bytes. In Node 24.6, in-memory load/validate, stringify, reconcile, replay and progress took about 3.3 ms median and 5.1 ms p95 over 50 runs after five warmups. No browser writes, rendering, long-term review load or mobile timings included.
 
-**Alternatives and recommendation — proposed, awaiting approval**
+**Approved architecture (2026-12-20).** Progress becomes an append-only log of recorded events, stored in IndexedDB and combinable across devices. It replaces the single localStorage document proposed below and prepares for optional accounts and sync at the end of 1.0 ([architecture](#architecture-decisions)). How the model works is described in [learning design](learning-design.md#what-the-app-records).
+
+- [x] **Events.** An event is never changed or deleted, except by a confirmed reset, an explicit replacement or a future account deletion. Learner state is replayed from the events, the curriculum and the rules each event was recorded under. Each event carries `id` (a random UUID, or for v1 events an ID derived from the old log), `device` (one browser's storage), `sequence` (1, 2, 3… per device), `at` (the device clock, never adjusted), `localDate` and `rulesVersion`. The storage schema version belongs to the store and export envelope (3B), separate from `rulesVersion`.
+- [x] **Skips and restores are events** with the existing `wordKey` targets (`银行|yin2 hang2`). A restore names the skip IDs its device had seen. A word stays skipped while any of its skips is not restored, so clocks play no part. Supersedes the `exclusions` snapshot.
+- [x] **Order.** Each device's events replay in sequence order. Across devices, a k-way merge takes the earliest of the devices' next events by time, then device ID, sequence and event ID. Only each device's next event is compared, so a clock corrected backwards cannot form a cycle (A1 10:10, A2 10:00, B1 10:05 replays B1, A1, A2). The same events give the same order whatever order they arrived in.
+- [x] **Overlapping offline work.** Three replay rules: a lesson anchor counts once; only the earliest first attempt at a word is a first attempt; "Got it" or "Close" does not move a scheduled card again before it is due when its last change came from another device. A miss always counts. None of these can apply to one device's own events.
+- [x] **Causal order and the 10-minute stamp adjustment.** Not adopted: `at` is always the device's clock. Where correctness depends on what a device had seen, the event names it (restores). Elsewhere a cross-device inversion within clock skew is accepted. 3A tests show its effect is conservative: a card relearned on a slow-clock device after a miss synced from another comes back at once instead of the next day. If sync testing shows a genuine need, add an optional ordering field that defaults to `at`, without changing `at`.
+- [x] **Local dates.** New events record the learner's calendar date (`localDate`), so a learner who flies from Toronto to Shanghai keeps yesterday's lessons on yesterday. v1 events have no date. Replay infers it from `at` in the device's current time zone, exactly as the app does today. Migration must not add one: the IDs of migrated events then match on every device, and daily counts stay as they are. Dates matter only for today's lesson and new-word allowances and for pilot day counts, so an inferred date affects at most the day of migration.
+- [x] **Rules versions.** `rulesVersion` (absent means 1) versions only how an event changes learner state, not session planning. A deliberate change to scheduling takes a new version and keeps the old rules for old events. A fix for wrong behavior may change a version in place, with a `compat.ts` and `simulate.ts` report of the cards it moves. Curriculum changes are not rules changes: `curriculum.ts` rematches lessons by anchor and reading. An event from newer rules is refused, never replayed by other rules.
+- [x] **Storage.** IndexedDB from 3B, behind an asynchronous store. The new format needs about 249 bytes per event against 127 in v1. localStorage would hold roughly 10,600–21,300 events, depending on how the browser counts its 5 MiB, or 3–6 months for a simulated learner averaging 111 events per active day. One migration replaces two. IndexedDB does not prevent Safari's seven-day removal of site data. Import and, at 1.0, accounts address that.
+- [x] **Retention.** Keep the full history by default, locally and in any future account, for as long as it exists. Never delete events only to save space or replay time. Keep events deletable per account and per generation, carrying no names or email addresses. Snapshots, if ever needed, are caches only. Deletion timing, any grace period after reset and backup expiry are decided with accounts.
+- [x] **Superseded parts of the original proposal.** Import now merges compatible histories instead of always replacing (3C). Cross-device order uses the recorded time, made safe by the replay rules, instead of avoiding wall-clock time. A per-device sequence replaces the document `revision`. IndexedDB moves from a later option to 3B.
+
+Illustrative recorded events from two devices:
+
+```json
+{"id": "6f1c…", "device": "9f2a…", "sequence": 41, "at": "2027-03-28T04:00:00.000Z", "localDate": "2027-03-28", "rulesVersion": 1,
+ "kind": "review", "card": "read", "word": "不是", "pinyin": "bu4 shi4", "answer": "got", "first": false}
+{"id": "e03d…", "device": "9f2a…", "sequence": 42, "at": "2027-03-28T04:01:00.000Z", "localDate": "2027-03-28", "rulesVersion": 1,
+ "kind": "skip", "word": "银行", "pinyin": "yin2 hang2"}
+{"id": "51aa…", "device": "77c0…", "sequence": 9, "at": "2027-03-29T11:20:00.000Z", "localDate": "2027-03-29", "rulesVersion": 1,
+ "kind": "restore", "word": "银行", "pinyin": "yin2 hang2", "skips": ["e03d…"]}
+```
+
+**Generations and import (approved semantics, implemented in 3C).** A generation identifies one learner history. A store has its current generation, plus the generations it replaced and those merged into it.
+
+| Event | Generation |
+|---|---|
+| First event in an empty store | New |
+| Migrated v1 log | The v1 log's identity, from its first event, so its earlier downloads are recognized |
+| Confirmed reset | Current one marked replaced. A new one starts. Events are cleared after the existing confirmation offers a download. |
+| Merge import | Unchanged. The file's generation is recorded as merged. |
+| Explicit replacement | Current one marked replaced. The file's generation is adopted. |
+
+| File compared with the store | Behavior |
+|---|---|
+| Store empty, as after Safari removes site data | Adopt after a preview |
+| Same generation or already merged, including diverging copies from two devices | Merge by event ID after a preview. Importing the same file again reports nothing new. |
+| A backup from before a reset (its generation was replaced) | Required choice: restore by replacing, add to current progress, or cancel. No default. |
+| An unrelated generation | Required choice: combine, replace (download offered first) or cancel, with both histories summarized. The learner's other browser and someone else's file look alike. |
+| Newer schema or rules, invalid events, or a known ID with different content | Refuse the whole file and write nothing |
+
+#### 3A. Event model and deterministic replay
+
+**Verified · pure model only.** Production storage, UI and learning behavior are unchanged. The app does not use these modules until 3B.
+
+- [x] `model/events.ts` defines recorded events, validation, recording with honest times and v1 conversion. A v1 event's ID comes from the log's identity, the event's position and its key-sorted content. Repeated events with identical content stay separate. An earlier download of the same log gets the same IDs, and migrating twice is identical byte for byte.
+- [x] `model/merge.ts` combines events by ID, refuses two different events with one ID, orders them by the k-way merge, applies the three replay rules and derives active skips. `learner.ts` (`eventDay`) uses a recorded `localDate` and otherwise infers it as before. `simulate.ts` accepts an initial log, such as a placement batch.
+- [x] `model/events.test.ts` (14) and `model/merge.test.ts` (28) cover idempotent and repeated delivery, conflicting IDs, cloned storage, the cycle example, backward clock corrections, equal timestamps, a slow clock against a synced miss, midnight and a Toronto-to-Shanghai flight, two-device reviews, first attempts, lessons and overlapping placement batches in every arrival order, observed-remove skips, rules versions and 24 randomized multi-device scenarios with offline overlap and slow clocks.
+- [x] **Single-device compatibility.** Migrated simulated learners replay to a state identical to today's, with and without a placement batch, on the sample tests and on full MVP data. Full data covered 12 simulated learners over 180 days, 183,845 events including 1,440 placed lessons. There were 0 differences, about 142 ms per learner for conversion and replay (Node 24.6, Apple M4). Logs with several lessons no longer taught, and answers recorded after a clock was set back, also match.
+- [x] **Tests detect defects.** Removing or weakening each of 12 behaviors failed at least one test each: the three replay rules, misses always counting, the k-way merge, restores' word scope (two variants), conflict refusal, position and key order in v1 IDs, recorded dates and the newer-rules refusal.
+- [x] **Checks run.** 195 Vitest tests in 21 files, type check, production build, size (121 KB app and 556 KB lesson data gzipped) 75 Chromium and 132 WebKit tests passed.
+- [x] `node scripts/migration.ts FILES` (in `web/`) checks private v1 downloads without writing anything. It confirms that each converts, keeps every event, converts identically twice and replays to the state the app shows. Run it on consented exports, never check them in.
+- [ ] No real learner save was available. Run `scripts/migration.ts` on your own and consented downloads before 3B ships.
+
+#### 3B. IndexedDB storage, migration and export
+
+**Open.** Replaces the v1 localStorage log with recorded events in IndexedDB.
+
+- [ ] An asynchronous store with an IndexedDB implementation and an in-memory one for unit tests. No new dependency. The journal keeps saving in the background: `record` adds events to pending at once, and a failed save keeps them pending with the existing error and download. A tab killed in the milliseconds before a save commits can lose that answer, unlike today's synchronous write.
+- [ ] Assign sequence numbers and check the store's generation inside the save transaction. Each event is its own record, keyed by ID, so no save rewrites existing events and a retried save cannot duplicate a grade. A save planned under an older generation, after a reset or replacement, is refused, and its answers are offered as a download, never reattached.
+- [ ] Keep the `huiyi.writer` Web Lock: one tab grades and places. Use BroadcastChannel only to tell other tabs to reload. Correctness must not depend on a notification arriving before another tab commits. Without Web Locks keep the existing fallback: every tab writes, and a session open in one tab ends when another saves. Test simultaneous grading of the same card in two tabs, with and without Web Locks, and with notifications delayed or lost.
+- [ ] **Migration** runs once, under the writer lock, while an older tab holding the lock blocks it. In one transaction it writes the converted events, the raw v1 text and its hash, verifies that replay matches, then replaces the v1 key with a marker object. Old builds reject the marker and stop saving. **Revised:** this copies at startup, replacing the earlier "no startup rewrite" rule. The raw v1 text stays available as a download.
+- [ ] **Interrupted migration.** If an older tab changes the v1 history between the IndexedDB commit and the marker, compare it with the copied text by log identity and prefix. Answers appended to the same log merge in by their v1 IDs. A reset (an empty array) or a replaced history (a different first event) is the learner's latest decision: retire the migrated generation, delete its copied events and raw text, and migrate what the v1 key now holds as a new generation. An old build's reset writes an empty array without reading, even over the marker: treat that as a reset too. Never resurrect deleted progress. Any other change, such as a shorter log with the same first event, stops and asks for recovery without writing.
+- [ ] Old and new versions: a newer database version asks older tabs to reload, and events from newer rules make a tab read-only. Rollback is only to a build that reads the new store. No automatic downgrade.
+- [ ] When the same device and sequence arrive with a different event ID (copied browser storage), keep both and switch this store to a new device ID for future events.
+- [ ] Download the new format and, on any read failure, the raw stored data. Never silently replace corrupt data or load an older copy. Ask the browser to keep site data after the first completed session.
+- [ ] `exposure.ts` (`recentExposure`) stops at the first event older than 30 minutes, which assumes time order. Make it hold for merged logs whose times are out of order.
+- [ ] **Verify.** Absent data, current and unknown schema and rules versions, failed reads, quota denial, interrupted migration before and after the commit (including an old tab that appends, resets or replaces), blocked locks, simultaneous tabs, takeover, suspended tabs, delayed notifications, reset with pending data, repeated confirmations and mixed app versions. Chromium and WebKit, then a real iPhone (Safari) and Android phone (Chrome). Measure save and replay on long logs on phones against v1.
+
+#### 3C. Import, export and recovery
+
+**Open.**
+
+- [ ] Implement the generation table above with a preview: new and duplicate events, date range, lessons and words. Validate the whole file before writing anything.
+- [ ] `pilot.ts` reads both formats and takes first attempts from replay, not the raw `first` flag. Two devices can record a first attempt at the same word.
+- [ ] **Verify** every row of both tables, importing the same file twice, a v1 download of a migrated log, a pre-reset backup, an unrelated file, explicit recovery from a backup, truncated JSON, invalid fields, duplicate targets and orphaned readings.
+
+#### 3D. Reversible skips and optional Quick Check
+
+**Open · product decisions pending.** Decide reading-only teaching and its daily accounting, and how learners select already-studied words outside the sweep (proposed: a dictionary action with a restore list).
+
+| Situation | Result |
+|---|---|
+| Confirm unseen target | Suppress that word's lesson prompt, unlocked read, reinforcement and meaning practice until restore. No lesson event, allowance use, mastery, exposure from the action alone or implicit evidence. Dictionary lookup remains available. |
+| Prior history or overdue | Keep all events, grades, first attempts, vocabulary, lapses, daily counts and due instants. Remove read and meaning targets before queue limits, backlog throttling, due totals, countdowns and reminders. Preserve earned progress. Under Step 10 omit skipped words from both counts unless independently qualified. |
+| Shared prerequisite | At the normal teaching point offer a reading-only introduction for missing readings needed elsewhere. Skip unused readings. Only explicit study introduces them and starts missing choice cards at the usual one-day interval. Preserve existing choice dates. No anchor read or vocabulary event. Use an eligible context or teach the character directly. Defer choices lacking a fair context and omit them from due counts. |
+| Multiple readings | Excluding 银行 `yin2 hang2` leaves 进行 `jin4 xing2` untouched. Neither character card (行 háng or 行 xíng) is a word exclusion. Only one lexical reading per simplified spelling is currently indexed for practice. Do not manufacture alternate cards. |
+| Restore months later | Remove only the exclusion. Old overdue cards return immediately subject to normal exposure, limits and retirement. Future dates stand. A never-studied word follows normal prerequisites. If all its readings were introduced separately, offer a first read even if its lesson counts as done. Keep restored anchors out of unlocked-word transfer metrics unless independently eligible. |
+| Quick Check and sessions | Preserve the diagnostic's first-answer, assistance, trust and scheduling rules. Only an explicitly confirmed placement schedules eligible lessons. Skips never result from a score. Warn before ending a paused session for a confirmed placement or a skip that invalidates its queue. Preserve unrelated sessions, completed answers and reveal guards. Restore affects the next plan. |
+| Export, import, reset | Download a complete portable save with skips and restores, omit drafts and previews, distinguish pending changes. Update pilot tooling for both formats. **Revised:** import merges compatible histories by event ID after a preview and asks for an informed choice otherwise (3C). Replacement is explicit and offers a backup first. Legacy files have no skips. Confirmed reset starts a new generation, empties history and skips together, invalidates drafts and previews across tabs and retains display preferences. |
+| Multiple tabs | Only the lock holder writes. Readers refresh on change and reread on takeover. Revalidate plan, draft and save generation before confirmation. Ignore an already-applied draft after a crash between the durable write and tab cleanup. Refuse stale operations and offer reload or recovery. **Revised:** IndexedDB transactions assign sequence numbers and check the generation, so concurrent saves cannot lose events even without Web Locks (3B). Without a lock, keep the existing fallback: every tab writes, and a session open in one tab ends when another saves. |
+
+A reading-only introduction needs explicit v2 replay semantics. For example, a later study of 不 could record `{"kind":"introduction","at":"2026-12-21T15:00:00Z","word":"不","pinyin":"bu4","readings":["不|bu4"]}`. Record only readings actually shown, count one study unit against the daily lesson allowance and record actual exposure. Reconcile taught keys independently of the anchor. Do not claim anchor recognition, add a word card, generate transfer evidence or count it as a normal lesson in pilot results. Distinguish prerequisite completion from word success. Keep skipped-only anchors out of planning without falsely marking them done. Compute demand from all non-excluded curriculum words, including later anchors, using positional readings. Re-evaluate after restoration. If a choice has only excluded contexts, retain its card and date without offering it. Filter contexts, examples, retries and both placement and practice plans using the same target rules. Do not suppress shared character learning globally.
+
+Skip targets use the existing `wordKey`. Unmatched skips stay inactive and restorable. Never transfer a skip by lesson number, gloss, redirect, visual similarity or changed reading. Use the lexical word reading (一个 `yi1 ge5`), separate from mapped character readings (`一|yi1`, `个|ge4`). Build the skipped set once per committed change for constant-time checks. The UI records a skip only for a word that is not already skipped on that device. A restore names that device's active skip IDs. A skip that fails to save is shown as failed and is never saved silently with the next answer.
+
+- [ ] **Prove eligibility and recovery in model tests.** Test the behavior matrix with all anchors, shared and unused readings, mixed anchors, polyphony, changed curricula, overdue and retired cards, exposure before and after reveal, active sessions, empty queues and draft recovery. Bind drafts to the current generation and effective eligible pool, preserving compatible edits. Include concurrent skip and restore from two devices. Verify export round trips, reset and pilot compatibility.
+- [ ] **Only after compatibility and model gates pass**, connect reversible exclusions and the restore list to the interface. Then make “Skip selected words” primary and “Quick check” optional with separate explanations and confirmations. Keep revision controls. Verify keyboard, translations, accessibility, both themes, mobile and desktop, reminders and counts. Rerun [Phase 5](#5-placement) simulations with and without the diagnostic. Separate false claims, later recovery and manual restores. A permanent exclusion cannot recover through a scheduled check.
+
+#### 3E. Release verification
+
+**Open.** Each stage has its own checks. This is the final pass before the pilot uses the new storage.
+
+- [ ] Run `scripts/migration.ts` on consented pre-upgrade exports and compare raw events, card keys, steps, due dates, daily counts, vocabulary, independent evidence, pilot metrics and pending exports. Never check in private files.
+- [ ] Repeat the 3B device checks on the release build. Rerun the full applicable suite, simulations and `compat.ts`, and confirm a rollback build reads the new store.
+
+**Superseded proposal (historical, reviewed before approval).** The review first compared four storage options:
 
 | Option | Trade-off |
 |---|---|
@@ -164,47 +284,9 @@ Use this index for assignments. Check the individual requirements under each hea
 
 Use the existing key as a compatibility boundary. Keep the v1 array readable and unchanged until a confirmed operation needs v2. This **changes the Step 1 physical storage recommendation**, retaining separate logical concerns. A new key with an untouched live v1 log would allow old clients to write an invisible second history. A single [Web Storage](https://html.spec.whatwg.org/multipage/webstorage.html) replacement avoids split keys but does not lock a read-modify-write sequence or guarantee recovery after device loss. Keep [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API). Reconsider [IndexedDB transactions](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Basic_Terminology) if the constraints change.
 
-Illustrative first skip on a new profile, held under `huiyi.events.v1` after format upgrade:
+It proposed one versioned document (`schema`, `generation`, `revision`, `events` and an `exclusions` snapshot) under `huiyi.events.v1`. The approved architecture above replaces that document, the snapshot and the revision counter.
 
-```json
-{
-  "schema": 2,
-  "generation": "b1789763-2c10-49bc-aa68-fe5ba7c1e8db",
-  "revision": 1,
-  "events": [],
-  "exclusions": [
-    {"word": "银行", "pinyin": "yin2 hang2", "excludedAt": "2026-12-20T15:00:00Z"}
-  ]
-}
-```
-
-Validate the whole document, including consistent unique targets, supported version, generation, safe revision and timestamps. Index exclusions in memory by existing `wordKey`. Repeated exclude/restore requests set the desired state idempotently. Preserve unmatched records as inactive and restorable. Never transfer a skip by lesson number, gloss, redirect, visual similarity or changed reading. Use the lexical word reading (一个 `yi1 ge5`), separate from mapped character readings (`一|yi1`, `个|ge4`). Use generation to distinguish replacement histories and revision for ordered local commits. For E events and X exclusions, full load and rewrite still scale with E + X. Build the exclusion set once per committed change for average constant-time membership checks. Neither resolves cross-device conflicts.
-
-**Proposed behavior under the approved policy**
-
-| Situation | Result |
-|---|---|
-| Confirm unseen target | Suppress that word's lesson prompt, unlocked read, reinforcement and meaning practice until restore. No lesson event, allowance use, mastery, exposure from the action alone or implicit evidence. Dictionary lookup remains available. |
-| Prior history or overdue | Keep all events, grades, first attempts, vocabulary, lapses, daily counts and due instants. Remove read and meaning targets before queue limits, backlog throttling, due totals, countdowns and reminders. Preserve earned progress. Under Step 10 omit skipped words from both counts unless independently qualified. |
-| Shared prerequisite | At the normal teaching point offer a reading-only introduction for missing readings needed elsewhere. Skip unused readings. Only explicit study introduces them and starts missing choice cards at the usual one-day interval. Preserve existing choice dates. No anchor read or vocabulary event. Use an eligible context or teach the character directly. Defer choices lacking a fair context and omit them from due counts. |
-| Multiple readings | Excluding 银行 `yin2 hang2` leaves 进行 `jin4 xing2` untouched. Neither character card (行 háng or 行 xíng) is a word exclusion. Only one lexical reading per simplified spelling is currently indexed for practice. Do not manufacture alternate cards. |
-| Restore months later | Remove only the exclusion. Old overdue cards return immediately subject to normal exposure, limits and retirement. Future dates stand. A never-studied word follows normal prerequisites. If all its readings were introduced separately, offer a first read even if its lesson counts as done. Keep restored anchors out of unlocked-word transfer metrics unless independently eligible. |
-| Quick Check and sessions | Preserve the diagnostic's first-answer, assistance, trust and scheduling rules. Only an explicitly confirmed placement schedules eligible lessons. Skips never result from a score. Warn before ending a paused session for a confirmed placement or a skip that invalidates its queue. Preserve unrelated sessions, completed answers and reveal guards. Restore affects the next plan. |
-| Export, proposed import, reset | Download a complete portable save with exclusions, omit drafts and previews, distinguish pending changes. Update pilot tooling for both formats. Future import validates and previews a **replacement**, requires confirmation and backup, never blindly concatenates logs. Legacy files have zero exclusions. Confirmed reset empties history and exclusions together, invalidates drafts and previews across tabs and retains display preferences. |
-| Multiple tabs | Only the lock holder writes. Readers refresh on change and reread on takeover. Revalidate plan, draft and save generation before confirmation. Ignore an already-applied draft after a crash between the durable write and tab cleanup. Refuse stale operations and offer reload or recovery. Without a working lock, propose disabling upgrades and exclusion changes and keeping v2 read-only. Preserve the existing v1 fallback with its documented race. A revision check alone cannot prevent simultaneous writes. |
-
-A reading-only introduction needs explicit v2 replay semantics. For example, a later study of 不 could record `{"kind":"introduction","at":"2026-12-21T15:00:00Z","word":"不","pinyin":"bu4","readings":["不|bu4"]}`. Record only readings actually shown, count one study unit against the daily lesson allowance and record actual exposure. Reconcile taught keys independently of the anchor. Do not claim anchor recognition, add a word card, generate transfer evidence or count it as a normal lesson in pilot results. Distinguish prerequisite completion from word success. Keep skipped-only anchors out of planning without falsely marking them done. Compute demand from all non-excluded curriculum words, including later anchors, using positional readings. Re-evaluate after restoration. If a choice has only excluded contexts, retain its card and date without offering it. Filter contexts, examples, retries and both placement and practice plans using the same target rules. Do not suppress shared character learning globally.
-
-**Migration, failure handling and implementation gates — all open**
-
-1. [ ] **Approve boundaries first.** Decide on the v2 rollback and no-lock policy, reading-only teaching and its daily accounting, and how learners select already-studied words outside the sweep (proposed dictionary action with a restore list). Keep progress import a future capability unless separately authorized.
-2. [ ] **Prove compatibility before writing.** Test absent data, a private consented pre-upgrade export, older curriculum and placement fixtures, current and unknown versions, truncated JSON, invalid fields, duplicate targets and orphaned readings. Compare raw events, card keys, steps, due dates, daily counts, vocabulary, independent evidence, pilot metrics and pending exports. Never check in private files. Build a dual reader and compatible rollback release first. Offer a pre-upgrade download and require stale clients to close before the first v2 write. No startup rewrite.
-3. [ ] **Exercise the journal in isolation.** Under the lock, reread the exact v1 base or v2 generation/revision, validate, fold pending answers in order, stage the whole batch, round-trip and compare replay, then replace once. On failure preserve original bytes, draft, session and pending answers, show retry and download. Never silently apply a failed skip on the next grade. On ambiguous completion reread before retrying, compare intended revision and contents and never duplicate grades. Reject conflicts. Quarantine stale pending work for download across reset/import, never reattach it automatically. Start a fresh generation for reset/import even when empty.
-4. [ ] **Test interruption and rollback.** Inject failed reads, quota denial, interrupted migration before/after write, blocked locks, simultaneous tabs, takeover, suspended tabs, delayed notifications, reset with pending data, repeated confirms and mixed app versions. Test raw rescue download and explicit recovery from backup. Never silently replace corrupt data or load an older copy. Legacy builds cannot read v2. Close stale builds before upgrade, including old reset paths that write without validation. Roll back only to a dual reader/writer that honors exclusions, or explicitly restore a pre-upgrade backup with a later-change loss warning. No automatic downgrade.
-5. [ ] **Prove eligibility and recovery in model tests.** Test the behavior matrix with all anchors, shared and unused readings, mixed anchors, polyphony, changed curricula, overdue and retired cards, exposure before and after reveal, active sessions, empty queues and draft recovery. Bind drafts to the replacement generation and effective eligible pool, preserving compatible edits. Verify export round trips, reset and pilot compatibility. Measure browser save/replay on long logs and phones against v1.
-6. [ ] **Only after compatibility and model gates pass**, connect reversible exclusions and the restore list to the interface. Then make “Skip selected words” primary and “Quick check” optional with separate explanations and confirmations. Keep revision controls. Verify keyboard, translations, accessibility, both themes, mobile and desktop, reminders and counts. Rerun [Phase 5](#5-placement) simulations with and without the diagnostic. Separate false claims, later recovery and manual restores. A permanent exclusion cannot recover through a scheduled check.
-
-**Later extensions, no new infrastructure now.** Keep correctable spoken familiarity by intended sense separate from vocabulary, listening and spelling. Missing reports remain unknown. Preserve first-read and assistance evidence against the actual form shown. Future collections reference shared targets, including an explicit registry for out-of-course entries. Removing membership never erases progress or restores a skip. Map to curated identities only when verified. Share meaning across verified script equivalents while distinguishing different written forms for reading. Before accounts, define stable operation identities, ordering, reset and restore conflicts, deletion records and duplicate handling. An exclusion snapshot alone cannot merge offline devices. Do not use wall-clock time or upload entire competing saves as conflict resolution.
+**Later extensions, no new infrastructure now.** Keep correctable spoken familiarity by intended sense separate from vocabulary, listening and spelling. Missing reports remain unknown. Preserve first-read and assistance evidence against the actual form shown. Future collections reference shared targets, including an explicit registry for out-of-course entries. Removing membership never erases progress or restores a skip. Map to curated identities only when verified. Share meaning across verified script equivalents while distinguishing different written forms for reading. Event identity, ordering, reset and restore conflicts and duplicate handling are now defined above. Account deletion records and the sync protocol come with accounts at the end of 1.0.
 
 ## Step 4. Link Home progress headings to word lists
 
@@ -569,7 +651,7 @@ These phases preserve historical acceptance and evaluation results. Open items f
 
 Historical exclusions remain documented here. Steps 5, 7, 12, 15 and 17 revisit selected items.
 
-- [ ] Accounts and cross-device sync (FastAPI and Neon Postgres).
+- [ ] Accounts and cross-device sync. **Superseded plan:** FastAPI. Now planned as optional accounts in the final stage of 1.0 with a TypeScript API and Neon PostgreSQL ([architecture](#architecture-decisions)).
 - [ ] Production audio playback, controls, voice settings and listening audits.
 - [ ] Reviewed example sentences and the words that need them.
 - [ ] Traditional-first mode.

@@ -1,0 +1,150 @@
+// Progress as recorded events: the format that combines across devices
+// (docs/roadmap.md, Step 3). merge.ts orders and replays them.
+//
+// Every lesson, answer and placement is an event that is never changed or
+// deleted. Besides what the learner did (learner.ts), each event records:
+//
+//   id            unique: a random UUID, or for an event saved in the older
+//                 format ("v1"), one derived from that log (legacyEvents)
+//   device        the browser storage that recorded it, as a random ID
+//                 (Safari and Chrome on one phone are two devices)
+//   sequence      its place among that device's events: 1, 2, 3...
+//   at            when it happened, by that device's clock, never adjusted
+//   localDate     the learner's calendar date at that moment, 2027-03-01;
+//                 absent on v1 events, whose date is inferred (eventDay)
+//   rulesVersion  the learning rules it was recorded under; absent means 1
+//
+// A device's own events keep their sequence order even if its clock is
+// corrected backwards. Combining copies of the same event (a repeated import,
+// a retried sync) adds nothing, because they share an ID.
+
+import { localDay, type LearnerEvent, type UnstampedEvent } from './learner.ts'
+import { isEvent, isWord, isWordPinyin } from './storage.ts'
+
+/**
+ * The learning rules new events are recorded under. Replay applies each
+ * event by the rules it was recorded under, so a deliberate change to how
+ * answers move cards takes a new version and keeps the old rules for old
+ * events. A fix for behavior that was wrong may change the current version
+ * in place, with a report of the cards it moves (scripts/compat.ts,
+ * scripts/simulate.ts). Session planning (session.ts) decides only what
+ * comes next and is not versioned.
+ */
+export const RULES_VERSION = 1
+
+/** Learner-chosen exclusion of a word (wordKey target), until restored. */
+export type SkipEvent = { at: string; kind: 'skip'; word: string; pinyin: string }
+/** Undoes the skips of the word it names: those the recording device had seen. */
+export type RestoreEvent = { at: string; kind: 'restore'; word: string; pinyin: string; skips: string[] }
+
+export interface Recorded {
+  id: string
+  device: string
+  sequence: number
+  localDate?: string
+  rulesVersion?: number
+}
+
+export type ProgressEvent = (LearnerEvent | SkipEvent | RestoreEvent) & Recorded
+export type LearningEvent = LearnerEvent & Recorded
+/** An event before it is recorded (each variant without its time and record fields). */
+export type UnrecordedEvent = UnstampedEvent | Omit<SkipEvent, 'at'> | Omit<RestoreEvent, 'at'>
+
+/** Event IDs and device IDs: UUIDs, "v1-" + 32 hex digits, or other short tokens without spaces. */
+const ID = /^[A-Za-z0-9-]{1,64}$/
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value)
+
+/** A string in; true if it is a real calendar date written as 2027-03-01. */
+export function isLocalDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !LOCAL_DATE.test(value)) return false
+  const time = Date.parse(`${value}T00:00:00Z`)
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+}
+
+/** An event in; true for the kinds replayed into learner state (not skips and restores). */
+export const isLearning = (event: ProgressEvent): event is LearningEvent =>
+  event.kind === 'lesson' || event.kind === 'vocab' || event.kind === 'review'
+
+/** Anything in; true if it is a recorded event that replay can use, from this or an earlier version. */
+export function isProgressEvent(value: unknown): value is ProgressEvent {
+  if (typeof value !== 'object' || value === null) return false
+  const event = value as Record<string, unknown>
+  if (!isId(event.id) || !isId(event.device)) return false
+  if (!Number.isSafeInteger(event.sequence) || (event.sequence as number) < 1) return false
+  if (event.localDate !== undefined && !isLocalDate(event.localDate)) return false
+  if (event.rulesVersion !== undefined && (!Number.isSafeInteger(event.rulesVersion) || (event.rulesVersion as number) < 1)) return false
+  if (event.kind === 'skip' || event.kind === 'restore') {
+    if (typeof event.at !== 'string' || Number.isNaN(Date.parse(event.at))) return false
+    if (!isWord(event.word) || !isWordPinyin(event.pinyin)) return false
+    return event.kind === 'skip' || (Array.isArray(event.skips) && event.skips.length > 0 && event.skips.every(isId))
+  }
+  return isEvent(value)
+}
+
+/**
+ * Events as the app creates them, the recording device, its last sequence
+ * number and the time in; the events as recorded, numbered in order. `at` is
+ * the device's clock as it is, even if earlier than events it already holds:
+ * order comes from the sequence (merge.ts). `newId` is for tests.
+ */
+export function recordEvents(
+  events: readonly UnrecordedEvent[],
+  device: string,
+  lastSequence: number,
+  now: number,
+  newId: () => string = () => crypto.randomUUID(),
+): ProgressEvent[] {
+  const at = new Date(now).toISOString()
+  const localDate = localDay(now)
+  return events.map(
+    (event, index) =>
+      ({ id: newId(), device, sequence: lastSequence + index + 1, at, localDate, rulesVersion: RULES_VERSION, ...event }) as ProgressEvent,
+  )
+}
+
+/** Any JSON value in; its JSON with object keys sorted, so equal content gives equal text. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record)
+      .sort()
+      .filter((key) => record[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * A v1 log (the array saved before this format) in; its identity, from its
+ * first event, or null if empty. Used as the device of its events, and in
+ * 3B as the generation of a migrated history, so a download of the same log
+ * is recognized as the same history.
+ */
+export async function legacyLine(log: readonly LearnerEvent[]): Promise<string | null> {
+  return log.length === 0 ? null : `v1-${(await sha256(canonicalJson(log[0]))).slice(0, 32)}`
+}
+
+/**
+ * A v1 log in; its events as recorded events, in the same order. Each ID
+ * comes from the log's identity, the event's position and its content, so:
+ * migrating the same log twice, or importing a download of it taken earlier,
+ * gives the same IDs (v1 logs only grow at the end); and repeated events with
+ * identical content stay separate events. Nothing else is added: no local
+ * date (replay infers it as before, learner.ts eventDay) and no rules version
+ * (absent means 1), so a log migrated twice is identical, byte for byte.
+ */
+export async function legacyEvents(log: readonly LearnerEvent[]): Promise<ProgressEvent[]> {
+  const line = await legacyLine(log)
+  if (line === null) return []
+  const ids = await Promise.all(log.map((event, index) => sha256(`${line}|${index}|${canonicalJson(event)}`)))
+  return log.map((event, index) => ({ id: `v1-${ids[index].slice(0, 32)}`, device: line, sequence: index + 1, ...event }))
+}

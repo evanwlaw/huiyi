@@ -89,7 +89,8 @@ function weaken(memory: Memory, now: number): void {
 
 /**
  * The app's data, a learner profile, a scheduler, a number of days and a seed
- * in; day-by-day figures out. Deterministic for a given seed.
+ * in; day-by-day figures out. Deterministic for a given seed. `initial`
+ * events are in the log before the first day, such as a placement.
  */
 export function simulate(
   data: AppData,
@@ -99,6 +100,7 @@ export function simulate(
   seed = 1,
   settings: Settings = DEFAULT_SETTINGS,
   start = Date.parse('2027-01-04T09:00:00'),
+  initial: readonly LearnerEvent[] = [],
 ): Result {
   const chance = random(seed)
   const state: LearnerState = emptyState()
@@ -108,7 +110,8 @@ export function simulate(
     return memories.get(key)!
   }
   const result: Day[] = []
-  const log: LearnerEvent[] = []
+  const log: LearnerEvent[] = [...initial]
+  for (const event of initial) applyEvent(state, event, scheduler)
   let reviewed = 0
   let reviewedRight = 0
 

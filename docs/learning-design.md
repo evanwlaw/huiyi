@@ -472,6 +472,73 @@ without losing history, and the log can be uploaded to a server later.
 
 The home screen can download the log or reset it.
 
+### Recorded events and combined logs
+
+**Status: implemented in `model/events.ts` and `model/merge.ts`, not yet
+used by the app.** The app still saves the v1 log above. From
+[roadmap Step 3B](roadmap.md#3b-indexeddb-storage-migration-and-export)
+progress moves to IndexedDB in this form, so that a learner can later
+combine the history of a phone and a laptop without losing or doubling
+answers.
+
+**Recorded events.** Each event keeps its v1 fields and gains:
+
+- `id`, a random UUID that identifies the event wherever it is copied;
+- `device`, an ID for one browser's storage;
+- `sequence`, 1, 2, 3… per device, the order that device recorded;
+- `localDate`, the learner's calendar day when it was recorded, used for
+  daily counts instead of recomputing the day from `at`;
+- `rulesVersion`, the replay rules it was recorded under (absent means 1).
+  A newer version than the app knows stops replay with a request to
+  update the app.
+
+`at` is the device clock exactly as recorded, never adjusted.
+
+**v1 logs.** An old log gets deterministic IDs instead of random ones:
+the log's identity is a hash of its first event, and each event's ID
+hashes that identity, its position and its content. Converting the same
+download twice, or a longer download of the same log, gives the same
+IDs, so importing both doubles nothing; two identical answers in a row
+stay two answers. v1 events have no `localDate`. Their day is inferred
+from `at` in the time zone of the device doing the replay, which is what
+the app does today: an answer at 23:30 in Toronto replayed in Shanghai
+counts on the next day.
+
+**Order.** Combined events are deduplicated by ID; two different events
+with the same ID are refused rather than guessed. Each device's events
+keep their sequence order, and among the devices' next events the
+earliest `at` goes first, with device and sequence breaking ties. A
+device whose clock jumped backwards therefore never has its own events
+reordered, and every input gives exactly one order.
+
+**Rules for overlapping work.** A learner who studies on one device at a
+time replays exactly as before. These rules only change the result when
+two devices worked offline on the same cards:
+
+1. **A lesson counts once.** If both devices studied lesson 7, the
+   second completion adds no new cards.
+2. **Only the earliest first attempt is first.** A later "first" answer
+   on a card that already exists becomes an ordinary review, so pilot
+   first-attempt figures are not inflated.
+3. **Early correct answers from another device are ignored.** If the
+   phone moved 不是 to 35 days and the laptop, not knowing, answers it
+   correctly before it is due, the laptop's answer does not promote it
+   again to 80 days. A miss always counts, so a forgotten word is never
+   hidden.
+
+Clocks can still invert cause and effect: a relearning answer on a
+device whose clock is a few minutes slow can sort before the miss it
+followed. Tests show the result is conservative (the card stays in
+relearning and is due no later than in the true order), so no clock
+correction is applied.
+
+**Skips and restores** are events too. A restore names the skip IDs it
+undoes for that word, and a word stays skipped while any of its skips is
+unrestored, so the outcome does not depend on clocks or arrival order.
+
+`node scripts/migration.ts FILES` (in `web/`) converts downloaded v1
+logs and checks that the converted log replays to the same state.
+
 ## Scheduler
 
 A fixed ladder of intervals:

@@ -98,6 +98,17 @@ export function localDay(time: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+/**
+ * An event in; the learner's calendar date when it happened. Recorded events
+ * (events.ts) carry it, so a learner who flies from Toronto to Shanghai keeps
+ * yesterday's lessons on yesterday. Events saved before that format have no
+ * date: it is inferred from their time in this device's current time zone,
+ * as the app always has.
+ */
+export function eventDay(event: { at: string; localDate?: string }): string {
+  return event.localDate ?? localDay(Date.parse(event.at))
+}
+
 export function emptyState(): LearnerState {
   return {
     cards: new Map(),
@@ -131,7 +142,7 @@ function increment(counts: Map<string, number>, key: string): void {
  * does not count towards the day's new lessons. The scheduler is the app's
  * ladder unless another is given (the simulation compares them).
  */
-export function applyEvent(state: LearnerState, event: LearnerEvent, scheduler: Scheduler = LADDER): LearnerState {
+export function applyEvent(state: LearnerState, event: LearnerEvent & { localDate?: string }, scheduler: Scheduler = LADDER): LearnerState {
   const time = Date.parse(event.at)
   if (event.kind === 'lesson') {
     const placed = event.recognition === 'placed'
@@ -150,7 +161,7 @@ export function applyEvent(state: LearnerState, event: LearnerEvent, scheduler: 
     if (!state.cards.has(key)) {
       state.cards.set(key, event.recognition === 'read_correct' || placed ? quickCheck() : scheduler.learning(time))
     }
-    if (!placed) increment(state.lessonsByDay, localDay(time))
+    if (!placed) increment(state.lessonsByDay, eventDay(event))
   } else if (event.kind === 'vocab') {
     state.vocabulary.set(wordKey(event.word, event.pinyin), event.answer)
     const key = cardKey('meaning', event.word, event.pinyin)
@@ -160,7 +171,7 @@ export function applyEvent(state: LearnerState, event: LearnerEvent, scheduler: 
     const card = state.cards.get(key)
     if (event.first) {
       state.firstAttempts.push({ word: event.word, pinyin: event.pinyin, answer: event.answer, at: event.at, primed: event.primed === true })
-      increment(state.newWordsByDay, localDay(time))
+      increment(state.newWordsByDay, eventDay(event))
     }
     // Looked up before answering: not an unaided read, so the check is still owed.
     if (card && event.card === 'read' && !event.first && event.primed && event.answer !== 'missed') return state

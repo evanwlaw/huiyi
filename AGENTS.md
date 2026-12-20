@@ -39,8 +39,11 @@ without assuming fluency or using HSK levels as the lesson sequence.
 - **Architecture.** The local Python pipeline parses and merges sources,
   resolves readings and exports static lesson data. React, Vite and TypeScript
   in `web/` run the app. Keep `web/src/model/` independent of presentation.
-  Progress replays from browser storage. FastAPI and Neon are future plans.
-  Keep pipeline dependencies out of deployed code.
+  Progress replays from browser storage (IndexedDB from roadmap Step 3B), and
+  anonymous, offline learning stays supported. Optional accounts and sync
+  come last in 1.0 through a TypeScript API (Hono, Better Auth, Cloudflare
+  Workers and Neon PostgreSQL preferred, reviewed then), replacing the
+  FastAPI plan. Keep pipeline dependencies out of deployed code.
 - **[Learning](docs/learning-design.md).** Separate character-reading choices,
   self-graded word recall and vocabulary reports. Never infer spoken familiarity
   or mastery from placement. Preserve the 30-minute exposure window, assistance

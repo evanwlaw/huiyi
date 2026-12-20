@@ -11,8 +11,8 @@ const WORD_PINYIN = new RegExp(`^${SYLLABLE}( ${SYLLABLE})*$`)
 /** A character reading key: "行|hang2", "女|nü3". */
 const READING_KEY = /^[^|\s]+\|[a-zü]+[1-5]$/
 
-const isWord = (value: unknown) => typeof value === 'string' && value.length > 0 && !value.includes('|')
-const isWordPinyin = (value: unknown) => typeof value === 'string' && WORD_PINYIN.test(value)
+export const isWord = (value: unknown) => typeof value === 'string' && value.length > 0 && !value.includes('|')
+export const isWordPinyin = (value: unknown) => typeof value === 'string' && WORD_PINYIN.test(value)
 
 /**
  * Anything in; true if it is a logged event that replay can apply: the right
