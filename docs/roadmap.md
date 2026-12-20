@@ -9,6 +9,20 @@ device.
 The language data pipeline is complete (see [data design](data-design.md)).
 This roadmap covers everything a learner touches.
 
+## Current status
+
+- **Implemented.** The local browser app includes placement, guided
+  practice, review-only sessions, dictionary lookup and progress export.
+  The responsive interface supports English, Chinese and Chinese with pinyin.
+- **Validation pending.** Check placement with learners, review Chinese
+  wording with a fluent speaker and test real devices and screen readers.
+  The [lookalike ranking target](#4-supporting-algorithms) remains open.
+- **Before hosting.** Resolve the distribution questions and verify the
+  credits in the [pilot release gate](pilot.md#release-gate).
+- **Planned.** Run the two-week [pilot](pilot.md) with consenting adults.
+  Simulations and agent-assisted checks provide no measurements of human
+  learning outcomes.
+
 ## Decisions
 
 | Decision | Choice | Consequence |
@@ -48,14 +62,15 @@ sample can only describe what happened, not prove effectiveness.
 └─> 1 End-to-end prototype (real data, thin versions of everything)
     ├─> 2 Curriculum quality ─────────┐
     ├─> 3 Learner model and scheduler ┼─> 5 Placement ─> 6 MVP completion and pilot
-    └─> 4 Supporting algorithms ──────┘
+    └─> 4 Supporting algorithms ──────┘                     └─> 7 Interface design
         (4a sound families, 4b lookalikes)
 ```
 
 The order 0 → 1 is fixed. Phases 2, 3 and 4a–4b can then proceed in any
 order or in parallel, and each improves something that already works.
 Placement needs the learner model from Phase 3. Phase 6 needs everything
-before it.
+before it. Phase 7 restyles the finished app and changes no learning
+behaviour.
 
 ### 0. Learning design
 
@@ -181,7 +196,7 @@ baseline.
 
 ### 5. Placement
 
-- **Status:** implemented; awaits your try-out.
+- **Status:** implemented. Learner testing remains open.
 - **Evidence:** in a simulation on the real lessons (`node
   scripts/placement.ts` in `web/`), honest learners with uneven knowledge
   have no unknown word placed. An over-claimer who taps 60% of words they
@@ -215,14 +230,14 @@ baseline.
 - **Status:** the app is complete for a local pilot; the release gate and
   the pilot itself remain.
 - **Evidence:** search with redirects, word, character and about pages;
-  phone layout checked at 390 px; data 556 KB and app 83 KB gzipped,
-  within budgets of 1 MB and 150 KB (`npm run size`). The pilot guide and
+  phone layout checked at 390 px. See Phase 7 for current transfer sizes.
+  The pilot guide and
   report script are in [pilot.md](pilot.md).
 
 - **Scope:**
   - Search with redirects.
   - A character page.
-  - An about page with credits and data licenses.
+  - An About page linking to Sources for credits and data licenses.
   - Phone-sized layout.
   - A download size budget.
 - **Before any hosted preview:**
@@ -232,6 +247,30 @@ baseline.
   review accuracy, sessions completed, new characters per day and their
   feedback. Evaluate conversational fit and signs of reading transfer. These describe the pilot; they do not show how well HUIYI
   teaches.
+
+### 7. Interface design
+
+- **Status:** implemented and verified in emulated browsers; real-device
+  checks remain.
+- **Scope** covers the responsive Chinese Solar Futurism shell, day and
+  night Shanghai artwork, three interface languages, guarded pinyin and
+  character choices, resumable practice, directional keyboard controls, Settings
+  and Sources. Home resumes the current card and counts down to the next
+  scheduled review when none are due. Revealed examples open a dictionary
+  preview. Every route shares the full brand,
+  a compact footer and the illustrated philosophy panel. The panel moves
+  from below the workspace to the right at 1,180 px. Dictionary lookups
+  before reveal can prime a first attempt. The curriculum, interval ladder,
+  placement rules and progress format are unchanged. See [interface](interface.md).
+- **Evidence** includes unit tests, Chromium and WebKit flows, a
+  dictionary check of the interface readings, accessibility scans,
+  keyboard-only sessions, touch emulation and layout checks in both themes
+  with pinyin above and below. At the Phase 7 check, `npm run size`
+  reported 116 KB of app code and styles against 150 KB and 556 KB of
+  lesson data against 1 MB, both gzipped. Artwork and the 23 KB keycap font transfer separately.
+- **Before the pilot:** check the app on a real iPhone and Android phone,
+  including Safari's toolbar layouts, Chinese input in search and
+  VoiceOver. Have a fluent speaker review the Chinese interface text.
 
 ## Not in the MVP
 

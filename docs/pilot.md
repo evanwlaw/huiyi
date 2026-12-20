@@ -23,7 +23,7 @@ the licensing questions block:
    through. Keep that setting for the pilot unless the training-data
    question in the [README](../README.md) is resolved.
 3. **Credits and notices.** Check that the deployed copy serves the
-   license files from `data/build/mvp`, and that the About page and
+   license files from `data/build/mvp`, and that the Sources page and
    `data/build/LICENSE` describe the export as built. The MVP export adds
    sound clues and lookalikes derived from Make Me a Hanzi; the LICENSE
    file's change notice should say so.
@@ -47,6 +47,29 @@ for example, someone who follows family conversation but cannot read a
 menu. Include at least one who already reads some words, so placement is
 exercised, and one who reads almost nothing.
 
+## Consent and privacy
+
+Before enrollment, explain the two-week schedule, what the weekly export
+contains and who will review it. The file includes practice timestamps,
+words, placement decisions, answers and self-grades. Ask for consent
+before collecting exports or feedback. Give participants a contact for
+questions and withdrawal requests.
+
+- Agree on a private transfer method and a deletion date before collecting
+  files. Participants choose when to send an export. The app does not
+  transmit it automatically.
+- Use a participant code for each file. Store contact information separately
+  and limit access to the pilot team. Keep exports, feedback and reports
+  with individual results outside version control. The repository ignores
+  `pilot/` at its root and files named `huiyi-progress.json`. Renamed
+  exports elsewhere are easy to commit accidentally.
+- Explain how to withdraw and when results will be aggregated. On withdrawal,
+  delete the participant’s identifiable records and exclude them from
+  future analysis. Explain any limits on removing contributions from
+  previously published aggregate results.
+- Delete individual files, notes and the contact list on the agreed date.
+  Share only summaries that avoid identifying people in this small group.
+
 ## What participants do
 
 1. Open HUIYI on the device they will keep using. Progress is stored in
@@ -59,19 +82,19 @@ exercised, and one who reads almost nothing.
    minutes on a typical day once reviews build up; real sessions may
    differ.
 4. At the end of each week, on Home, choose **Download progress** and
-   send the file (`huiyi-progress.json`). A weekly copy protects against a
-   lost browser.
+   send the file (`huiyi-progress.json`) through the agreed private channel.
+   The export preserves a record for analysis.
 5. Answer the feedback questions below.
 
 ## Results
 
-Put each participant's latest file in one folder, named by a pseudonym,
-not their real name (the file contains only their answers and the times
-they gave them). Then run:
+Put each participant’s latest export in the repository’s ignored `pilot/`
+folder. Use the participant code as the filename. From the repository
+root, run the report locally.
 
 ```bash
 cd web
-npm run pilot -- ../pilot/ana.json ../pilot/ben.json
+npm run pilot -- ../pilot/p01.json ../pilot/p02.json
 ```
 
 The report has one row per learner, tab-separated, so it can be pasted
