@@ -1,9 +1,10 @@
 # HUIYI learning design
 
-A heritage speaker already says *wǒmen* and *bù shì*. HUIYI shows them how
-those words are written and checks whether they can read them. It
-introduces one or more character readings through a word the learner may
-already know by ear. Reading is then tested on words they have not
+HUIYI is for people coming back to Chinese: heritage speakers who already
+say *wǒmen* and *bù shì*, and learners who studied the language before.
+It shows them how familiar words are written and checks whether they can
+read them. It introduces one or more character readings through a common
+word the learner may already know. Reading is then tested on words they have not
 practised yet.
 
 This document describes lessons, cards, sessions, what the app records and
@@ -31,8 +32,8 @@ everything described here.
    through an anchor word, for example 们 through 我们.
 4. **Unlocked words.** Right after a lesson, the learner tries each word
    they can now read for the first time. After learning 不, they meet 不是,
-   是不是 and 不了. 不是 was just shown with its pinyin under "You say 不
-   in", so its attempt is recorded as *primed*, as is any word shown
+   是不是 and 不了. 不是 was just shown with its pinyin under "不 also
+   appears in", so its attempt is recorded as *primed*, as is any word shown
    earlier in the sitting (see [What the app records](#what-the-app-records)).
 5. **Relearning.** A word the learner missed, or an anchor they could not
    read, comes back three cards later.
@@ -48,23 +49,52 @@ everything described here.
 These defaults are starting values, checked with the simulation under
 [Scheduler](#scheduler), not measured optima.
 
+### Guided practice and review only
+
+Start practice uses the daily queue, including eligible reviews, curriculum
+lessons, first attempts and immediate reinforcement. Review only takes one
+pass through the eligible scheduled cards in the same assessment order and
+with the same session cap and exposure checks. Grades go through the usual
+scheduler. A missed review is due immediately and remains eligible for a
+subsequent session. Review only adds no curriculum units or unlocked words.
+Both modes have one shared active session. Home pauses it, and returning to
+the card restores its state.
+
+Home counts all due reviews, including those held for a later sitting.
+When none are due, it shows the time to the earliest future review that
+the scheduler can ask. This excludes retired cards, obsolete readings and
+character choices without a possible distractor. If nothing is scheduled,
+Home shows “0 reviews due”.
+
 ### Buttons and keyboard
 
-Every frequent action has one key, and a card needs at most two presses.
-Key hints are shown next to buttons on devices with a keyboard and hidden
-on touch screens.
+Choose Arrow keys (default), WASD or Both in Settings or session help.
+Both accepts either column immediately. Letters work in either case.
+Changing the layout does not enable [keyboard hints](interface.md#input-aware-hints)
+on a touch-only device. Touch actions remain available in all modes.
 
-| Key | Action |
-|---|---|
-| Space or Enter | The main action: Start, Show answer, Show meaning, Continue |
-| 1, 2, 3, 4 | Answer buttons, left to right (Missed, Close, Got it; a choice card's options) |
-| N | Tick or untick "New word to me" |
-| / | Search (from the home screen) |
-| Q W E R, A S D F, Z X C V | Placement: tap the words on a screen, row by row as they are laid out |
-| Esc | Back to the home screen |
+| Action | Arrow keys | WASD |
+|---|---|---|
+| Navigate left, right, up, down without answering | ← → ↑ ↓ | A D W S |
+| Start or resume guided practice, reveal, confirm or continue | Space | Space |
+| Start or resume Review only from Home | Enter | Enter |
+| Toggle “New word to me” when available | N | Q |
+| Toggle the dictionary on an answer or word page | E | E |
+| Open or close session keyboard help | H | H |
+| Search from Home | / | / |
+| Dismiss the innermost overlay, end practice or return home | Esc | Esc |
+| Move keyboard focus | Tab | Tab |
+
+No grade or choice is preselected. Move first and confirm with Space.
+In placement, Space toggles the current word. Move below the grid to
+reach the advance and stop controls. Each pronunciation question starts
+with no selection. Clicks and taps activate an option directly. Native
+focus and activation remain available. The optional single-key shortcuts
+setting controls N, Q, E, / and H. See [Keyboard and focus](interface.md#keyboard-and-focus).
 
 Icons are SVG, never emoji, and every icon
-button has a text label for screen readers.
+button has a text label for screen readers. The visual design, themes and
+interface languages are described in [interface](interface.md).
 
 ## Lessons
 
@@ -129,8 +159,8 @@ questions omit them. The cues have no cards or progress of their own.
 
 | Learner's path | Presses | Recorded as | Next review of the anchor word |
 |---|---|---|---|
-| Says it aloud → **Show answer** → "Did you read it right?" **Yes** | 2 | read correctly | Quick check in 3 days; not mastered |
-| Same, but **No** | 2 | read wrongly | Again later in this session |
+| Says it aloud → **Show answer** → "How did you read it?" **Got it** | 2 | read correctly | Quick check in 3 days; not mastered |
+| Same, but **Missed** | 2 | read wrongly | Again later in this session |
 | **Not yet** → answer shown → **Continue** | 2 | not yet | Again later in this session |
 
 The answer side shows:
@@ -138,19 +168,27 @@ The answer side shows:
 - The meaning, plus the traditional form if it differs.
 - For a multi-character anchor, each new character with its own reading and
   meaning, and the new characters highlighted in the word.
-- "You say 在 in: 现在 · 存在 · 正在". These are up to three frequent
+- “Also appears in” shows examples such as 现在 · 存在 · 正在 for 在.
+  Hover or focus for the meaning, then open the word for a dictionary
+  preview or its full entry. These are up to three frequent
   two- or three-character words with the same reading. They are shown for
   recognition and don't count as learned. A short preference list prioritizes
   familiar uses of 了, 一, 会, 给 and 对 among eligible examples with the same reading.
 - A sound clue, when the character's sound component is a reliable guide
   (see [Sound clues](#sound-clues)).
-- A **New word to me** checkbox ("I don't know it by ear"), unticked by
+- A **New word to me** checkbox ("I didn't know what it means"), unticked by
   default. Ticking it records the word as new vocabulary and adds a
-  meaning card; leaving it records the word as known by ear. Recognition
+  meaning card; leaving it records the word as known. Recognition
   and vocabulary are recorded as separate events.
 
-Heritage speakers know most anchor words by ear, so the common case costs
-no extra press.
+Anchor words are among the most frequent in the language, so most learners
+already know them and the common case costs no extra press.
+
+A lesson card offers **Missed** and **Got it** but no **Close**: its
+question is whether the learner could already read the word before seeing
+it, which has a yes-or-no answer, and the recorded recognition has no
+partial value. The anchor word returns as a reading card, where **Close**
+applies.
 
 ### Reading card: pronunciation recall
 
@@ -163,15 +201,17 @@ and grades themselves:
 The card tests the word's taught reading, and each card is keyed by word
 and reading (`read|不是|bu4 shi4`).
 
-The first time the learner meets an unlocked word, the card says "New word ·
-you have learned every character in it", and the answer side has the same
-**New word to me** checkbox.
+The first time the learner meets an unlocked word, the card is labelled
+"New word" and says "You've learned every character in this word", and
+the answer side has the same **New word to me** checkbox. Later reading
+cards are labelled "Word review" (see [interface](interface.md#card-identity)).
 
 ### Meaning card: vocabulary
 
 This card exists only for words marked new. It shows the word with its
-pinyin and asks "What does it mean?" After **Show meaning**, the
-learner answers **Missed** or **Got it**.
+pinyin and asks "What does it mean?" After **Show meaning**, it asks
+"Did you know what it means?", and the learner answers **Missed** or
+**Got it**. Knowing a meaning approximately has no separate grade.
 
 ### Choice card: character recognition
 
@@ -275,7 +315,7 @@ That holds only for an independent attempt. A first attempt is marked
 `"primed": true` when any card in the last 30 minutes showed its
 pronunciation, by the same rule as for reading checks (see [Independent
 reading checks](#independent-reading-checks)): the lesson that unlocks it
-("You say 不 in: 不是 *bú shì*"), an earlier lesson of the sitting (不了 is
+("不 also appears in: 不是 *bú shì*"), an earlier lesson of the sitting (不了 is
 an example of lesson 2 and unlocked by lesson 7),
 or, for a single character, a shown word that uses its reading (们 after
 lesson 41 shows 我们 *wǒmen*). A primed attempt counts neither as transfer
@@ -293,23 +333,54 @@ card shows some pronunciations once answered (`model/exposure.ts`):
 
 | Card | Shows |
 |---|---|
-| Lesson | Its word and the "You say 不 in" examples, with pinyin. A placed lesson shows nothing. |
+| Lesson | Its word and the “Also appears in” examples, with pinyin. A placed lesson shows nothing. |
 | Reading, meaning | The word with its pinyin |
 | Choice | The word the character was asked in (logged as `context`), and the character's reading (看 *kàn* in 好看) |
 
+The learner may view examples and leave before grading. The app therefore
+tracks pronunciations shown outside graded cards, even without a submission.
+
+- Lesson examples and mini entries expose the displayed words and their
+  taught readings.
+- Search results do the same, but only the rows on screen once typing has
+  paused for half a second, and rows scrolled to after that. Typing
+  *yinhang* passes through 50 results for "yi"; those do not count.
+  Opening a result is optional.
+- A full word page also exposes the dictionary’s alternative readings.
+- A character page exposes its readings and the readings of its sound
+  components. Links that show only Hanzi leave the linked words unprimed.
+
+The app keeps word and character reading keys with timestamps in this tab
+(`huiyi.preview-readings` in session storage, with an in-memory fallback).
+These expire for assessment purposes after 30 minutes. They confer no
+progress and create no grade events. A reset clears them. The completed
+lesson still supplies its normal exposures through the saved event log.
+
 A word counts as shown when the word itself was, or, for a single
 character, when a shown word used that reading of it. The session uses
-this in three ways:
+this in four ways:
 
 - **Within a session**, reading cards come first, single characters
   before longer words, so 点 is asked before 一点 shows it. A reading card
   that an earlier reading card of the session would reveal waits for a later sitting.
+  After grading, the same check also holds scheduled readings exposed by
+  a dictionary visit since the session was planned. Pausing alone leaves
+  the queue unchanged.
 - **Across sessions in one sitting**, a reading check whose pronunciation
   was shown in the last 30 minutes waits. A backlog split over two
   sessions can end the first on a choice card for 看; starting again at
   once no longer begins with "read 看". A written cue without pinyin does not prime other words in that cue.
-- **First attempts** shown in the last 30 minutes are marked primed (see
-  above).
+- **First attempts** use the exposure history at the moment the learner
+  selects **Show answer**. A lookup before reveal can prime the attempt.
+  Opening **View full entry** after reveal leaves that judgment intact,
+  even if the learner has yet to grade the card. The lookup still counts
+  toward later checks.
+- **An open scheduled check** uses the same moment. If the learner looked
+  the word up before **Show answer**, the review is saved with
+  `"primed": true`. "Got it" and "Close" then leave the card's schedule
+  unchanged: it stays due and is asked again in a later sitting, as if it
+  had been held back. "Missed" still counts as a miss. The pilot report
+  leaves these reviews out of review accuracy and counts them separately.
 
 Held-back checks stay due and come back in the next sitting; the home
 screen says how many are waiting. Relearning (a missed word, or a lesson
@@ -546,7 +617,7 @@ as a link at the bottom.
    recorded about vocabulary: the first quick check asks "New word to me".
 
 A placed word is not skipped for good. Missing its quick check sends it
-back to learning like any other card. Answering **Yes** to "Did you read
+back to learning like any other card. Answering **Got it** to "Did you read
 it right?" on a lesson card does the same for one word at a time.
 
 **Simulation** (`node scripts/placement.ts` in `web/`). Simulated learners
@@ -578,7 +649,7 @@ day (the simulated learner studies once a day): spaced exposure, which
 the design accepts, not a just-revealed answer. Recovery still depends on the learner admitting
 the miss: reading cards are self-graded. A learner whose knowledge is scattered thinly (the food
 words) places almost nothing: sampling cannot find 22 words among 1,646,
-and those lessons are passed with one **Yes** each when they come up.
+and those lessons are passed with one **Got it** each when they come up.
 Placement covers only what it shows, at most 360 words; a strong
 learner's remaining known words are found the same way, one lesson at a
 time. **Awaiting a try-out** by a person (roadmap Phase 5).
@@ -586,15 +657,21 @@ time. **Awaiting a try-out** by a person (roadmap Phase 5).
 ## Pages
 
 Besides sessions, the app has pages reached by their address, so it stays
-a set of static files:
+a set of static files. Every page sits in the same frame: the HUIYI
+lockup and navigation (a menu on phones, a side rail from 768 px wide) and
+the HUIYI philosophy.
 
 | Page | Address | Contents |
 |---|---|---|
+| Home | `#/` | Daily plan, Start or Resume practice, placement, progress and data controls |
+| Practice | `#/practice` | Current in-memory card. Home pauses it, End session finishes it and a reload returns home with saved answers intact. |
 | Search | `#/search?q=` | Words by characters, traditional form, a common misspelling (自已 → 自己, from the export's redirects), pinyin with or without tones (*yinhang*, *yin2hang2*) or a whole English word in the meaning |
 | Word | `#/word/银行` | The word's pinyin, meaning and entries; the lesson that teaches or unlocks it; the learner's status; each character, linked |
 | Character | `#/character/行` | Every reading with its meaning, lesson and words; sound clue; lookalikes |
-| About | `#/about` | What HUIYI is, where progress is kept, keyboard shortcuts, data sources and their licenses |
+| About | `#/about` | Audience, philosophy, learning approach, progress, keyboard shortcuts and link to Sources |
+| Sources | `#/sources` | Sources, authors, usage, licenses, reference materials, build tools and distribution caveats |
 | Placement | `#/placement` | See [Placement](#placement) |
+| Settings | `#/settings` | Interface language, pinyin placement, appearance, keyboard controls and optional shortcuts (see [interface](interface.md)) |
 
 ## Data for the app
 

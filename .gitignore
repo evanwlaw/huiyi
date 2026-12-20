@@ -29,3 +29,11 @@ data/review/
 
 # Generated app data (rebuilt by python -m pipeline.mvp)
 data/build/mvp/
+
+# Private pilot files and downloaded learner progress
+/pilot/
+huiyi-progress.json
+
+# Design kit (kept local: its reference images are unlicensed placeholders;
+# the implemented design is described in docs/interface.md)
+docs/design/

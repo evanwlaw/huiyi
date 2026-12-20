@@ -27,16 +27,36 @@ export const DEFAULT_SETTINGS: Settings = {
 /** How many words to show the learner at most for relearning, before moving it later. */
 const RELEARN_GAP = 3
 
-export type Item =
+export type SessionMode = 'guided' | 'review'
+export type ActivityKind = 'learning' | 'review'
+
+type CardItem =
   | { type: 'lesson'; lesson: number }
   | { type: 'read'; word: string; first: boolean; primed?: boolean } // primed: its pronunciation was shown earlier in the sitting
   | { type: 'meaning'; word: string }
   | { type: 'choose'; character: string; pinyin: string }
 
+export type Item = CardItem & { reinforcement?: true }
+
+export function activityOf(item: Item): ActivityKind {
+  return item.type === 'lesson' || item.reinforcement || (item.type === 'read' && item.first) ? 'learning' : 'review'
+}
+
 export interface Session {
+  mode: SessionMode
   queue: Item[]
   wordsLeft: number // unlocked words this session may still add
   held?: number // due reading checks held back: their pronunciation was shown in this sitting
+}
+
+/**
+ * Cards answered so far in a session and the session in; its progress. The
+ * queue holds every card still to come, including retries and unlocked words
+ * added after the session started, so the total grows when one is added and
+ * `done` never goes back.
+ */
+export function sessionProgress(answered: number, session: Session): { done: number; total: number } {
+  return { done: answered, total: answered + session.queue.length }
 }
 
 /**
@@ -75,7 +95,7 @@ export function isActive(key: string, card: CardState): boolean {
  */
 export function isCurrentCard(key: string, data: AppData): boolean {
   const [kind, word, pinyin] = key.split('|')
-  if (kind === 'choose') return data.characters.get(word)?.readings.some((reading) => reading.pinyin === pinyin && reading.lesson !== null) ?? false
+  if (kind === 'choose') return data.taughtReadings.has(readingKey(word, pinyin))
   return data.words.get(word)?.pinyin === pinyin
 }
 
@@ -84,15 +104,20 @@ export function isLessonDone(state: LearnerState, lesson: Lesson): boolean {
   return state.lessons.has(lesson.number) || lesson.new.every((reading) => state.introduced.has(readingKey(reading.character, reading.pinyin)))
 }
 
+/** Among current cards, count only reviews the session can actually ask. */
+function isScheduled(key: string, card: CardState, canChoose: boolean): boolean {
+  return isActive(key, card) && (canChoose || !key.startsWith('choose|'))
+}
+
 /** The state, the data and a time in; due cards out, most overdue first. */
 export function dueItems(state: LearnerState, data: AppData, now: number): Item[] {
   const due: Array<[number, Item]> = []
   const askable = canAsk(state)
   for (const [key, card] of state.cards) {
-    if (card.due > now || !isActive(key, card) || !isCurrentCard(key, data)) continue
+    if (card.due > now || !isScheduled(key, card, askable) || !isCurrentCard(key, data)) continue
     const [kind, word, pinyin] = key.split('|')
     if (kind === 'choose') {
-      if (askable) due.push([card.due, { type: 'choose', character: word, pinyin }])
+      due.push([card.due, { type: 'choose', character: word, pinyin }])
       continue
     }
     due.push([card.due, kind === 'meaning' ? { type: 'meaning', word } : { type: 'read', word, first: false }])
@@ -171,6 +196,18 @@ export function isPrimed(item: Item, data: AppData, exposure: Exposure): boolean
 }
 
 /**
+ * As isPrimed, for any reading card at the moment its answer is shown: also
+ * true for a scheduled check whose pronunciation the learner has looked up
+ * since the session was planned. Relearning is exempt, as in withoutRevealed.
+ */
+export function isPrimedAttempt(state: LearnerState, item: Item, data: AppData, exposure: Exposure): boolean {
+  if (item.type !== 'read' || item.first) return isPrimed(item, data, exposure)
+  if (item.reinforcement || isRelearning(state, data, item)) return false
+  const word = data.words.get(item.word)
+  return word !== undefined && isExposed(word, exposure)
+}
+
+/**
  * The state, the data and a session item in; whether the reading card should
  * also ask "New word to me": the learner has not yet said whether they know
  * the word. Lessons and first attempts ask it; so does the first check of a
@@ -213,6 +250,7 @@ export function startSession(
   now: number,
   settings: Settings = DEFAULT_SETTINGS,
   exposure: Exposure = NO_EXPOSURE,
+  mode: SessionMode = 'guided',
 ): Session {
   const due = dueItems(state, data, now)
   const fresh = due.filter(
@@ -220,19 +258,22 @@ export function startSession(
   )
   const ordered = withoutRevealed(state, inAssessmentOrder(fresh.slice(0, settings.reviewsPerSession)), data, exposure)
   const reviews = ordered.reviews
+  const held = due.length - fresh.length + ordered.held
+  if (mode === 'review') return { mode, queue: reviews, wordsLeft: 0, held }
   const today = localDay(now)
   const lessonsLeft = Math.max(0, newLessonLimit(due.length, settings) - (state.lessonsByDay.get(today) ?? 0))
   const wordsLeft = Math.max(0, allowance(due.length, settings.newWordsPerDay, settings) - (state.newWordsByDay.get(today) ?? 0))
-  const pending = unlockedWords(state, data).slice(0, wordsLeft)
+  const pending = wordsLeft ? unlockedWords(state, data).slice(0, wordsLeft) : []
   const lessons = data.lessons.filter((lesson) => !isLessonDone(state, lesson)).slice(0, lessonsLeft)
   return {
+    mode,
     queue: [
       ...reviews,
       ...pending.map((word): Item => ({ type: 'read', word, first: true, primed: isPrimed({ type: 'read', word, first: true }, data, exposure) })),
       ...lessons.map((lesson): Item => ({ type: 'lesson', lesson: lesson.number })),
     ],
     wordsLeft: wordsLeft - pending.length,
-    held: due.length - fresh.length + ordered.held,
+    held,
   }
 }
 
@@ -264,13 +305,16 @@ export function afterAnswer(
   exposure: Exposure = NO_EXPOSURE,
 ): Session {
   let queue = session.queue.filter((queued, index) => index > 0 || !sameItem(queued, item))
+  // A review-only pass consumes the eligible scheduled checks. The grade
+  // still updates the ladder, including immediate eligibility after a miss.
+  if (session.mode === 'review') return { ...session, queue }
   let wordsLeft = session.wordsLeft
   if (item.type === 'lesson') {
-    const lesson = data.lessons.find((each) => each.number === item.lesson)
+    const lesson = data.lessonsByNumber.get(item.lesson)
     const queued = new Set(queue.flatMap((queuedItem) => (queuedItem.type === 'read' ? [queuedItem.word] : [])))
-    const unlocked = unlockedWords(state, data)
-      .filter((word) => !queued.has(word))
-      .slice(0, wordsLeft)
+    const unlocked = wordsLeft
+      ? unlockedWords(state, data).filter((word) => !queued.has(word)).slice(0, wordsLeft)
+      : []
     wordsLeft -= unlocked.length
     // Words listed under "You say 不 in" were just shown with their pinyin.
     const shown = new Set(lesson?.say_it_in.flatMap((group) => group.words) ?? [])
@@ -281,10 +325,11 @@ export function afterAnswer(
     )
     const anchor = lesson && state.cards.get(cardKey('read', lesson.word, lesson.pinyin))
     if (lesson && anchor && anchor.step < 0) {
-      queue = insertAt(queue, unlocked.length + RELEARN_GAP, [{ type: 'read', word: lesson.word, first: false }])
+      queue = insertAt(queue, unlocked.length + RELEARN_GAP, [{ type: 'read', word: lesson.word, first: false, reinforcement: true }])
     }
   } else if (result === 'missed') {
-    queue = insertAt(queue, RELEARN_GAP, [item.type === 'read' ? { ...item, first: false } : item])
+    const retry = item.type === 'read' ? { ...item, first: false } : item
+    queue = insertAt(queue, RELEARN_GAP, [{ ...retry, reinforcement: true }])
   }
   return { ...session, queue, wordsLeft }
 }
@@ -296,6 +341,7 @@ export interface Progress {
   wordsMastered: number
   newVocabulary: number
   dueNow: number
+  nextDueAt: number | null // earliest future review, in epoch milliseconds
   lessonsDone: number
   lessonsTotal: number
 }
@@ -304,6 +350,14 @@ export interface Progress {
 export function progress(state: LearnerState, data: AppData, now: number): Progress {
   const cards = [...state.cards].filter(([key]) => isCurrentCard(key, data))
   const readCards = cards.filter(([key]) => key.startsWith('read|'))
+  const canChoose = canAsk(state)
+  let dueNow = 0
+  let nextDueAt: number | null = null
+  for (const [key, card] of cards) {
+    if (!isScheduled(key, card, canChoose)) continue
+    if (card.due <= now) dueNow++
+    else if (nextDueAt === null || card.due < nextDueAt) nextDueAt = card.due
+  }
   return {
     readingsIntroduced: state.introduced.size,
     readingsRecognized: cards.filter(([key, card]) => key.startsWith('choose|') && isMastered(card)).length,
@@ -311,7 +365,8 @@ export function progress(state: LearnerState, data: AppData, now: number): Progr
     wordsMastered: readCards.filter(([, card]) => isMastered(card)).length,
     // Words with their current reading only: 结果 marked new as jie1 guo3 and again as jie2 guo3 is one word.
     newVocabulary: [...state.vocabulary].filter(([key, answer]) => answer === 'new' && isCurrentCard(`meaning|${key}`, data)).length,
-    dueNow: dueItems(state, data, now).length,
+    dueNow,
+    nextDueAt,
     lessonsDone: data.lessons.filter((lesson) => isLessonDone(state, lesson)).length,
     lessonsTotal: data.lessons.length,
   }

@@ -11,7 +11,9 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "size": "node scripts/size.ts",
-    "pilot": "node scripts/pilot.ts"
+    "pilot": "node scripts/pilot.ts",
+    "e2e:webkit": "playwright test --config playwright.webkit.config.ts",
+    "ui-pinyin": "node scripts/ui-pinyin.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

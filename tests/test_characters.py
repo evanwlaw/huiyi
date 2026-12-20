@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from pipeline.characters import (
     add_word_readings,
     build_characters,

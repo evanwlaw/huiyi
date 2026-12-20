@@ -1,29 +1,42 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Answer, Hanzi, Kbd } from './components.tsx'
+import { useEffect, useMemo, useRef, useState, createContext, useContext, type ReactNode } from 'react'
+import { rememberCharacter, rememberPreviews } from './previewExposure.ts'
+import { ShortcutList } from './keyboard.tsx'
+import { Answer, answerSyllables, Entries, Hanzi, RubyWord, SOUND_MATCH, WordHanzi } from './components.tsx'
+import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { ESCAPE, useShortcut } from './keys.ts'
+import type { MessageKey } from './messages.ts'
 import type { LearnerState } from './model/learner.ts'
 import { wordLessons, wordsByReading, wordStatus } from './model/lookup.ts'
 import { search, type Reason } from './model/search.ts'
 import type { AppData } from './model/types.ts'
 import { href, navigate } from './route.ts'
 
-/** A page with a way home (Esc) and a title. */
-export function Page({ title, children }: { title?: string; children: ReactNode }) {
+/** A page in the workspace, with a title and Esc for home; `back` adds a link up (word and character pages to Search). */
+export function Page({ title, back, children }: { title?: ReactNode; back?: { href: string; label: ReactNode }; children: ReactNode }) {
   useShortcut(ESCAPE, () => navigate({ page: 'home' }))
   return (
-    <main className="page">
-      <div className="session-bar">
-        <a className="icon-button" href={href({ page: 'home' })}>
-          <Icon name="back" />
-          <span>Home</span>
-          <Kbd shortcut={ESCAPE} />
+    <div className="page">
+      {back && (
+        <a className="back-link" href={back.href}>
+          <Icon name="back" size={16} />
+          <span>{back.label}</span>
         </a>
-      </div>
+      )}
       {title && <h1 className="page-title">{title}</h1>}
       {children}
-    </main>
+    </div>
   )
+}
+
+// Keep the current query for the explicit Search link on word and character
+// pages. The hash already handles browser Back and deep links.
+export const SearchQuery = createContext({ query: '', remember: (_query: string) => {} })
+
+function useBackToSearch() {
+  const { query } = useContext(SearchQuery)
+  const { t } = useText()
+  return { href: href({ page: 'search', query }), label: t('nav.search') }
 }
 
 function WordLink({ word, children }: { word: string; children?: ReactNode }) {
@@ -42,144 +55,204 @@ function CharacterLink({ character }: { character: string }) {
   )
 }
 
-const REASONS: Record<Reason, string> = {
-  exact: '',
-  redirect: 'usual spelling',
-  traditional: 'traditional form',
-  contains: '',
-  pinyin: '',
-  meaning: '',
-}
+const REASONS: Partial<Record<Reason, MessageKey>> = { redirect: 'reason.redirect', traditional: 'reason.traditional' }
+
+/** A pause in typing this long means the results shown are being read. */
+const SEARCH_SETTLE_MS = 500
 
 export function SearchPage({ data, redirects, query }: { data: AppData; redirects: ReadonlyMap<string, string>; query: string }) {
+  const { t, s, protectedCharacter } = useText()
   const [text, setText] = useState(query)
+  const { remember } = useContext(SearchQuery)
+  useEffect(() => setText(query), [query])
+  useEffect(() => remember(text), [text, remember])
+  const composing = useRef(false)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
   const results = useMemo(() => search(text, data, redirects), [text, data, redirects])
+  // Record only what the learner could read: rows on screen once typing
+  // pauses, then rows scrolled to. Typing yinhang passes through 50 results
+  // for "yi" that nobody reads.
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (!results.length) return
+    const observer = new IntersectionObserver((rows) => {
+      const visible = rows.filter((row) => row.isIntersecting).map((row) => data.words.get((row.target as HTMLElement).dataset.word!)!)
+      if (visible.length) rememberPreviews(visible)
+    }, { threshold: 0.5 })
+    const settled = setTimeout(() => {
+      for (const row of list.current?.children ?? []) observer.observe(row)
+    }, SEARCH_SETTLE_MS)
+    return () => {
+      clearTimeout(settled)
+      observer.disconnect()
+    }
+  }, [results, data])
   const character = Array.from(text.trim()).length === 1 && data.characters.has(text.trim()) ? text.trim() : null
   return (
-    <Page title="Search">
+    <Page title={t('search.title')}>
       <form
         className="search"
         role="search"
         onSubmit={(event) => {
           event.preventDefault()
-          if (results[0]) navigate({ page: 'word', word: results[0].word.simplified })
+          if (!composing.current && results[0]) navigate({ page: 'word', word: results[0].word.simplified })
         }}
       >
         <Icon name="search" />
         <input
           ref={input}
+          onCompositionStart={() => { composing.current = true }}
+          onCompositionEnd={() => { composing.current = false }}
           type="search"
           value={text}
           onChange={(event) => {
             setText(event.target.value)
             window.history.replaceState(null, '', href({ page: 'search', query: event.target.value }))
           }}
-          placeholder="银行, yinhang or bank"
-          aria-label="Search words by characters, pinyin or meaning"
+          placeholder={s(protectedCharacter('银行') ? 'search.guarded' : 'search.placeholder')}
+          aria-label={s('search.label')}
+          enterKeyHint="search"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
         />
       </form>
       {character && (
-        <p className="note">
-          Character page: <CharacterLink character={character} />
-        </p>
+        <p className="note">{t('search.characterPage', { character: <CharacterLink character={character} /> })}</p>
       )}
-      {text.trim() && results.length === 0 && <p className="note">No lesson word matches. HUIYI covers the 5,000 most frequent words.</p>}
-      <ul className="results">
-        {results.map(({ word, reason }) => (
-          <li key={word.simplified}>
-            <WordLink word={word.simplified}>
-              <span className="hanzi hanzi-small">{word.simplified}</span>
-            </WordLink>{' '}
-            <span className="pinyin">{word.display}</span> <span className="result-meaning">{word.meaning}</span>
-            {REASONS[reason] && <span className="tag">{REASONS[reason]}</span>}
-          </li>
-        ))}
-      </ul>
+      {text.trim() && results.length === 0 && <p className="note" role="status">{t('search.none')}</p>}
+      {results.length > 0 && (
+        <ul ref={list} className="results" aria-label={s('search.results')}>
+          {results.map(({ word, reason }) => {
+            const why = REASONS[reason]
+            return (
+              <li key={word.simplified} data-word={word.simplified}>
+                <a href={href({ page: 'word', word: word.simplified })}>
+                  <span className="hanzi result-word" lang="zh-CN">
+                    {word.simplified}
+                  </span>
+                  <span className="result-text">
+                    <span className="pinyin" lang="zh-Latn-pinyin">{word.display}</span>
+                    {why && <span className="tag">{t(why)}</span>}
+                    <span className="result-meaning" lang="en">{word.meaning}</span>
+                  </span>
+                  <span className="result-arrow" aria-hidden="true">
+                    <Icon name="forward" size={16} />
+                  </span>
+                </a>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </Page>
   )
 }
 
-const ROLE = { anchor: 'Taught in lesson', unlocked: 'Unlocked by lesson' } as const
-const STATUS = { 'not yet': 'Not met yet', learning: 'Learning', mastered: 'Mastered' } as const
+const ROLE: Record<'anchor' | 'unlocked', MessageKey> = { anchor: 'word.taught', unlocked: 'word.unlocked' }
+const STATUS: Record<'not yet' | 'learning' | 'mastered', MessageKey> = {
+  'not yet': 'status.notYet',
+  learning: 'status.learning',
+  mastered: 'status.mastered',
+}
 
 export function WordPage({ data, state, word: name }: { data: AppData; state: LearnerState; word: string }) {
+  const { t, s } = useText()
+  const back = useBackToSearch()
   const word = data.words.get(name)
   const lessons = useMemo(() => wordLessons(data), [data])
+  useEffect(() => {
+    if (word) rememberPreviews([word], true)
+  }, [word])
   if (!word) {
     return (
-      <Page title={name}>
+      <Page title={<span lang="zh-CN">{name}</span>} back={back}>
         <p className="note">
-          {name} is not one of HUIYI's lesson words. <a href={href({ page: 'search', query: name })}>Search for it</a>
+          {t('word.missing', { name: <span lang="zh-CN">{name}</span> })}{' '}
+          <a href={href({ page: 'search', query: name })}>{t('word.searchFor')}</a>
         </p>
       </Page>
     )
   }
   const place = lessons.get(word.simplified)
   return (
-    <Page>
+    <Page back={back}>
       <article className="card word-page" data-testid="word-page">
-        <Hanzi word={word.simplified} />
+        <h1 className="headword" lang="zh-CN" aria-label={word.simplified}>
+          <WordHanzi word={word.simplified} syllables={answerSyllables(word)} />
+        </h1>
         <Answer word={word} />
         <dl className="facts">
-          <dt>In the course</dt>
-          <dd>{place ? `${ROLE[place.role]} ${place.lesson}` : 'Shown as an example word'}</dd>
-          <dt>Reading it</dt>
-          <dd>{STATUS[wordStatus(state, word)]}</dd>
+          <dt>{t('word.inCourse')}</dt>
+          <dd>{place ? t(ROLE[place.role], { number: place.lesson }) : t('word.example')}</dd>
+          <dt>{t('word.readingIt')}</dt>
+          <dd>{t(STATUS[wordStatus(state, word)])}</dd>
         </dl>
-        <ul className="word-characters">
+        <ul className="word-characters" aria-label={s('word.characters')}>
           {Array.from(word.simplified).map((character, index) => {
             const reading = data.characters
               .get(character)
               ?.readings.find((each) => each.pinyin === word.character_readings[index])
             return (
               <li key={index}>
-                {data.characters.has(character) ? <CharacterLink character={character} /> : <span lang="zh-CN">{character}</span>}{' '}
-                <span className="pinyin">{reading?.display ?? word.character_readings[index]}</span> {reading?.meaning}
+                <RubyWord
+                  word={character}
+                  display={reading?.display ?? word.character_readings[index]}
+                  cells={[data.characters.has(character) ? <CharacterLink character={character} /> : undefined]}
+                />{' '}
+                {reading?.meaning}
               </li>
             )
           })}
         </ul>
+        <Entries word={word} open />
       </article>
     </Page>
   )
 }
 
-const SOUND_MATCH = { same: 'same sound', tone: 'same syllable, other tone', rhyme: 'rhymes' } as const
 const WORDS_PER_READING = 8
 
 export function CharacterPage({ data, character }: { data: AppData; character: string }) {
+  const { t } = useText()
+  const back = useBackToSearch()
   const record = data.characters.get(character)
   const words = useMemo(() => wordsByReading(character, data), [character, data])
+  useEffect(() => {
+    if (record) rememberCharacter(record)
+  }, [record])
   if (!record) {
     return (
-      <Page title={character}>
-        <p className="note">HUIYI does not teach {character}.</p>
+      <Page title={<span lang="zh-CN">{character}</span>} back={back}>
+        <p className="note">{t('character.missing', { character: <span lang="zh-CN">{character}</span> })}</p>
       </Page>
     )
   }
   const traditional = record.traditional.filter((form) => form !== character)
   return (
-    <Page>
+    <Page back={back}>
       <article className="card character-page" data-testid="character-page">
-        <Hanzi word={character} />
+        <h1 className="headword"><Hanzi word={character} /></h1>
         {traditional.length > 0 && (
-          <p className="traditional-line">
-            Traditional <span lang="zh-TW">{traditional.join(' ')}</span>
-          </p>
+          <p className="traditional-line">{t('answer.traditional', { forms: <span lang="zh-TW">{traditional.join(' ')}</span> })}</p>
         )}
         {record.readings.map((reading) => (
           <section key={reading.pinyin} className="reading">
             <h2>
-              <span className="pinyin">{reading.display}</span>{' '}
-              <span className="reading-lesson">{reading.lesson ? `lesson ${reading.lesson}` : 'not taught'}</span>
+              <span className="pinyin" lang="zh-Latn-pinyin">{reading.display}</span>{' '}
+              <span className="reading-lesson">
+                {reading.lesson ? t('character.lesson', { number: reading.lesson }) : t('character.notTaught')}
+              </span>
             </h2>
             <p>{reading.meaning}</p>
             {reading.sound && (
               <p className="note">
-                Sound clue: <span lang="zh-CN">{reading.sound.component}</span> {reading.sound.component_display} (
-                {SOUND_MATCH[reading.sound.match]})
+                {t('clue.component', {
+                  component: <span lang="zh-CN">{reading.sound.component}</span>,
+                  pinyin: reading.sound.component_display,
+                  match: t(SOUND_MATCH[reading.sound.match]),
+                })}
               </p>
             )}
             <p className="reading-words">
@@ -194,7 +267,7 @@ export function CharacterPage({ data, character }: { data: AppData; character: s
         ))}
         {record.similar.length > 0 && (
           <p className="lookalikes">
-            Looks like:{' '}
+            {t('character.looksLike')}{' '}
             {record.similar.map((other, index) => (
               <span key={other}>
                 {index > 0 && ' '}
@@ -208,54 +281,81 @@ export function CharacterPage({ data, character }: { data: AppData; character: s
   )
 }
 
-const SHORTCUTS: [string, string][] = [
-  ['Space or Enter', 'Start, show the answer, continue'],
-  ['1 2 3 4', 'Answer buttons, left to right'],
-  ['N', 'Mark a word new to you'],
-  ['/', 'Search (from the home page)'],
-  ['Q–R, A–F, Z–V', 'Placement: tap the words on the screen, row by row'],
-  ['Esc', 'Back to the home page'],
-]
-
 export function AboutPage() {
+  const { t } = useText()
   return (
-    <Page title="About HUIYI">
+    <Page title={t('about.title')}>
       <section className="prose">
-        <p>
-          HUIYI helps people who understand spoken Mandarin learn to read it. Each lesson introduces a character through a
-          word you already say, then checks that you can read new words made from characters you know.
-        </p>
-        <h2>Your progress</h2>
-        <p>
-          Progress stays in this browser. Nothing is sent anywhere. Clearing the browser's site data deletes it, so use
-          Download progress on the home page to keep a copy.
-        </p>
-        <h2>Keyboard</h2>
-        <dl className="shortcuts">
-          {SHORTCUTS.map(([keys, action]) => (
-            <div key={keys}>
-              <dt>
-                <kbd className="kbd">{keys}</kbd>
-              </dt>
-              <dd>{action}</dd>
-            </div>
-          ))}
-        </dl>
-        <h2>Sources and licenses</h2>
-        <ul>
-          <li>Words, pinyin and meanings: CC-CEDICT, by MDBG, CC BY-SA 4.0.</li>
-          <li>Word frequency: Shiberu Chinese word frequency lists 2026, CC BY-SA 4.0.</li>
-          <li>Character readings: Unihan database, Unicode License v3.</li>
-          <li>Character components, sound components and lookalikes: Make Me a Hanzi, LGPL-3.0-or-later.</li>
-          <li>Word and character levels: HSK 3.0 lists by Pleco Inc., MIT.</li>
-          <li>Disputed readings: 普通话异读词审音表 (1985), public domain.</li>
-        </ul>
-        <p>
-          The full notices, including how HUIYI changed the data, are in the{' '}
-          <a href={`${import.meta.env.BASE_URL}LICENSE`}>data license file</a>. HUIYI's code is free software under the GNU
-          AGPL v3.
-        </p>
+        <p>{t('about.intro')}</p>
+        <h2>{t('about.method')}</h2>
+        <p>{t('about.practice')}</p>
+        <p>{t('about.review')}</p>
+        <p><a href={href({ page: 'sources' })}>{t('footer.licenses')}</a></p>
+        <h2>{t('about.progressTitle')}</h2>
+        <p>{t('about.progress')}</p>
+        <details className="entries">
+          <summary><Icon name="keyboard" />{t('about.keyboardTitle')}</summary>
+          <ShortcutList elsewhere />
+        </details>
       </section>
+    </Page>
+  )
+}
+
+// Names, notices and upstream links follow data/build/LICENSE. Keep source
+// titles and license identifiers intact in each interface language.
+const CC = ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'] as const
+const APACHE = ['Apache-2.0', 'https://www.apache.org/licenses/LICENSE-2.0'] as const
+const localNotice = (file: string) => import.meta.env.BASE_URL + file
+
+type Source = [name: ReactNode, url: string, creator: ReactNode, license: readonly [ReactNode, string], usage?: MessageKey, original?: string]
+
+export function SourcesPage() {
+  const { t } = useText()
+  const groups: [title: MessageKey, explanation: MessageKey, sources: Source[]][] = [
+    ['source.frequency', 'source.order', [
+      [t('source.mainland'), 'https://shiberu.app/chinese-frequency-list', 'Shiberu', CC, undefined, 'Shiberu Chinese (Mandarin) Word Frequency List 2026'],
+      [t('source.taiwan'), 'https://shiberu.app/traditional-chinese-frequency-list', 'Shiberu', CC, undefined, 'Shiberu Traditional Chinese (Taiwan) Word Frequency List 2026'],
+      ['HSK 3.0 · GF0025-2021', 'https://github.com/elkmovie/hsk30', '© 2021 Pleco Inc.', ['MIT', localNotice('MIT-hsk30.txt')], 'source.hsk'],
+    ]],
+    ['source.words', 'source.cedict', [
+      ['CC-CEDICT', 'https://www.mdbg.net/chinese/dictionary?page=cedict', 'MDBG · CEDICT © 1997, 1998 Paul Andrew Denisowski', CC],
+    ]],
+    ['source.characters', 'source.connections', [
+      ['Make Me a Hanzi', 'https://github.com/skishore/makemeahanzi', 'skishore & contributors', ['LGPL-3.0-or-later', localNotice('LGPL-3.0.txt')], 'source.hanzi'],
+      ['Unihan 18.0.0', 'https://www.unicode.org/reports/tr38/', '© 1991–2026 Unicode, Inc.', ['Unicode License v3', localNotice('Unicode-License-v3.txt')], 'source.unihan'],
+    ]],
+    ['source.tools', 'source.preparation', [
+      [t('source.table'), 'https://zh.wikisource.org/w/index.php?oldid=2550568', t('source.agency'), [t('source.pd'), 'https://zh.wikisource.org/wiki/Template:PD-PRC-exempt'], 'source.rulings'],
+      ['g2pW', 'https://huggingface.co/YC-Chen/g2pW', <a href="https://github.com/GitYCC/g2pW" target="_blank" rel="noreferrer">Chen et al. (2022)</a>, APACHE, 'source.model'],
+      ['bert-base-chinese · Tokenizer', 'https://huggingface.co/google-bert/bert-base-chinese', 'Google', APACHE, 'source.tokenizer'],
+    ]],
+  ]
+  return (
+    <Page title={t('nav.sources')}>
+      <div className="sources">
+        <p className="lead">{t('source.intro')}</p>
+        {groups.map(([title, explanation, sources]) => (
+          <section key={title}>
+            <h2>{t(title)}</h2>
+            <p>{t(explanation)}</p>
+            {sources.map(([name, url, creator, [license, link], usage, original]) => (
+              <article key={url}>
+                <h3><a href={url} target="_blank" rel="noreferrer">{name} <Icon name="external" size={14} /></a></h3>
+                {original && <p className="source-title" lang="en">{original}</p>}
+                {usage && <p>{t(usage)}</p>}
+                <p className="source-credit">{creator} · <a href={link} target="_blank" rel="noreferrer">{license}</a>
+                  {usage === 'source.hanzi' && <> · <a href={localNotice('GPL-3.0.txt')} target="_blank" rel="noreferrer">{t('source.companion')}</a></>}
+                </p>
+              </article>
+            ))}
+          </section>
+        ))}
+        <h2>{t('source.notice')}</h2>
+        <p>{t('source.limits')}</p>
+        <p>{t('about.notice', { link: <a href={localNotice('LICENSE')} target="_blank" rel="noreferrer">{t('about.licenseFile')}</a> })}</p>
+
+      </div>
     </Page>
   )
 }

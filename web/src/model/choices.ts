@@ -90,7 +90,7 @@ export function contextFor(
     return { word, position: positionsOf(word, character, pinyin)[0] }
   }
   const lessonNumber = state.introduced.get(readingKey(character, pinyin))
-  const lesson = data.lessons.find((each) => each.number === lessonNumber)
+  const lesson = lessonNumber === undefined ? undefined : data.lessonsByNumber.get(lessonNumber)
   const anchor = lesson && data.words.get(lesson.word)
   if (anchor && positionsOf(anchor, character, pinyin).length > 0) {
     return { word: anchor, position: positionsOf(anchor, character, pinyin)[0] }
@@ -161,7 +161,13 @@ export function choiceQuestion(state: LearnerState, data: AppData, character: st
 
 /** Whether the learner has met enough characters for a choice card to have a wrong option. */
 export function canAsk(state: LearnerState): boolean {
-  return new Set([...state.introduced.keys()].map((key) => key.split('|')[0])).size >= 2
+  let first: string | undefined
+  for (const key of state.introduced.keys()) {
+    const [character] = key.split('|')
+    if (first === undefined) first = character
+    else if (character !== first) return true
+  }
+  return false
 }
 
 /** The blank shown in place of the character asked for. */

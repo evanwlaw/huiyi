@@ -3,8 +3,9 @@
 // hold up are placed (model/placement.ts).
 
 import { useMemo, useState } from 'react'
-import { Choices, Hanzi, Kbd, ReadingContext } from './components.tsx'
-import { key, position, PRIMARY, useShortcut, type Shortcut } from './keys.ts'
+import { CardHeader, cardFamily, Choices, ReadingContext, WordHanzi } from './components.tsx'
+import { hanSet, useAssessmentGuard, useText } from './i18n.tsx'
+import { Controls } from './controls.tsx'
 import type { LearnerState, UnstampedEvent } from './model/learner.ts'
 import {
   nextScreen,
@@ -23,9 +24,6 @@ import {
 import type { AppData } from './model/types.ts'
 import { Page } from './pages.tsx'
 
-/** Word keys follow the keyboard's rows, so a screen of 12 maps onto three rows of four. */
-const WORD_KEYS: Shortcut[] = [...'QWERASDFZXCV'].map((letter) => key(letter))
-
 type Stage =
   | { name: 'intro' }
   | { name: 'sweep'; sweep: Sweep; screen: Screen; tapped: number[] }
@@ -33,7 +31,8 @@ type Stage =
   | { name: 'result'; sweep: Sweep; results: Map<number, boolean> }
   | { name: 'done'; placed: number }
 
-export function PlacementPage({ data, state, onPlace }: { data: AppData; state: LearnerState; onPlace: (events: UnstampedEvent[]) => void }) {
+export function PlacementPage({ data, state, sessionOpen, onPlace }: { sessionOpen: boolean; data: AppData; state: LearnerState; onPlace: (events: UnstampedEvent[]) => void }) {
+  const { t } = useText()
   const seed = useMemo(() => placementSeed(String(Date.now())), [])
   const [stage, setStage] = useState<Stage>({ name: 'intro' })
 
@@ -48,7 +47,8 @@ export function PlacementPage({ data, state, onPlace }: { data: AppData; state: 
   }
 
   return (
-    <Page title="What can you read already?">
+    <Page title={t('placement.title')}>
+      {sessionOpen && (stage.name === 'intro' || stage.name === 'result') && <p className="note">{t('placement.warning')}</p>}
       <div data-testid="placement" data-stage={stage.name}>
         {stage.name === 'intro' && <Intro onStart={() => showScreen(startSweep(data, state, seed))} />}
         {stage.name === 'sweep' && (
@@ -95,12 +95,10 @@ export function PlacementPage({ data, state, onPlace }: { data: AppData; state: 
         )}
         {stage.name === 'done' && (
           <section>
-            <p>
-              {stage.placed} {stage.placed === 1 ? 'word is' : 'words are'} placed. Lessons continue with the words you didn't tap.
-            </p>
+            <p>{t('placement.done', { count: stage.placed })}</p>
             <p>
               <a className="button primary" href="#/">
-                Home
+                {t('nav.home')}
               </a>
             </p>
           </section>
@@ -111,19 +109,12 @@ export function PlacementPage({ data, state, onPlace }: { data: AppData; state: 
 }
 
 function Intro({ onStart }: { onStart: () => void }) {
-  useShortcut(PRIMARY, onStart)
+  const { t } = useText()
   return (
     <section className="prose">
-      <p>
-        If you can already read some words, you can skip their lessons. You'll see screens of words, common ones and rarer
-        ones mixed. Tap each word you can read aloud with confidence; leave the rest. Then a few of the words you tapped come
-        back as quick pinyin questions.
-      </p>
-      <p>
-        Words you place aren't skipped for good: each comes back as a quick check within a few days, and a word you miss
-        there goes back into review. It takes a few minutes, and you can stop tapping at any point.
-      </p>
-      <Choices choices={[{ label: 'Begin', onClick: onStart, tone: 'primary', shortcut: PRIMARY }]} />
+      <p>{t('placement.intro1')}</p>
+      <p>{t('placement.intro2')}</p>
+      <Choices choices={[{ id: 'begin', label: t('placement.begin'), onClick: onStart, tone: 'primary', primary: true }]} />
     </section>
   )
 }
@@ -145,44 +136,32 @@ function SweepScreen({
   onNext: () => void
   onFinish: () => void
 }) {
-  const lessons = new Map(data.lessons.map((lesson) => [lesson.number, lesson]))
+  const { t, s } = useText()
+  const lessons = data.lessonsByNumber
+  // The learner judges whether they can read these words: no pinyin of their characters anywhere on the page.
+  useAssessmentGuard({ withhold: hanSet(...screen.lessons.map((number) => lessons.get(number)!.word)) })
   return (
     <section>
-      <p>Tap the words you can read. Screen {screens + 1}.</p>
-      <div className="word-grid" role="group" aria-label="Words">
-        {screen.lessons.map((number, index) => (
-          <WordToggle
-            key={number}
-            word={lessons.get(number)!.word}
-            on={tapped.includes(number)}
-            shortcut={WORD_KEYS[index]}
-            onToggle={() => onToggle(number)}
-          />
-        ))}
-      </div>
-      <Choices
-        choices={[
-          { label: tapped.length === 0 ? 'None of these' : 'Next', onClick: onNext, tone: 'primary', shortcut: PRIMARY },
-        ]}
-      />
-      {screens > 0 && (
-        <p>
-          <button type="button" className="link" onClick={onFinish}>
-            Stop tapping and go to the check
+      <p>{t('placement.tap', { number: screens + 1 })}</p>
+      <Controls>
+        <div className="word-grid" role="group" aria-label={s('placement.words')}>
+          {screen.lessons.map(number => (
+            <button key={number} type="button" className={tapped.includes(number) ? 'word-toggle on' : 'word-toggle'}
+              aria-pressed={tapped.includes(number)} onClick={() => onToggle(number)}>
+              <span lang="zh-CN">{lessons.get(number)!.word}</span>
+            </button>
+          ))}
+        </div>
+        <div className="choices">
+          <button type="button" className="choice primary" onClick={onNext}>
+            {t(tapped.length === 0 ? 'placement.none' : 'placement.next')}
           </button>
-        </p>
-      )}
+        </div>
+        {screens > 0 && (
+          <p><button type="button" className="link" onClick={onFinish}>{t('placement.stop')}</button></p>
+        )}
+      </Controls>
     </section>
-  )
-}
-
-function WordToggle({ word, on, shortcut, onToggle }: { word: string; on: boolean; shortcut: Shortcut; onToggle: () => void }) {
-  useShortcut(shortcut, onToggle)
-  return (
-    <button type="button" className={`word-toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={onToggle}>
-      <span lang="zh-CN">{word}</span>
-      <Kbd shortcut={shortcut} />
-    </button>
   )
 }
 
@@ -201,24 +180,25 @@ function CheckQuestion({
   seed: number
   onAnswer: (right: boolean) => void
 }) {
-  const record = data.lessons.find((each) => each.number === lesson)!
+  const { t } = useText()
+  const record = data.lessonsByNumber.get(lesson)!
   const word = data.words.get(record.word)!
   const options = useMemo(() => pinyinOptions(record, data, seed), [record, data, seed])
+  useAssessmentGuard({ withhold: hanSet(word.simplified) })
   return (
-    <article className="card" data-testid="placement-check">
-      <header className="card-label">
-        Check {number} of {total}
-      </header>
-      <Hanzi word={word.simplified} />
+    <article className="card" data-testid="placement-check" data-family={cardFamily('quick-check')}>
+      <CardHeader kind="quick-check" detail={t('placement.check', { number, total })} />
+      <WordHanzi word={word.simplified} />
       <ReadingContext word={word} />
-      <p>How do you read it?</p>
+      <p className="prompt">{t('placement.how')}</p>
       <div className="pinyin-choices">
         <Choices
-        choices={options.map((option, index) => ({
-          label: option,
-          onClick: () => onAnswer(option === word.display),
-          shortcut: position(index),
-        }))}
+          choices={options.map((option) => ({
+            id: option,
+            label: option,
+            lang: 'zh-Latn-pinyin',
+            onClick: () => onAnswer(option === word.display),
+          }))}
         />
       </div>
     </article>
@@ -236,52 +216,49 @@ function Result({
   results: Map<number, boolean>
   onPlace: (lessons: number[]) => void
 }) {
+  const { t } = useText()
   const placed = placedLessons(sweep, results)
   const right = [...results.values()].filter(Boolean).length
   const missed = [...results.values()].filter((each) => !each).length
   const untrusted = sweep.tapped.length - placed.length - missed
   const days = Math.ceil(placed.length / QUICK_CHECKS_PER_DAY)
   const confirm = () => onPlace(placed)
-  useShortcut(PRIMARY, confirm, placed.length > 0)
   const words = (lessons: number[]) =>
-    lessons.map((number) => data.lessons.find((lesson) => lesson.number === number)!.word).join('、')
+    lessons.map((number) => data.lessonsByNumber.get(number)!.word).join('、')
   return (
     <section data-testid="placement-result">
       <p>
-        You tapped {sweep.tapped.length} of {sweep.shown.length} words
-        {results.size > 0 && ` and read ${right} of ${results.size} in the check`}.
+        {t('placement.tapped', { tapped: sweep.tapped.length, shown: sweep.shown.length })}
+        {results.size > 0 && t('placement.checked', { right, checked: results.size })}
+        {t('placement.period')}
       </p>
       {placed.length > 0 ? (
         <>
           <p>
-            {placed.length} {placed.length === 1 ? 'word' : 'words'} can skip {placed.length === 1 ? 'its lesson' : 'their lessons'}. Each
-            comes back as a quick check
-            {days > 1 ? `, about ${QUICK_CHECKS_PER_DAY} a day from day ${QUICK_CHECK_DAYS}.` : ` in ${QUICK_CHECK_DAYS} days.`}
+            {t('placement.canSkip', { count: placed.length })}
+            {days > 1
+              ? t('placement.spread', { perDay: QUICK_CHECKS_PER_DAY, day: QUICK_CHECK_DAYS })
+              : t('placement.inDays', { days: QUICK_CHECK_DAYS })}
           </p>
           <p className="placed-words" lang="zh-CN">
             {words(placed)}
           </p>
         </>
       ) : (
-        <p>No words to place. Lessons start from the beginning.</p>
+        <p>{t('placement.nothing')}</p>
       )}
       {missed > 0 && (
-        <p className="note">
-          {missed} {missed === 1 ? 'word was' : 'words were'} read differently in the check, so {missed === 1 ? 'it stays a lesson' : 'they stay lessons'}.
-        </p>
+        <p className="note">{t('placement.missed', { count: missed })}</p>
       )}
       {untrusted > 0 && (
-        <p className="note">
-          {untrusted} more tapped {untrusted === 1 ? 'word stays a lesson' : 'words stay lessons'}: too many checks among words of
-          similar frequency were missed to trust the taps.
-        </p>
+        <p className="note">{t('placement.untrusted', { count: untrusted })}</p>
       )}
       {placed.length > 0 ? (
-        <Choices choices={[{ label: `Place ${placed.length} ${placed.length === 1 ? 'word' : 'words'}`, onClick: confirm, tone: 'primary', shortcut: PRIMARY }]} />
+        <Choices choices={[{ id: 'place', label: t('placement.place', { count: placed.length }), onClick: confirm, tone: 'primary', primary: true }]} />
       ) : (
         <p>
           <a className="button primary" href="#/">
-            Home
+            {t('nav.home')}
           </a>
         </p>
       )}

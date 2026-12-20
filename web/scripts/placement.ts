@@ -9,19 +9,16 @@
 // (1 in 4). The figures test the placement rules; they do not predict real
 // learners.
 
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { applyEvent, emptyState, replay, type LearnerEvent, type UnstampedEvent } from '../src/model/learner.ts'
+import { loadData } from './data.ts'
+import { applyEvent, emptyState, lessonRecord, replay, type LearnerEvent, type UnstampedEvent } from '../src/model/learner.ts'
 import { choiceQuestion, random } from '../src/model/choices.ts'
 import { isExposed, recentExposure } from '../src/model/exposure.ts'
 import { bandOf, nextScreen, pickChecks, placedLessons, placementEvents, recordScreen, startSweep } from '../src/model/placement.ts'
 import { DAY_MS } from '../src/model/scheduler.ts'
 import { afterAnswer, DEFAULT_SETTINGS, startSession } from '../src/model/session.ts'
-import { indexData, readingKey, type AppData, type Lesson } from '../src/model/types.ts'
+import type { Lesson } from '../src/model/types.ts'
 
-const folder = resolve(process.argv[2] ?? process.env.HUIYI_DATA ?? '../data/build/mvp')
-const read = (name: string) => JSON.parse(readFileSync(join(folder, name), 'utf-8'))
-const data: AppData = indexData(read('lessons.json'), read('lesson_words.json'), read('lesson_characters.json'))
+const data = loadData(process.argv[2])
 
 const FOOD = /\b(eat|food|rice|tea|noodles?|dumplings?|meat|fish|eggs?|vegetables?|fruit|drink|cook|soup|sugar|salt|apple|chicken|pork|beef|milk|wine|beer|bread|cake|meal|breakfast|lunch|dinner|restaurant|delicious|hungry|kitchen|bowl|chopsticks|spicy|sweet|tasty)\b/
 
@@ -82,7 +79,7 @@ function run(profile: Profile, seed: number) {
  * were asked again after the miss.
  */
 function recovery(placed: number[], known: Set<number>, start: number) {
-  const wrong = new Map(placed.filter((lesson) => !known.has(lesson)).map((lesson) => [data.lessons[lesson - 1].word, lesson]))
+  const wrong = new Map(placed.filter((lesson) => !known.has(lesson)).map((lesson) => [data.lessonsByNumber.get(lesson)!.word, lesson]))
   const events: LearnerEvent[] = placementEvents(placed, data).map((event) => ({ ...event, at: new Date(start).toISOString() }) as LearnerEvent)
   const state = replay(events)
   const returned = new Set<string>()
@@ -100,11 +97,11 @@ function recovery(placed: number[], known: Set<number>, start: number) {
       let answer: 'got' | 'missed' | 'lesson' = 'got'
       let newEvents: UnstampedEvent[] = []
       if (item.type === 'lesson') {
-        const lesson = data.lessons[item.lesson - 1]
+        const lesson = data.lessonsByNumber.get(item.lesson)!
         const word = data.words.get(lesson.word)!
         answer = 'lesson'
         newEvents = [
-          { kind: 'lesson', lesson: lesson.number, word: word.simplified, pinyin: word.pinyin, readings: lesson.new.map((reading) => readingKey(reading.character, reading.pinyin)), recognition: 'not_yet' },
+          lessonRecord(lesson, 'not_yet'),
           { kind: 'vocab', word: word.simplified, pinyin: word.pinyin, answer: 'known' },
         ]
       } else if (item.type === 'read') {

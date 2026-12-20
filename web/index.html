@@ -2,8 +2,23 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="HUIYI: a Chinese character trainer for heritage speakers and returning learners." />
     <title>HUIYI</title>
+    <script>
+      // Applies the stored appearance, language and pinyin placement before the first paint (src/prefs.ts uses the same keys).
+      try {
+        var root = document.documentElement
+        var appearance = localStorage.getItem('huiyi.appearance')
+        if (appearance === 'light' || appearance === 'dark') root.dataset.theme = appearance
+        var language = localStorage.getItem('huiyi.language')
+        if (language === 'zh' || language === 'zh-pinyin') root.lang = 'zh-CN'
+        var position = localStorage.getItem('huiyi.pinyin-position') === 'under' ? 'under' : 'over'
+        root.dataset.pinyinPosition = position
+        if (language === 'zh-pinyin') root.dataset.pinyin = position
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

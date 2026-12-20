@@ -1,5 +1,9 @@
 # HUIYI<br><sub><sub>回忆 → 会意 · from remembering to understanding</sub></sub>
 
+<p align="center">
+  <img src="huiyi_demo.png" width="100%" alt="A HUIYI lesson for 学习 (xuéxí, to learn; to study). It highlights the new character 习, shows other words that use it, and asks “How did you read it?” with Missed and Got it buttons.">
+</p>
+
 A full-stack Chinese learning platform built for heritage speakers.
 
 Inspired by 回忆 (remembering) and 会意 (understanding), HUIYI helps heritage speakers build upon their existing familiarity with Chinese to develop stronger literacy, comprehension, and conversational fluency.
@@ -31,7 +35,9 @@ Then open the address Vite prints (usually http://localhost:5173).
 
 Tests: `pytest` for the pipeline. In `web/`, `npm test` runs the learning
 logic tests and `npm run e2e` runs the browser tests; the first time, run
-`npx playwright install chromium`.
+`npx playwright install chromium`. `npm run e2e:webkit` runs them in
+WebKit, Safari's engine (first run `npx playwright install webkit`), and
+`npm run ui-pinyin` checks the interface's pinyin against the dictionary.
 
 Evaluations, each described in the [learning
 design](docs/learning-design.md):
@@ -47,7 +53,16 @@ design](docs/learning-design.md):
 | `npm run pilot -- FILES` (in `web/`) | Pilot figures from learners' progress files ([pilot guide](docs/pilot.md)) |
 | `node scripts/compat.ts OLD_MVP` (in `web/`) | Whether progress from an earlier export replays against the current one |
 
-See the [curriculum evaluation](docs/curriculum-review.md) and [roadmap](docs/roadmap.md).
+## Documentation
+
+| Guide | What it covers |
+|---|---|
+| [Learning design](docs/learning-design.md) | How placement, practice and spaced review work, and what counts as independent recall |
+| [Data design](docs/data-design.md) | Source data, pronunciation rules, export formats and licensing questions |
+| [Curriculum review](docs/curriculum-review.md) | Agent-assisted checks of opening lessons, character meanings and sound clues |
+| [Interface](docs/interface.md) | Responsive layouts, language modes, keyboard navigation and accessibility |
+| [Pilot guide](docs/pilot.md) | Participant privacy, the two-week protocol and how to interpret results |
+| [Roadmap](docs/roadmap.md) | Implementation status, open questions and checks before a hosted pilot |
 
 ## License
 

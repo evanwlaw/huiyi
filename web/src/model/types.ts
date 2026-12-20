@@ -81,6 +81,9 @@ export interface LessonCharacter {
 
 export interface AppData {
   lessons: Lesson[]
+  lessonsByNumber: ReadonlyMap<number, Lesson>
+  lessonByAnchor: ReadonlyMap<string, number>
+  taughtReadings: ReadonlySet<string>
   words: Map<string, LessonWord>
   characters: Map<string, LessonCharacter>
 }
@@ -89,6 +92,11 @@ export interface AppData {
 export function indexData(lessons: Lesson[], words: LessonWord[], characters: LessonCharacter[]): AppData {
   return {
     lessons,
+    lessonsByNumber: new Map(lessons.map(lesson => [lesson.number, lesson])),
+    lessonByAnchor: new Map(lessons.map(lesson => [`${lesson.word}|${lesson.pinyin}`, lesson.number])),
+    taughtReadings: new Set(characters.flatMap(record =>
+      record.readings.filter(reading => reading.lesson !== null).map(reading => readingKey(record.simplified, reading.pinyin)),
+    )),
     words: new Map(words.map((word) => [word.simplified, word])),
     characters: new Map(characters.map((record) => [record.simplified, record])),
   }

@@ -22,6 +22,8 @@
   },
   "include": [
     "src",
-    "scripts"
+    "scripts",
+    "e2e",
+    "*.config.ts"
   ]
 }

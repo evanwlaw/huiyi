@@ -56,7 +56,7 @@ export function shownBy(event: LearnerEvent, data: AppData): Exposure {
   const exposure: Exposure = { words: new Set(), readings: new Set() }
   if (event.kind === 'lesson') {
     if (event.recognition === 'placed') return exposure
-    const lesson = data.lessons.find((each) => each.number === event.lesson)
+    const lesson = data.lessonsByNumber.get(event.lesson)
     const words = [
       current(data, event.word, event.pinyin),
       ...(lesson?.say_it_in.flatMap((group) => group.words.map((word) => data.words.get(word))) ?? []),

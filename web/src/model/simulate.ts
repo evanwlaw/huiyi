@@ -15,10 +15,10 @@
 
 import { random } from './choices.ts'
 import { recentExposure } from './exposure.ts'
-import { applyEvent, cardKey, emptyState, type LearnerEvent, type LearnerState, type UnstampedEvent } from './learner.ts'
+import { applyEvent, cardKey, emptyState, lessonRecord, type LearnerEvent, type LearnerState, type UnstampedEvent } from './learner.ts'
 import { DAY_MS, isMastered, LADDER, type Grade, type Scheduler } from './scheduler.ts'
 import { afterAnswer, DEFAULT_SETTINGS, isPrimed, startSession, type Item, type Settings } from './session.ts'
-import { readingKey, type AppData } from './types.ts'
+import type { AppData } from './types.ts'
 
 export interface Profile {
   name: string
@@ -167,7 +167,7 @@ function answerItem(
   memories: Map<string, Memory>,
 ): { events: UnstampedEvent[]; result: Grade | 'lesson'; seconds: number } {
   if (item.type === 'lesson') {
-    const lesson = data.lessons.find((each) => each.number === item.lesson)!
+    const lesson = data.lessonsByNumber.get(item.lesson)!
     const word = data.words.get(lesson.word)!
     const read = chance() < profile.readsLesson
     newMemory(cardKey('read', word.simplified, word.pinyin), now, read ? profile.stability * 4 : profile.stability)
@@ -176,14 +176,7 @@ function answerItem(
     if (isNew) newMemory(cardKey('meaning', word.simplified, word.pinyin), now, profile.stability)
     return {
       events: [
-        {
-          kind: 'lesson',
-          lesson: lesson.number,
-          word: word.simplified,
-          pinyin: word.pinyin,
-          readings: lesson.new.map((reading) => readingKey(reading.character, reading.pinyin)),
-          recognition: read ? 'read_correct' : 'not_yet',
-        },
+        lessonRecord(lesson, read ? 'read_correct' : 'not_yet'),
         { kind: 'vocab', word: word.simplified, pinyin: word.pinyin, answer: isNew ? 'new' : 'known' },
       ],
       result: 'lesson',

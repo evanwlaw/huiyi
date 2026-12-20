@@ -6,16 +6,12 @@
 // The data folder holds lessons.json, lesson_words.json and
 // lesson_characters.json (default: HUIYI_DATA or ../data/build/mvp).
 
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { loadData } from './data.ts'
 import { EASE, LADDER } from '../src/model/scheduler.ts'
 import { PROFILES, SESSION_TARGET_MINUTES, simulate, summarize, type Summary } from '../src/model/simulate.ts'
-import { indexData } from '../src/model/types.ts'
 
-const folder = resolve(process.argv[2] ?? process.env.HUIYI_DATA ?? '../data/build/mvp')
+const data = loadData(process.argv[2])
 const days = Number(process.argv[3] ?? 120)
-const read = (name: string) => JSON.parse(readFileSync(join(folder, name), 'utf-8'))
-const data = indexData(read('lessons.json'), read('lesson_words.json'), read('lesson_characters.json'))
 const SEEDS = [1, 2, 3, 4, 5]
 
 function average(summaries: Summary[]): Summary {

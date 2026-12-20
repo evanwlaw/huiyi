@@ -21,9 +21,9 @@
 
 import { hash, random, shuffle } from './choices.ts'
 import { LADDER_DAYS, QUICK_CHECK_STEP } from './scheduler.ts'
-import type { LearnerState, UnstampedEvent } from './learner.ts'
+import { lessonRecord, type LearnerState, type UnstampedEvent } from './learner.ts'
 import { isLessonDone } from './session.ts'
-import { readingKey, type AppData, type Lesson, type LessonWord } from './types.ts'
+import type { AppData, Lesson, LessonWord } from './types.ts'
 
 /** Lesson-number ranges sampled separately: first by frequency, then rarer. */
 export const BANDS: readonly (readonly [number, number])[] = [
@@ -172,20 +172,10 @@ export function placedLessons(sweep: Sweep, results: ReadonlyMap<number, boolean
 
 /** The lessons to place and the data in; the events that record them, quick checks spread from day QUICK_CHECK_DAYS on. */
 export function placementEvents(lessons: number[], data: AppData): UnstampedEvent[] {
-  const byNumber = new Map(data.lessons.map((lesson) => [lesson.number, lesson]))
-  return lessons.map((number, index): UnstampedEvent => {
-    const lesson = byNumber.get(number)!
-    const word = data.words.get(lesson.word)!
-    return {
-      kind: 'lesson',
-      lesson: number,
-      word: word.simplified,
-      pinyin: word.pinyin,
-      readings: lesson.new.map((reading) => readingKey(reading.character, reading.pinyin)),
-      recognition: 'placed',
-      check_in_days: QUICK_CHECK_DAYS + Math.floor(index / QUICK_CHECKS_PER_DAY),
-    }
-  })
+  return lessons.map((number, index): UnstampedEvent => ({
+    ...lessonRecord(data.lessonsByNumber.get(number)!, 'placed'),
+    check_in_days: QUICK_CHECK_DAYS + Math.floor(index / QUICK_CHECKS_PER_DAY),
+  }))
 }
 
 /** The first quick check of a placed word, in days: the ladder's interval at QUICK_CHECK_STEP. */

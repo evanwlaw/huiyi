@@ -56,11 +56,6 @@ def code_point_to_character(code_point: str) -> str:
     return chr(int(code_point[2:], 16))
 
 
-def unique_in_order(items: list[str]) -> list[str]:
-    """Items in, the same items without repeats out, first occurrence kept."""
-    return list(dict.fromkeys(items))
-
-
 def parse_reading_counts(value: str) -> dict[str, int]:
     """kHanyuPinlu value ('gè(11693) ge(1891)') in, {'ge4': 11693, 'ge5': 1891} out."""
     counts: dict[str, int] = {}
@@ -84,7 +79,7 @@ def parse_located_readings(value: str) -> list[str]:
         if not colon or not reading_list:
             raise ValueError(f"reading entry has no 'location:reading': {entry!r}")
         readings += [tone_marks_to_number(reading) for reading in reading_list.split(",")]
-    return unique_in_order(readings)
+    return list(dict.fromkeys(readings))
 
 
 def empty_entry(character: str) -> UnihanEntry:

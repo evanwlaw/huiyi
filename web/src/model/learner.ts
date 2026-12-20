@@ -12,6 +12,7 @@
 // A word made of introduced characters is still unlearned until it has its
 // own card.
 
+import { readingKey, type Lesson } from './types.ts'
 import { DAY_MS, LADDER, QUICK_CHECK_STEP, type CardState, type Grade, type Scheduler } from './scheduler.ts'
 
 /**
@@ -42,13 +43,25 @@ export type LearnerEvent =
       pinyin: string
       answer: Grade
       first: boolean // the learner's first attempt at an unlocked word
-      primed?: boolean // first attempts: a card in the previous 30 minutes showed the word
+      primed?: boolean // read cards: the pronunciation had been shown in the previous 30 minutes, so the answer was not unaided
       chose?: string // choose cards: the character picked
       context?: string // choose cards: the word the character was asked in (its pinyin was shown)
     }
 
 /** An event before it is time-stamped (each variant without "at"). */
 export type UnstampedEvent = LearnerEvent extends infer Event ? (Event extends unknown ? Omit<Event, 'at'> : never) : never
+
+/** The same lesson identity and reading keys are recorded by practice, placement and simulations. */
+export function lessonRecord(lesson: Lesson, recognition: Recognition) {
+  return {
+    kind: 'lesson' as const,
+    lesson: lesson.number,
+    word: lesson.word,
+    pinyin: lesson.pinyin,
+    readings: lesson.new.map(reading => readingKey(reading.character, reading.pinyin)),
+    recognition,
+  }
+}
 
 export interface FirstAttempt {
   word: string
@@ -111,7 +124,9 @@ function increment(counts: Map<string, number>, key: string): void {
  * Vocabulary "new": a meaning card due the next day. Review: the card is
  * scheduled; a first attempt at an unlocked word creates its card and is
  * kept as evidence, and if it was right the card starts with a quick check
- * in 3 days, as for a lesson read correctly. A placed lesson is like one
+ * in 3 days, as for a lesson read correctly. A scheduled reading check
+ * whose pronunciation was looked up before the answer (primed) does not move
+ * up: it stays due, unless it was missed even so. A placed lesson is like one
  * read correctly, but its quick checks fall `check_in_days` later and it
  * does not count towards the day's new lessons. The scheduler is the app's
  * ladder unless another is given (the simulation compares them).
@@ -147,6 +162,8 @@ export function applyEvent(state: LearnerState, event: LearnerEvent, scheduler: 
       state.firstAttempts.push({ word: event.word, pinyin: event.pinyin, answer: event.answer, at: event.at, primed: event.primed === true })
       increment(state.newWordsByDay, localDay(time))
     }
+    // Looked up before answering: not an unaided read, so the check is still owed.
+    if (card && event.card === 'read' && !event.first && event.primed && event.answer !== 'missed') return state
     if (event.first && !card && event.answer === 'got' && !event.primed) {
       // Read right before ever seeing the answer: like a lesson read correctly.
       state.cards.set(key, scheduler.atStep(QUICK_CHECK_STEP, time))
