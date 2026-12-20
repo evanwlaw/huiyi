@@ -236,7 +236,7 @@ export function ReadCard({
         <div className="question">
           <ReadingContext word={word} />
           <p className="prompt">{first ? t('read.askFirst') : t('read.ask')}</p>
-          <Choices choices={[{ id: 'show', label: t('lesson.showAnswer'), onClick: () => setAttempt({ primed: first && checkPrimed() }), tone: 'primary', primary: true }]} />
+          <Choices choices={[{ id: 'show', label: t('lesson.showAnswer'), onClick: () => setAttempt({ primed: checkPrimed() }), tone: 'primary', primary: true }]} />
         </div>
       ) : (
         <>

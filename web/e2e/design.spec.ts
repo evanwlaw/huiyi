@@ -953,6 +953,58 @@ const placed = {
 }
 const firstRead = { 'huiyi.events.v1': JSON.stringify([placed]) }
 
+/** The words recorded as shown outside graded cards, in this tab. */
+const previews = (page: Page): Promise<string[]> =>
+  page.evaluate(() => JSON.parse(sessionStorage.getItem('huiyi.preview-readings') ?? '[]')
+    .flatMap(([key]: [string]) => (key.startsWith('w:') ? [key.slice(2).split('|')[0]] : [])))
+
+test('search records the results the learner could see, not those passed while typing or below the fold', async ({ browser }) => {
+  const page = await open(browser, { width: 1024, height: 700, hash: '#/search' })
+  const results = page.locator('.results li')
+  await page.getByRole('searchbox').pressSequentially('yinhang', { delay: 60 })
+  await expect(results).toHaveCount(1)
+  await expect.poll(() => previews(page)).toEqual(['银行'])
+
+  await page.getByRole('searchbox').fill('shi')
+  await expect(results).toHaveCount(50)
+  await expect.poll(async () => (await previews(page)).length).toBeGreaterThan(1)
+  const last = (await results.last().locator('.result-word').innerText()).trim()
+  const first = (await results.first().locator('.result-word').innerText()).trim()
+  expect(await previews(page)).toContain(first)
+  expect(await previews(page)).not.toContain(last)
+  await results.last().scrollIntoViewIfNeeded()
+  await expect.poll(() => previews(page)).toContain(last)
+  await page.context().close()
+})
+
+for (const lookedUp of [true, false]) {
+  test('a scheduled review ' + (lookedUp ? 'looked up before its answer stays due' : 'answered unaided moves on'), async ({ browser }) => {
+    const learned = {
+      at: new Date(START - 8 * 86_400_000).toISOString(), kind: 'lesson', lesson: 1, word: '的', pinyin: 'de5',
+      readings: ['的|de5'], recognition: 'read_correct',
+    }
+    const page = await open(browser, { width: 1024, storage: { 'huiyi.events.v1': JSON.stringify([learned]) } })
+    await page.getByRole('button', { name: /Review only/ }).click()
+    await expect(page.locator('.read-card .word-ruby')).toHaveAttribute('data-word', '的')
+    if (lookedUp) {
+      await page.locator('nav a[href="#/search"]').click()
+      await page.getByRole('searchbox').fill('的')
+      await page.locator('.results a').first().click()
+      await expect(page.getByTestId('word-page')).toBeVisible()
+      await page.getByTestId('resume-session').click()
+    }
+    await page.locator('.choice.primary').click()
+    await page.locator('.good').click()
+    const review = await page.evaluate(() => JSON.parse(localStorage.getItem('huiyi.events.v1')!)[1])
+    expect(review).toMatchObject({ card: 'read', word: '的', first: false, answer: 'got' })
+    expect(review.primed === true).toBe(lookedUp)
+    const held = page.getByText('reading check waits for a later session')
+    if (lookedUp) await expect(held).toBeVisible()
+    else await expect(held).toHaveCount(0)
+    await page.context().close()
+  })
+}
+
 for (const lookup of ['search', 'character', 'after reveal']) {
   test('first read records only exposure before reveal: ' + lookup, async ({ browser }) => {
     const page = await open(browser, { width: 1024, storage: firstRead,
@@ -967,6 +1019,7 @@ for (const lookup of ['search', 'character', 'after reveal']) {
       await page.locator('nav a[href="#/search"]').click()
       await page.getByRole('searchbox').fill('一个')
       await expect(page.locator('.results .pinyin').first()).toBeVisible()
+      await expect.poll(() => previews(page)).not.toEqual([])
       await page.getByTestId('resume-session').click()
     }
     await page.locator('.choice.primary').click()

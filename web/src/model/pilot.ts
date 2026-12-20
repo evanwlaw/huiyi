@@ -27,8 +27,9 @@ export interface PilotMetrics {
   lessonsPlaced: number
   readingsTaught: number // character readings introduced by taught lessons
   readingsPerActiveDay: number
-  reviewAccuracy: number // scheduled reviews answered "got", all card kinds
-  byCard: Record<CardKind, CardFigures> // scheduled reviews (not first tries)
+  reviewAccuracy: number // scheduled reviews answered "got", all card kinds, without those looked up first
+  byCard: Record<CardKind, CardFigures> // scheduled reviews (not first tries, nor those looked up before the answer)
+  primedReviews: CardFigures // scheduled reading checks looked up before the answer
   firstTries: CardFigures // first attempts at unlocked words not shown in the previous 30 minutes
   primedFirstTries: CardFigures // first attempts at words shown with their pinyin in the previous 30 minutes
   wordsMarkedNew: number
@@ -64,9 +65,10 @@ export function pilotMetrics(events: readonly LearnerEvent[]): PilotMetrics {
   const byCard: Record<CardKind, CardFigures> = { read: { answered: 0, got: 0 }, meaning: { answered: 0, got: 0 }, choose: { answered: 0, got: 0 } }
   const firstTries: CardFigures = { answered: 0, got: 0 }
   const primedFirstTries: CardFigures = { answered: 0, got: 0 }
+  const primedReviews: CardFigures = { answered: 0, got: 0 }
   for (const event of sorted) {
     if (event.kind !== 'review') continue
-    const figures = event.first ? (event.primed ? primedFirstTries : firstTries) : byCard[event.card]
+    const figures = event.first ? (event.primed ? primedFirstTries : firstTries) : event.primed ? primedReviews : byCard[event.card]
     figures.answered++
     if (event.answer === 'got') figures.got++
   }
@@ -91,6 +93,7 @@ export function pilotMetrics(events: readonly LearnerEvent[]): PilotMetrics {
     readingsPerActiveDay: days.size ? readingsTaught / days.size : 0,
     reviewAccuracy: reviewed ? reviewedGot / reviewed : 0,
     byCard,
+    primedReviews,
     firstTries,
     primedFirstTries,
     wordsMarkedNew: [...vocabulary.values()].filter((answer) => answer === 'new').length,

@@ -57,6 +57,9 @@ function CharacterLink({ character }: { character: string }) {
 
 const REASONS: Partial<Record<Reason, MessageKey>> = { redirect: 'reason.redirect', traditional: 'reason.traditional' }
 
+/** A pause in typing this long means the results shown are being read. */
+const SEARCH_SETTLE_MS = 500
+
 export function SearchPage({ data, redirects, query }: { data: AppData; redirects: ReadonlyMap<string, string>; query: string }) {
   const { t, s, protectedCharacter } = useText()
   const [text, setText] = useState(query)
@@ -67,9 +70,24 @@ export function SearchPage({ data, redirects, query }: { data: AppData; redirect
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
   const results = useMemo(() => search(text, data, redirects), [text, data, redirects])
+  // Record only what the learner could read: rows on screen once typing
+  // pauses, then rows scrolled to. Typing yinhang passes through 50 results
+  // for "yi" that nobody reads.
+  const list = useRef<HTMLUListElement>(null)
   useEffect(() => {
-    if (results.length) rememberPreviews(results.map(({ word }) => word))
-  }, [results])
+    if (!results.length) return
+    const observer = new IntersectionObserver((rows) => {
+      const visible = rows.filter((row) => row.isIntersecting).map((row) => data.words.get((row.target as HTMLElement).dataset.word!)!)
+      if (visible.length) rememberPreviews(visible)
+    }, { threshold: 0.5 })
+    const settled = setTimeout(() => {
+      for (const row of list.current?.children ?? []) observer.observe(row)
+    }, SEARCH_SETTLE_MS)
+    return () => {
+      clearTimeout(settled)
+      observer.disconnect()
+    }
+  }, [results, data])
   const character = Array.from(text.trim()).length === 1 && data.characters.has(text.trim()) ? text.trim() : null
   return (
     <Page title={t('search.title')}>
@@ -105,11 +123,11 @@ export function SearchPage({ data, redirects, query }: { data: AppData; redirect
       )}
       {text.trim() && results.length === 0 && <p className="note" role="status">{t('search.none')}</p>}
       {results.length > 0 && (
-        <ul className="results" aria-label={s('search.results')}>
+        <ul ref={list} className="results" aria-label={s('search.results')}>
           {results.map(({ word, reason }) => {
             const why = REASONS[reason]
             return (
-              <li key={word.simplified}>
+              <li key={word.simplified} data-word={word.simplified}>
                 <a href={href({ page: 'word', word: word.simplified })}>
                   <span className="hanzi result-word" lang="zh-CN">
                     {word.simplified}

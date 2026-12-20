@@ -340,8 +340,12 @@ card shows some pronunciations once answered (`model/exposure.ts`):
 The learner may view examples and leave before grading. The app therefore
 tracks pronunciations shown outside graded cards, even without a submission.
 
-- Search results, lesson examples and mini entries expose the displayed
-  words and their taught readings. Opening a result is optional.
+- Lesson examples and mini entries expose the displayed words and their
+  taught readings.
+- Search results do the same, but only the rows on screen once typing has
+  paused for half a second, and rows scrolled to after that. Typing
+  *yinhang* passes through 50 results for "yi"; those do not count.
+  Opening a result is optional.
 - A full word page also exposes the dictionary’s alternative readings.
 - A character page exposes its readings and the readings of its sound
   components. Links that show only Hanzi leave the linked words unprimed.
@@ -354,7 +358,7 @@ lesson still supplies its normal exposures through the saved event log.
 
 A word counts as shown when the word itself was, or, for a single
 character, when a shown word used that reading of it. The session uses
-this in three ways:
+this in four ways:
 
 - **Within a session**, reading cards come first, single characters
   before longer words, so 点 is asked before 一点 shows it. A reading card
@@ -371,6 +375,12 @@ this in three ways:
   Opening **View full entry** after reveal leaves that judgment intact,
   even if the learner has yet to grade the card. The lookup still counts
   toward later checks.
+- **An open scheduled check** uses the same moment. If the learner looked
+  the word up before **Show answer**, the review is saved with
+  `"primed": true`. "Got it" and "Close" then leave the card's schedule
+  unchanged: it stays due and is asked again in a later sitting, as if it
+  had been held back. "Missed" still counts as a miss. The pilot report
+  leaves these reviews out of review accuracy and counts them separately.
 
 Held-back checks stay due and come back in the next sitting; the home
 screen says how many are waiting. Relearning (a missed word, or a lesson

@@ -15,7 +15,7 @@ if (files.length === 0) {
   process.exit(1)
 }
 const percent = (got: number, answered: number) => (answered ? `${((100 * got) / answered).toFixed(0)}%` : '-')
-const columns = ['learner', 'first day', 'last day', 'active days', 'activity clusters', 'study sessions', 'median min', 'lessons', 'placed', 'readings/day', 'review acc.', 'read', 'choose', 'meaning', 'first tries', 'primed first tries', 'marked new']
+const columns = ['learner', 'first day', 'last day', 'active days', 'activity clusters', 'study sessions', 'median min', 'lessons', 'placed', 'readings/day', 'review acc.', 'read', 'choose', 'meaning', 'first tries', 'primed first tries', 'looked-up reviews', 'marked new']
 console.log(columns.join('\t'))
 for (const file of files) {
   const figures = pilotMetrics(parseLog(readFileSync(file, 'utf-8')))
@@ -38,6 +38,7 @@ for (const file of files) {
       percent(meaning.got, meaning.answered),
       percent(figures.firstTries.got, figures.firstTries.answered),
       percent(figures.primedFirstTries.got, figures.primedFirstTries.answered),
+      figures.primedReviews.answered,
       figures.wordsMarkedNew,
     ].join('\t'),
   )

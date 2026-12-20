@@ -12,7 +12,7 @@ import { EXPOSURE_WINDOW_MS, isExposed, recentExposure, type Exposure } from './
 import { replay, type LearnerEvent, type UnstampedEvent } from './learner.ts'
 import { placementEvents } from './placement.ts'
 import { DAY_MS } from './scheduler.ts'
-import { afterAnswer, asksVocabulary, DEFAULT_SETTINGS, progress, startSession, type Item, type Session, type Settings } from './session.ts'
+import { afterAnswer, asksVocabulary, DEFAULT_SETTINGS, isPrimedAttempt, progress, startSession, type Item, type Session, type Settings } from './session.ts'
 import { DATA, lessonEvent, lessonNumbered, readEvent, START } from './testing.ts'
 import { transferEvidence } from './evidence.ts'
 import { QUICK_CHECK_STEP } from './scheduler.ts'
@@ -282,5 +282,43 @@ describe('a single character tried right after a word showed its reading', () =>
     expect(transferEvidence(state, data).get('们|men5')).toBeUndefined()
     const independent = replay([lesson, { ...tried, primed: false }]) // the same answer, not primed
     expect(independent.cards.get(cardKey('read', '们', 'men5'))!.step).toBe(QUICK_CHECK_STEP)
+  })
+})
+
+describe('a scheduled reading check looked up before its answer', () => {
+  const DAY20 = START + 20 * DAY_MS
+  const log = [readEvent('了', 'got', START, true)] // quick check, due on day 3
+  const key = cardKey('read', '了', DATA.words.get('了')!.pinyin)
+  const item: Item = { type: 'read', word: '了', first: false }
+  const shown: Exposure = { words: new Set(), readings: new Set(['了|le5']) }
+  const graded = (answer: 'got' | 'close' | 'missed', primed: boolean) =>
+    replay([...log, { ...readEvent('了', answer, DAY20), ...(primed ? { primed: true } : {}) } as LearnerEvent])
+
+  it('is recognised as primed, but relearning and unexposed checks are not', () => {
+    const state = replay(log)
+    expect(isPrimedAttempt(state, item, DATA, shown)).toBe(true)
+    expect(isPrimedAttempt(state, item, DATA, { words: new Set(), readings: new Set() })).toBe(false)
+    expect(isPrimedAttempt(graded('missed', false), item, DATA, shown)).toBe(false)
+    expect(isPrimedAttempt(state, { ...item, reinforcement: true }, DATA, shown)).toBe(false)
+  })
+
+  it('Got it and Close leave the card as it was, still due; a later unaided answer counts', () => {
+    const before = replay(log).cards.get(key)!
+    expect(graded('got', true).cards.get(key)).toEqual(before)
+    expect(graded('close', true).cards.get(key)).toEqual(before)
+    expect(graded('got', false).cards.get(key)!.step).toBe(before.step + 1)
+    const later = replay([...log, { ...readEvent('了', 'got', DAY20), primed: true } as LearnerEvent, readEvent('了', 'got', DAY20 + DAY_MS)])
+    expect(later.cards.get(key)!.step).toBe(before.step + 1)
+  })
+
+  it('Missed still sends the card back to relearning', () => {
+    expect(graded('missed', true).cards.get(key)).toMatchObject({ step: -1, lapses: 1 })
+  })
+
+  it('waits for the next sitting, when it is asked again', () => {
+    const answered = [...log, { ...readEvent('了', 'got', DAY20), primed: true } as LearnerEvent]
+    const plan = (now: number) => startSession(replay(answered), DATA, now, DEFAULT_SETTINGS, recentExposure(answered, DATA, now), 'review')
+    expect(plan(DAY20 + MINUTE)).toMatchObject({ queue: [], held: 1 })
+    expect(readWords(plan(DAY20 + EXPOSURE_WINDOW_MS + MINUTE).queue)).toEqual(['了'])
   })
 })

@@ -196,6 +196,18 @@ export function isPrimed(item: Item, data: AppData, exposure: Exposure): boolean
 }
 
 /**
+ * As isPrimed, for any reading card at the moment its answer is shown: also
+ * true for a scheduled check whose pronunciation the learner has looked up
+ * since the session was planned. Relearning is exempt, as in withoutRevealed.
+ */
+export function isPrimedAttempt(state: LearnerState, item: Item, data: AppData, exposure: Exposure): boolean {
+  if (item.type !== 'read' || item.first) return isPrimed(item, data, exposure)
+  if (item.reinforcement || isRelearning(state, data, item)) return false
+  const word = data.words.get(item.word)
+  return word !== undefined && isExposed(word, exposure)
+}
+
+/**
  * The state, the data and a session item in; whether the reading card should
  * also ask "New word to me": the learner has not yet said whether they know
  * the word. Lessons and first attempts ask it; so does the first check of a

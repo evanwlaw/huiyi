@@ -56,4 +56,14 @@ describe('pilot metrics', () => {
     expect(figures.primedFirstTries).toEqual({ answered: 1, got: 1 })
     expect(figures.firstTries).toEqual({ answered: 1, got: 0 })
   })
+
+  it('keep reviews looked up before the answer out of review accuracy', () => {
+    const figures = pilotMetrics([
+      readEvent('的', 'missed', START),
+      { ...readEvent('不是', 'got', START + MINUTE), primed: true } as LearnerEvent,
+    ])
+    expect(figures.byCard.read).toEqual({ answered: 1, got: 0 })
+    expect(figures.reviewAccuracy).toBe(0)
+    expect(figures.primedReviews).toEqual({ answered: 1, got: 1 })
+  })
 })

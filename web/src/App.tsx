@@ -21,7 +21,7 @@ import {
   afterAnswer,
   asksVocabulary,
   DEFAULT_SETTINGS,
-  isPrimed,
+  isPrimedAttempt,
   sessionProgress,
   startSession,
   withoutRevealed,
@@ -281,7 +281,7 @@ export default function App() {
           <ReadCard
             word={data.words.get(item.word)!}
             first={item.first}
-            checkPrimed={() => isPrimed(item, data, exposureAt(replayed.log, Date.now()))}
+            checkPrimed={() => isPrimedAttempt(state, item, data, exposureAt(replayed.log, Date.now()))}
             askVocabulary={asksVocabulary(state, data, item)}
             onDone={onDone}
           />
