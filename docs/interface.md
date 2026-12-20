@@ -81,10 +81,18 @@ choice requires suppressing the phrase. Keep the English text in place.
 | Home | Shanghai skyline, a short first-visit explanation, daily lesson availability, reviews due and the two session actions, optional placement, progress, data controls and a link to Sources. |
 | Practice | One centred card, with the end action, keyboard help and progress above it. The collapsed dictionary follows the answer controls. |
 | Search, word, character | Rows show the word, pinyin and meaning. The link back to Search keeps the query while browsing entries. |
-| Placement | Tapped words have a dot and a tinted background. Applying placement replaces any open session, with a warning before committing. |
+| Placement | Tapped words have a dot and a tinted background. Back and Edit selection preserve choices. Revisited pinyin buttons show the saved answer with a border and pressed state. Discard and exit clears the tab draft. A paused session has a resume link without its counter. Only Apply placement warns that it ends that session. |
 | About | Audience, philosophy, method, local progress, keyboard reference and a link to Sources. |
 | Sources (`#/sources`) | Visible editorial sections with prominent questions, warm source links, descriptions and muted attribution. Preserve original links, usage, notices and unresolved distribution questions. Keep these aligned with the export LICENSE and provenance records. |
 | Settings | Language, pinyin above or below, appearance, keyboard controls and single-key shortcuts, with each affected key and its action listed. |
+
+Quick Check counts questions before the cursor in the current sample. Back
+rewinds the bar. Results fill it unless the sample was empty, when it is
+omitted. The summary separates words from eligible lessons. Misses and
+assisted words come first, with labelled choices, the correct reading, a
+gloss and a named dictionary link. Correct answers expand on request.
+When there is nothing to apply, start or resume practice, or edit an empty
+selection.
 
 Loading, missing-data, damaged-progress and save-failure messages use the
 same layout and tokens as everything else.
@@ -151,7 +159,7 @@ centred self-assessment question.
 | First reading attempt | New word | Glacier and steel |
 | Subsequent reading | Word review | Glacier and steel |
 | Vocabulary | Meaning review | Glacier and steel |
-| Placement | Quick check with the check count | Glacier and steel |
+| Placement | Quick check with the shared session progress bar | Glacier and steel |
 
 Labels follow the card type and learning state, not the shape of the word:
 a lesson for 的 is a new character although the word is one character long,

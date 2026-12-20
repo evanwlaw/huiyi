@@ -320,8 +320,9 @@ test('placement turns the common words a learner taps and reads into quick check
     await page.keyboard.press('Space')
   }
   const result = page.getByTestId('placement-result')
-  await expect(result).toContainText('read 12 of 12 in the check')
-  await expect(result).toContainText('12 words can skip their lessons')
+  await expect(result.locator('.check-summary dd')).toHaveText(['12 / 36', '12', '12', '0'])
+  await expect(result.locator('.check-answer')).toHaveCount(0)
+  await expect(result).toContainText('You can skip 12 lessons')
   await page.waitForTimeout(SETTLE)
   await page.keyboard.press('Space')
   await expect(placement).toContainText('12 words are placed')

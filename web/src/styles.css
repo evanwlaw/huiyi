@@ -1098,11 +1098,11 @@ button.link {
 
 /* ---------- Study session and cards ---------- */
 
-.shell.studying .workspace {
+.shell:is(.studying, :has(.placement-study)) .workspace {
   padding-top: var(--space-4);
 }
 @media (max-width: 767px) {
-  .shell.studying .workspace {
+  .shell:is(.studying, :has(.placement-study)) .workspace {
     padding-top: var(--space-2);
   }
 }
@@ -1341,10 +1341,6 @@ button.link {
   font-size: clamp(1.125rem, 1.5vw, 1.25rem);
   font-weight: 650;
   line-height: 1.4;
-}
-.card-kind-detail {
-  color: var(--text-muted);
-  font-size: 0.875rem;
 }
 .prompt {
   text-wrap: balance;
@@ -2129,6 +2125,18 @@ body:has(dialog[open]) { overflow: hidden; }
   padding: var(--space-2) var(--space-1);
   transition: background-color var(--motion-fast) var(--ease-standard);
 }
+.placement-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+.placement-nav .link { display: inline-flex; align-items: center; min-height: 44px; }
+.pinyin-choices .choice[aria-pressed="true"] {
+  border-color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+  font-weight: 700;
+}
 .word-toggle.on {
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
   border-color: var(--success);
@@ -2142,6 +2150,84 @@ body:has(dialog[open]) { overflow: hidden; }
   height: 6px;
   border-radius: 50%;
   background: var(--success);
+}
+.placement-study {
+  max-width: 740px;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.placement-study .session-end { text-decoration: none; }
+.placement-results .page-title { margin-top: var(--space-5); }
+.check-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface-secondary);
+  border-radius: var(--radius-surface);
+}
+.check-summary > div:only-child { grid-column: 1 / -1; }
+.check-summary dt, .check-meaning, .answer-caption {
+  color: var(--text-muted);
+  font-size: .875rem;
+}
+.check-summary dd {
+  margin: var(--space-1) 0 0;
+  font-size: 1.5rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.check-review h2, .check-outcome h2, .check-outcome summary {
+  font-size: 1.125rem;
+  font-weight: 650;
+  margin: 0;
+}
+.placement-results summary {
+  padding-block: var(--space-3);
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.check-review ul { list-style: none; margin: 0; padding: 0; }
+.check-answer {
+  display: grid;
+  grid-template-columns: minmax(5em, 18%) minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.check-word { font: 550 1.625rem/1.4 var(--font-zh); }
+.check-answer .quiet-button { margin: 0; justify-content: center; }
+.check-readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+}
+.check-readings s { color: var(--error); }
+.check-readings strong { color: var(--success); font-weight: 600; }
+.check-outcome {
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+}
+.check-outcome p { margin: var(--space-1) 0; }
+.check-outcome summary { padding-top: 0; }
+.placement-study .placement-nav { margin-top: var(--space-2); }
+@container (max-width: 550px) {
+  .check-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .check-answer {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: var(--space-1);
+  }
+  .check-answer .quiet-button { grid-area: 1 / 2 / 3 / 3; }
+  .check-word { font-size: 1.375rem; }
+  .check-outcome, .check-summary { padding: var(--space-3); }
 }
 .placed-words {
   font-family: var(--font-zh);
@@ -2486,7 +2572,7 @@ html[data-pinyin] .navigation nav a {
 .studying .workspace { padding-bottom: 20px; }
 .studying .card, .studying .session-header { max-width: 740px; }
 @media (max-width: 767px) {
-  .studying .workspace { padding-inline: max(14px, env(safe-area-inset-left)); }
+  .shell:is(.studying, :has(.placement-study)) .workspace { padding-inline: max(14px, env(safe-area-inset-left)); }
   .studying .card { padding: 18px 15px 10px; }
   .navigation nav ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .navigation nav a { padding-inline: 6px; gap: 6px; font-size: .875rem; }

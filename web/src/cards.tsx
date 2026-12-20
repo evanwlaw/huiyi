@@ -63,9 +63,14 @@ function vocabEvent(word: LessonWord, isNew: boolean): UnstampedEvent {
  * learner reads the word aloud and shows the answer, then says whether they
  * were right; or they say "Not yet" and just see it.
  */
-export function LessonCard({ lesson, data, onDone }: { lesson: Lesson; data: AppData; onDone: Emit }) {
+export function LessonCard({ lesson, data, onDone, checkPrimed }: {
+  lesson: Lesson
+  data: AppData
+  onDone: Emit
+  checkPrimed: (word: LessonWord) => boolean
+}) {
   const { t } = useText()
-  const [step, setStep] = useState<'ask' | 'attempted' | 'not_yet'>('ask')
+  const [step, setStep] = useState<'ask' | 'attempted' | 'assisted' | 'not_yet'>('ask')
   const [isNew, setIsNew] = useState(false)
   const word = data.words.get(lesson.word)!
   const newCharacters = lesson.new.map((reading) => reading.character)
@@ -99,12 +104,13 @@ export function LessonCard({ lesson, data, onDone }: { lesson: Lesson; data: App
           <Choices
             choices={[
               { id: 'not-yet', label: t('lesson.notYet'), onClick: () => setStep('not_yet') },
-              { id: 'show', label: t('lesson.showAnswer'), onClick: () => setStep('attempted'), tone: 'primary', primary: true },
+              { id: 'show', label: t('lesson.showAnswer'), onClick: () => setStep(checkPrimed(word) ? 'assisted' : 'attempted'), tone: 'primary', primary: true },
             ]}
           />
         </div>
       ) : (
         <>
+          {step === 'assisted' && <p className="note">{t('placement.assisted')}</p>}
           <Answer word={word} study />
           {word.simplified.length > 1 && <NewReadings lesson={lesson} data={data} />}
           {word.simplified === '一个' && (

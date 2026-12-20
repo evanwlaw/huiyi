@@ -87,8 +87,9 @@ on a touch-only device. Touch actions remain available in all modes.
 
 No grade or choice is preselected. Move first and confirm with Space.
 In placement, Space toggles the current word. Move below the grid to
-reach the advance and stop controls. Each pronunciation question starts
-with no selection. Clicks and taps activate an option directly. Native
+reach the advance and stop controls. On a return visit the saved pinyin choice is marked, but
+the keyboard cursor starts empty. Tab reaches Back, Edit selection and
+Discard and exit. Clicks and taps activate an option directly. Native
 focus and activation remain available. The optional single-key shortcuts
 setting controls N, Q, E, / and H. See [Keyboard and focus](interface.md#keyboard-and-focus).
 
@@ -162,6 +163,7 @@ questions omit them. The cues have no cards or progress of their own.
 | Says it aloud → **Show answer** → "How did you read it?" **Got it** | 2 | read correctly | Quick check in 3 days; not mastered |
 | Same, but **Missed** | 2 | read wrongly | Again later in this session |
 | **Not yet** → answer shown → **Continue** | 2 | not yet | Again later in this session |
+| **Show answer** after seeing the reading in placement → **Continue** | 2 | not yet | Again later in this session |
 
 The answer side shows:
 - The pinyin and any reviewed same-sense alternatives. A learner who says *zhèi ge* for 这个 can count it as correct. The event keeps the original reading key.
@@ -184,7 +186,13 @@ The answer side shows:
 Anchor words are among the most frequent in the language, so most learners
 already know them and the common case costs no extra press.
 
-A lesson card offers **Missed** and **Got it** but no **Close**: its
+A placement question can expose an anchor while its lesson is paused.
+Check placement previews at **Show answer**. A recent match takes the
+study path above. A later placement visit cannot change a revealed attempt.
+This guard is specific to placement. Ordinary lesson examples still use
+the existing reading-card safeguards.
+
+An unassisted lesson card offers **Missed** and **Got it** but no **Close**: its
 question is whether the learner could already read the word before seeing
 it, which has a yes-or-no answer, and the recorded recognition has no
 partial value. The anchor word returns as a reading card, where **Close**
@@ -346,6 +354,10 @@ tracks pronunciations shown outside graded cards, even without a submission.
   paused for half a second, and rows scrolled to after that. Typing
   *yinhang* passes through 50 results for "yi"; those do not count.
   Opening a result is optional.
+- A placement question exposes the target word and its character readings
+  when its pinyin options appear, even if the learner leaves without
+  answering. Distractors are not attributed to other words. Returning to
+  that same diagnostic does not count its own prompts against it.
 - A full word page also exposes the dictionary’s alternative readings.
 - A character page exposes its readings and the readings of its sound
   components. Links that show only Hanzi leave the linked words unprimed.
@@ -615,6 +627,37 @@ as a link at the bottom.
    are spread at 20 a day from day 3. Placed lessons don't use the day's
    lesson allowance, and untapped words stay ordinary lessons. Nothing is
    recorded about vocabulary: the first quick check asks "New word to me".
+
+**Editing and recovery.** Back goes to the preceding question or grid,
+including the introduction from the first grid. Edit selection returns to
+the last grid. Replaying the seeded sweep applies the changed band cutoffs.
+Only reachable taps participate. Checks are resampled from that selection.
+The option shuffle uses the draft seed plus lesson number, keeping options
+stable when the question moves. First and current choices stay keyed by
+lesson, including those that temporarily leave the sample.
+
+The first response and the current choice must both be correct to earn
+credit. An outside preview or logged exposure in the window at first answer
+also rules out credit. Removing a failed check cannot improve band trust.
+A removed success no longer helps. The displayed tally counts checked words
+still selected. A prior miss can therefore still hold back a band even when
+every remaining answer is correct. Placement supplies no independent recall
+or vocabulary evidence.
+
+The progress bar follows the current sample. The results summary can
+include additional answers retained across selection edits. Needs practice
+counts checked words that did not pass, including assisted or corrected
+answers. Eligible lessons can include unchecked taps in trusted bands.
+Showing feedback renews the 30-minute exposure window for those words and
+their readings. Collapsed correct rows do not renew it until opened.
+Dictionary links use the normal full-entry exposure rules. Revisiting an
+answer preserves the original response and its assistance status.
+
+The tab keeps a separate `huiyi.placement.v1` draft in session storage.
+A reload or visit to another page preserves it when storage works. A
+changed lesson pool or invalid draft starts over. Discarding clears the
+draft but keeps recent exposure. Only explicit application writes placement
+events and ends a paused session. There is no permanent exclusion here.
 
 A placed word is not skipped for good. Missing its quick check sends it
 back to learning like any other card. Answering **Got it** to "Did you read

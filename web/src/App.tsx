@@ -3,10 +3,9 @@ import { clearPreviews, includePreviews } from './previewExposure.ts'
 import { ChoiceCard, LessonCard, MeaningCard, ReadCard } from './cards.tsx'
 import { choiceQuestion } from './model/choices.ts'
 import { Keycap } from './keycaps.tsx'
-import { KeyboardHelp } from './keyboard.tsx'
 import { GuardContext, mergeGuards, NO_GUARD, TextContext, useText, type Guard } from './i18n.tsx'
 import { Icon } from './icons.tsx'
-import { OtherTab, SaveError } from './components.tsx'
+import { OtherTab, SaveError, SessionHeader } from './components.tsx'
 import { Home, type Tally, type Notice } from './home.tsx'
 import { usePreferences } from './prefs.ts'
 import { SettingsPage } from './settings.tsx'
@@ -14,7 +13,7 @@ import { Shell } from './shell.tsx'
 import { KeyboardContext, type Layout, CharacterShortcuts, ESCAPE, useKeyboardHints, useShortcut } from './keys.ts'
 import { emptyState, replay, type LearnerEvent, type LearnerState, type UnstampedEvent } from './model/learner.ts'
 import type { Grade } from './model/scheduler.ts'
-import { recentExposure, type Exposure } from './model/exposure.ts'
+import { isExposed, recentExposure, type Exposure } from './model/exposure.ts'
 import { claimWriter, journalEvents, openJournal, record as save, type Journal, type Role } from './model/journal.ts'
 import {
   activityOf,
@@ -25,7 +24,6 @@ import {
   sessionProgress,
   startSession,
   withoutRevealed,
-  type ActivityKind,
   type SessionMode,
   type Item,
   type Session,
@@ -34,6 +32,7 @@ import { loadEvents, saveEvents, STORAGE_KEY } from './model/storage.ts'
 import { indexData, type AppData } from './model/types.ts'
 import { AboutPage, SourcesPage, CharacterPage, SearchPage, SearchQuery, WordPage } from './pages.tsx'
 import { reconcile } from './model/curriculum.ts'
+import { clearDraft } from './placementDraft.ts'
 import { PlacementPage } from './placement.tsx'
 import { href, useRoute } from './route.ts'
 
@@ -160,7 +159,7 @@ export default function App() {
   }, [events, data])
   const state = replayed.state
   /** Pronunciations shown in the current sitting (model/exposure.ts); used once the data is loaded. */
-  const exposureAt = (log: LearnerEvent[], now: number): Exposure => includePreviews(recentExposure(log, data!, now), now)
+  const exposureAt = (log: LearnerEvent[], now: number, draft?: number): Exposure => includePreviews(recentExposure(log, data!, now), now, draft)
 
   // Interface pinyin stays on throughout; the card under test withholds what
   // would give its answer away (i18n.tsx), on other pages too while its
@@ -250,12 +249,13 @@ export default function App() {
     const now = Date.now()
     if (!open) {
       const plan = startSession(state, data, now, DEFAULT_SETTINGS, exposureAt(replayed.log, now), mode)
-      if (plan.queue.length === 0) return
+      if (plan.queue.length === 0) return false
       setTally(EMPTY_TALLY)
       setNotice(null)
       setSession(plan)
     }
     openPage({ page: 'practice' })
+    return true
   }
 
   const sessionCount = open ? sessionProgress(tally.cards, open) : null
@@ -276,7 +276,12 @@ export default function App() {
     practice = (
       <SessionPage key={key} saveError={saveError} onEnd={endSession}>
         {item.type === 'lesson' ? (
-          <LessonCard lesson={data.lessonsByNumber.get(item.lesson)!} data={data} onDone={onDone} />
+          <LessonCard
+            lesson={data.lessonsByNumber.get(item.lesson)!}
+            data={data}
+            onDone={onDone}
+            checkPrimed={word => isExposed(word, includePreviews({ words: new Set(), readings: new Set() }, Date.now(), 'checks-only'))}
+          />
         ) : item.type === 'read' ? (
           <ReadCard
             word={data.words.get(item.word)!}
@@ -296,7 +301,13 @@ export default function App() {
       const activity = activityOf(item)
       const done = activity === 'learning' ? tally.learning : tally.cards - tally.learning
       const total = done + open.queue.filter(queued => activityOf(queued) === activity).length
-      return frame(null, { session: <SessionHeader activity={activity} done={done} total={total} onEnd={endSession} /> })
+      return frame(null, {
+        session: (
+          <SessionHeader activity={activity} done={done} total={total}>
+            <EndSession onEnd={endSession} />
+          </SessionHeader>
+        ),
+      })
     }
   }
 
@@ -320,16 +331,21 @@ export default function App() {
         </div>
       ) : (
         <PlacementPage
-          sessionOpen={!!open}
+          paused={open?.mode}
+          onPractice={() => {
+            if (!start(open?.mode ?? 'guided')) openPage(HOME)
+          }}
           data={data}
           state={state}
+          checkPrimed={(word, seed) => isExposed(word, exposureAt(replayed.log, Date.now(), seed))}
           onPlace={(newEvents) => {
-            record(newEvents)
+            if (!record(newEvents)) return false
             setSession(null)
+            return true
           }}
         />
       ),
-      { top: open && sessionCount && <ResumeBar mode={open.mode} {...sessionCount} /> },
+      { top: route.page !== 'placement' && open && sessionCount && <ResumeBar mode={open.mode} {...sessionCount} /> },
     )
   }
 
@@ -355,6 +371,7 @@ export default function App() {
         }
         setNotice(null)
         clearPreviews()
+        clearDraft()
         setJournal((current) => current && { ...current, stored: [], pending: [], error: null })
         setSession(null)
       }}
@@ -405,47 +422,14 @@ function SessionPage({ saveError, onEnd, children }: { saveError: string | null;
   )
 }
 
-interface ActivityProgress {
-  activity: ActivityKind
-  done: number
-  total: number
-}
-
-function SessionHeader({ activity, done, total, onEnd }: ActivityProgress & { onEnd: () => void }) {
+function EndSession({ onEnd }: { onEnd: () => void }) {
   const { t } = useText()
   return (
-    <div className="session-header">
-      <button type="button" className="quiet-button session-end" onClick={onEnd}>
-        <Icon name="cross" size={18} />
-        <span>{t('session.end')}</span>
-        <Keycap name={ESCAPE.label} decorative />
-      </button>
-      <KeyboardHelp />
-      <SessionProgress activity={activity} done={done} total={total} />
-    </div>
-  )
-}
-
-function SessionProgress({ activity, done, total }: ActivityProgress) {
-  const { t, s } = useText()
-  return (
-    <div className="session-progress" data-activity={activity}>
-      <div
-        className="progress-track"
-        role="progressbar"
-        aria-label={s('session.progressLabel')}
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={done}
-        aria-valuetext={s('session.progressText', { done, total }) + ' · ' + s(`session.${activity}`)}
-        data-testid="session-progress"
-      >
-        <span className="progress-fill" style={{ transform: `scaleX(${total ? done / total : 0})` }} />
-      </div>
-      <span className="progress-count" aria-hidden="true">
-        {t('session.progressShort', { done, total })} · {t(`session.${activity}`)}
-      </span>
-    </div>
+    <button type="button" className="quiet-button session-end" onClick={onEnd}>
+      <Icon name="cross" size={18} />
+      <span>{t('session.end')}</span>
+      <Keycap name={ESCAPE.label} decorative />
+    </button>
   )
 }
 

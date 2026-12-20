@@ -1,6 +1,8 @@
 // Pieces shared by the cards and pages.
 
 import { useContext, useRef, type ReactNode } from 'react'
+import { KeyboardHelp } from './keyboard.tsx'
+import type { ActivityKind } from './model/session.ts'
 import { Controls } from './controls.tsx'
 import { useText } from './i18n.tsx'
 import { Keycap, vocabularyKey } from './keycaps.tsx'
@@ -137,18 +139,56 @@ export function cardFamily(kind: CardKind): 'character' | 'word' {
   return CARD_KINDS[kind].family
 }
 
-/** One task heading per card. Placement also shows its check count. */
-export function CardHeader({ kind, label, detail }: { kind: CardKind; label?: ReactNode; detail?: ReactNode }) {
+interface ActivityProgress {
+  activity: ActivityKind | 'check'
+  done: number
+  total: number
+}
+
+export function SessionHeader({ children, ...progress }: ActivityProgress & { children: ReactNode }) {
+  return (
+    <div className="session-header">
+      {children}
+      <KeyboardHelp />
+      {progress.total > 0 && <SessionProgress {...progress} />}
+    </div>
+  )
+}
+
+function SessionProgress({ activity, done, total }: ActivityProgress) {
+  const { t, s } = useText()
+  const label = activity === 'check' ? 'kind.quickCheck' : `session.${activity}` as const
+  return (
+    <div className="session-progress" data-activity={activity}>
+      <div
+        className="progress-track"
+        role="progressbar"
+        aria-label={s('session.progressLabel')}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={done}
+        aria-valuetext={s('session.progressText', { done, total }) + ' · ' + s(label)}
+        data-testid="session-progress"
+      >
+        <span className="progress-fill" style={{ transform: `scaleX(${total ? done / total : 0})` }} />
+      </div>
+      <span className="progress-count" aria-hidden="true">
+        {t('session.progressShort', { done, total })} · {t(label)}
+      </span>
+    </div>
+  )
+}
+
+/** One task heading per card. */
+export function CardHeader({ kind, label }: { kind: CardKind; label?: ReactNode }) {
   const { t } = useText()
   const { label: key } = CARD_KINDS[kind]
-  const Heading = kind === 'quick-check' ? 'h2' : 'h1'
   return (
-    <Heading className="card-kind">
+    <h1 className="card-kind">
       <span className="card-label">
         <span>{label ?? t(key)}</span>
       </span>
-      {detail && <span className="card-kind-detail">{detail}</span>}
-    </Heading>
+    </h1>
   )
 }
 
@@ -265,6 +305,7 @@ export interface Choice {
   hint?: ReactNode
   onClick: () => void
   tone?: 'good' | 'bad' | 'primary'
+  pressed?: boolean
   primary?: boolean
   lang?: string
   /** A stable identity when labels are elements. */
@@ -273,7 +314,7 @@ export interface Choice {
 
 function ChoiceButton({ choice }: { choice: Choice }) {
   return (
-    <button type="button" className={`choice ${choice.tone ?? ''}`} onClick={choice.onClick}>
+    <button type="button" className={`choice ${choice.tone ?? ''}`} aria-pressed={choice.pressed} onClick={choice.onClick}>
       <span className="choice-label" lang={choice.lang}>
         {choice.label}
       </span>

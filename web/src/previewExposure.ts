@@ -34,11 +34,16 @@ export function clearPreviews() {
   persist()
 }
 
-export function includePreviews(exposure: Exposure, now: number): Exposure {
+export function includePreviews(exposure: Exposure, now: number, ownDraft?: number | 'checks-only'): Exposure {
   for (const [key, time] of seen) {
     if (time > now || now - time >= EXPOSURE_WINDOW_MS) continue
-    if (key.startsWith('w:')) exposure.words.add(key.slice(2))
-    if (key.startsWith('r:')) exposure.readings.add(key.slice(2))
+    // A check includes its own answer among the options. Returning to
+    // the same draft is still one diagnostic, never a new recall attempt.
+    if (ownDraft === 'checks-only' && !key.startsWith('p:')) continue
+    if (typeof ownDraft === 'number' && key.startsWith(`p:${ownDraft}:`)) continue
+    const target = key.replace(/^p:(?:\d+|result):/, '')
+    if (target.startsWith('w:')) exposure.words.add(target.slice(2))
+    if (target.startsWith('r:')) exposure.readings.add(target.slice(2))
   }
   return exposure
 }
@@ -70,11 +75,15 @@ export function rememberCharacter(record: LessonCharacter, now = Date.now()) {
   remember({ words: new Set(), readings }, now)
 }
 
-function remember(shown: Exposure, now: number) {
+export function rememberCheck(word: LessonWord, seed: number | 'result', now = Date.now()) {
+  remember(addWords({ words: new Set(), readings: new Set() }, [word]), now, `p:${seed}:`)
+}
+
+function remember(shown: Exposure, now: number, prefix = '') {
   for (const [key, time] of seen) {
     if (time > now || now - time >= EXPOSURE_WINDOW_MS) seen.delete(key)
   }
-  for (const key of shown.words) seen.set('w:' + key, now)
-  for (const key of shown.readings) seen.set('r:' + key, now)
+  for (const key of shown.words) seen.set(prefix + 'w:' + key, now)
+  for (const key of shown.readings) seen.set(prefix + 'r:' + key, now)
   persist()
 }

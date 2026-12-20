@@ -2,109 +2,159 @@
 // read, a sample of those comes back as pinyin questions, and the words that
 // hold up are placed (model/placement.ts).
 
-import { useMemo, useState } from 'react'
-import { CardHeader, cardFamily, Choices, ReadingContext, WordHanzi } from './components.tsx'
+import { useLayoutEffect, useMemo, useState } from 'react'
+import { CardHeader, cardFamily, Choices, ReadingContext, SessionHeader, WordHanzi } from './components.tsx'
 import { hanSet, useAssessmentGuard, useText } from './i18n.tsx'
 import { Controls } from './controls.tsx'
 import type { LearnerState, UnstampedEvent } from './model/learner.ts'
 import {
   nextScreen,
   pickChecks,
-  pinyinOptions,
-  placedLessons,
   placementEvents,
   placementSeed,
-  QUICK_CHECK_DAYS,
-  QUICK_CHECKS_PER_DAY,
-  recordScreen,
   startSweep,
   type Screen,
-  type Sweep,
 } from './model/placement.ts'
-import type { AppData } from './model/types.ts'
+import type { AppData, LessonWord } from './model/types.ts'
+import { Icon } from './icons.tsx'
+import type { SessionMode } from './model/session.ts'
 import { Page } from './pages.tsx'
+import { PlacementResults } from './placementResults.tsx'
+import { answerCheck, clearDraft, gridAt, newDraft, optionsFor, placementResult, poolKey, restoreDraft, saveDraft, type Draft } from './placementDraft.ts'
+import { rememberCheck } from './previewExposure.ts'
 
-type Stage =
-  | { name: 'intro' }
-  | { name: 'sweep'; sweep: Sweep; screen: Screen; tapped: number[] }
-  | { name: 'check'; sweep: Sweep; checks: number[]; results: Map<number, boolean> }
-  | { name: 'result'; sweep: Sweep; results: Map<number, boolean> }
-  | { name: 'done'; placed: number }
+interface PlacementProps {
+  paused?: SessionMode
+  onPractice: () => void
+  data: AppData
+  state: LearnerState
+  onPlace: (events: UnstampedEvent[]) => boolean
+  checkPrimed: (word: LessonWord, seed: number) => boolean
+}
 
-export function PlacementPage({ data, state, sessionOpen, onPlace }: { sessionOpen: boolean; data: AppData; state: LearnerState; onPlace: (events: UnstampedEvent[]) => void }) {
+export function PlacementPage(props: PlacementProps) {
+  const { data, state } = props
+  const pool = useMemo(() => poolKey(data, state), [data, state])
+  const [placed, setPlaced] = useState<number | null>(null)
   const { t } = useText()
-  const seed = useMemo(() => placementSeed(String(Date.now())), [])
-  const [stage, setStage] = useState<Stage>({ name: 'intro' })
-
-  const toChecks = (sweep: Sweep) => {
-    const checks = pickChecks(sweep, seed)
-    setStage(checks.length > 0 ? { name: 'check', sweep, checks, results: new Map() } : { name: 'result', sweep, results: new Map() })
-  }
-  const showScreen = (sweep: Sweep) => {
-    const screen = nextScreen(sweep)
-    if (screen) setStage({ name: 'sweep', sweep, screen, tapped: [] })
-    else toChecks(sweep)
-  }
-
   return (
-    <Page title={t('placement.title')}>
-      {sessionOpen && (stage.name === 'intro' || stage.name === 'result') && <p className="note">{t('placement.warning')}</p>}
-      <div data-testid="placement" data-stage={stage.name}>
-        {stage.name === 'intro' && <Intro onStart={() => showScreen(startSweep(data, state, seed))} />}
-        {stage.name === 'sweep' && (
-          <SweepScreen
-            key={stage.sweep.screens}
-            data={data}
-            screen={stage.screen}
-            tapped={stage.tapped}
-            onToggle={(lesson) =>
-              setStage({
-                ...stage,
-                tapped: stage.tapped.includes(lesson) ? stage.tapped.filter((each) => each !== lesson) : [...stage.tapped, lesson],
-              })
-            }
-            onNext={() => showScreen(recordScreen(stage.sweep, stage.screen, stage.tapped))}
-            onFinish={() => toChecks(recordScreen(stage.sweep, stage.screen, stage.tapped))}
-            screens={stage.sweep.screens}
-          />
-        )}
-        {stage.name === 'check' && (
-          <CheckQuestion
-            key={stage.results.size}
-            data={data}
-            lesson={stage.checks[stage.results.size]}
-            number={stage.results.size + 1}
-            total={stage.checks.length}
-            seed={seed + stage.results.size}
-            onAnswer={(right) => {
-              const results = new Map(stage.results).set(stage.checks[stage.results.size], right)
-              setStage(results.size < stage.checks.length ? { ...stage, results } : { name: 'result', sweep: stage.sweep, results })
-            }}
-          />
-        )}
-        {stage.name === 'result' && (
-          <Result
-            data={data}
-            sweep={stage.sweep}
-            results={stage.results}
-            onPlace={(lessons) => {
-              onPlace(placementEvents(lessons, data))
-              setStage({ name: 'done', placed: lessons.length })
-            }}
-          />
-        )}
-        {stage.name === 'done' && (
-          <section>
-            <p>{t('placement.done', { count: stage.placed })}</p>
-            <p>
-              <a className="button primary" href="#/">
-                {t('nav.home')}
-              </a>
-            </p>
-          </section>
-        )}
-      </div>
+    <Page>
+      {placed === null ? (
+        <PlacementFlow key={pool} {...props} pool={pool} onDone={setPlaced} />
+      ) : (
+        <section data-testid="placement" data-stage="done">
+          <h1 className="page-title">{t('placement.results')}</h1>
+          <p>{t('placement.done', { count: placed })}</p>
+          <p><a className="button primary" href="#/">{t('nav.home')}</a></p>
+        </section>
+      )}
     </Page>
+  )
+}
+
+function PlacementFlow({ data, state, pool, paused, onPractice, checkPrimed, onPlace, onDone }: PlacementProps & {
+  pool: number
+  onDone: (count: number) => void
+}) {
+  const { t } = useText()
+  const [draft, setDraft] = useState(() => restoreDraft(pool, data, state) ?? newDraft(placementSeed(String(Date.now()))))
+  const [unsaved, setUnsaved] = useState(false)
+  const { stage, page, seed, taps, cursor, answers } = draft
+  const initial = useMemo(() => startSweep(data, state, seed), [data, state, seed])
+  const grid = gridAt(initial, draft)
+  const sweep = grid?.sweep ?? initial
+  const checks = pickChecks(sweep, seed)
+  const lesson = checks[cursor]
+  const change = (patch: Partial<Draft>) => {
+    const next = { ...draft, ...patch }
+    setUnsaved(!saveDraft(pool, next))
+    setDraft(next)
+  }
+  const finish = () => change({ stage: checks.length ? 'check' : 'result', cursor: 0 })
+  const edit = () => change({ stage: 'sweep', cursor: 0 })
+  const back = () => {
+    if (stage === 'sweep') change(page ? { page: page - 1 } : { stage: 'intro' })
+    else if (stage === 'result' && checks.length) change({ stage: 'check', cursor: checks.length - 1 })
+    else if (stage === 'check' && cursor) change({ cursor: cursor - 1 })
+    else if (grid) edit()
+    else change({ stage: 'intro' })
+  }
+  const active = stage === 'check' || stage === 'result'
+  const empty = stage === 'result' && !sweep.tapped.length
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+    document.getElementById('main')?.focus({ preventScroll: true })
+  }, [stage, page, cursor])
+  const resume = paused && (
+    <a className="quiet-button session-end" href="#/practice" data-testid="resume-session">
+      <Icon name="back" />
+      {t(paused === 'review' ? 'home.resumeReview' : 'session.resume')}
+    </a>
+  )
+  return (
+    <div data-testid="placement" data-stage={stage} className={active ? 'studying placement-study' : undefined}>
+      {active ? (
+        <SessionHeader activity="check" done={stage === 'result' ? checks.length : cursor} total={checks.length}>
+          {resume || <a className="quiet-button session-end" href="#/"><Icon name="back" />{t('nav.home')}</a>}
+        </SessionHeader>
+      ) : (
+        <>
+          {resume}
+          <h1 className="page-title">{t('placement.title')}</h1>
+        </>
+      )}
+      {unsaved && <p role="alert">{t('placement.storage')}</p>}
+      {stage === 'intro' && <Intro onStart={() => change({ stage: grid ? 'sweep' : 'result' })} />}
+      {stage === 'sweep' && grid && (
+        <SweepScreen
+          key={page}
+          data={data}
+          screen={grid.screen}
+          tapped={taps.filter(id => grid.screen.lessons.includes(id))}
+          onToggle={id => change({ taps: taps.includes(id) ? taps.filter(each => each !== id) : [...taps, id] })}
+          onNext={() => nextScreen(sweep) ? change({ page: page + 1 }) : finish()}
+          onFinish={finish}
+          screens={page}
+        />
+      )}
+      {stage === 'check' && (
+        <CheckQuestion
+          key={lesson}
+          data={data}
+          lesson={lesson}
+          seed={seed}
+          selected={answers[lesson]?.selected}
+          onAnswer={(option, word) => {
+            const next = answerCheck(draft, lesson, option, checkPrimed(word, seed))
+            change({ answers: next.answers, ...(cursor + 1 < checks.length ? { cursor: cursor + 1 } : { stage: 'result' }) })
+          }}
+        />
+      )}
+      {stage === 'result' && (
+        <PlacementResults
+          data={data}
+          draft={draft}
+          sweep={sweep}
+          paused={paused}
+          onEdit={edit}
+          onPractice={() => { clearDraft(); onPractice() }}
+          {...placementResult(draft, sweep, data)}
+          onPlace={lessons => {
+            if (!onPlace(placementEvents(lessons, data))) return
+            clearDraft()
+            onDone(lessons.length)
+          }}
+        />
+      )}
+      {stage !== 'intro' && (
+        <div className="placement-nav" key={stage + page + '-' + cursor}>
+          <button type="button" className="link" onClick={back}>{t('placement.back')}</button>
+          {(active && !empty && (stage === 'result' || cursor > 0)) &&
+            <button type="button" className="link" onClick={edit}>{t('placement.edit')}</button>}
+          <a className="link" href="#/" onClick={clearDraft}>{t('placement.discard')}</a>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -114,6 +164,7 @@ function Intro({ onStart }: { onStart: () => void }) {
     <section className="prose">
       <p>{t('placement.intro1')}</p>
       <p>{t('placement.intro2')}</p>
+      <p>{t('placement.rule')}</p>
       <Choices choices={[{ id: 'begin', label: t('placement.begin'), onClick: onStart, tone: 'primary', primary: true }]} />
     </section>
   )
@@ -168,26 +219,25 @@ function SweepScreen({
 function CheckQuestion({
   data,
   lesson,
-  number,
-  total,
   seed,
+  selected,
   onAnswer,
 }: {
   data: AppData
   lesson: number
-  number: number
-  total: number
   seed: number
-  onAnswer: (right: boolean) => void
+  selected?: string
+  onAnswer: (option: string, word: LessonWord) => void
 }) {
   const { t } = useText()
   const record = data.lessonsByNumber.get(lesson)!
   const word = data.words.get(record.word)!
-  const options = useMemo(() => pinyinOptions(record, data, seed), [record, data, seed])
+  const options = useMemo(() => optionsFor(data, seed, lesson), [lesson, data, seed])
+  useLayoutEffect(() => rememberCheck(word, seed), [word, seed])
   useAssessmentGuard({ withhold: hanSet(word.simplified) })
   return (
     <article className="card" data-testid="placement-check" data-family={cardFamily('quick-check')}>
-      <CardHeader kind="quick-check" detail={t('placement.check', { number, total })} />
+      <CardHeader kind="quick-check" />
       <WordHanzi word={word.simplified} />
       <ReadingContext word={word} />
       <p className="prompt">{t('placement.how')}</p>
@@ -197,71 +247,11 @@ function CheckQuestion({
             id: option,
             label: option,
             lang: 'zh-Latn-pinyin',
-            onClick: () => onAnswer(option === word.display),
+            pressed: selected === option,
+            onClick: () => onAnswer(option, word),
           }))}
         />
       </div>
     </article>
-  )
-}
-
-function Result({
-  data,
-  sweep,
-  results,
-  onPlace,
-}: {
-  data: AppData
-  sweep: Sweep
-  results: Map<number, boolean>
-  onPlace: (lessons: number[]) => void
-}) {
-  const { t } = useText()
-  const placed = placedLessons(sweep, results)
-  const right = [...results.values()].filter(Boolean).length
-  const missed = [...results.values()].filter((each) => !each).length
-  const untrusted = sweep.tapped.length - placed.length - missed
-  const days = Math.ceil(placed.length / QUICK_CHECKS_PER_DAY)
-  const confirm = () => onPlace(placed)
-  const words = (lessons: number[]) =>
-    lessons.map((number) => data.lessonsByNumber.get(number)!.word).join('、')
-  return (
-    <section data-testid="placement-result">
-      <p>
-        {t('placement.tapped', { tapped: sweep.tapped.length, shown: sweep.shown.length })}
-        {results.size > 0 && t('placement.checked', { right, checked: results.size })}
-        {t('placement.period')}
-      </p>
-      {placed.length > 0 ? (
-        <>
-          <p>
-            {t('placement.canSkip', { count: placed.length })}
-            {days > 1
-              ? t('placement.spread', { perDay: QUICK_CHECKS_PER_DAY, day: QUICK_CHECK_DAYS })
-              : t('placement.inDays', { days: QUICK_CHECK_DAYS })}
-          </p>
-          <p className="placed-words" lang="zh-CN">
-            {words(placed)}
-          </p>
-        </>
-      ) : (
-        <p>{t('placement.nothing')}</p>
-      )}
-      {missed > 0 && (
-        <p className="note">{t('placement.missed', { count: missed })}</p>
-      )}
-      {untrusted > 0 && (
-        <p className="note">{t('placement.untrusted', { count: untrusted })}</p>
-      )}
-      {placed.length > 0 ? (
-        <Choices choices={[{ id: 'place', label: t('placement.place', { count: placed.length }), onClick: confirm, tone: 'primary', primary: true }]} />
-      ) : (
-        <p>
-          <a className="button primary" href="#/">
-            {t('nav.home')}
-          </a>
-        </p>
-      )}
-    </section>
   )
 }
