@@ -1,5 +1,9 @@
 # HUIYI<br><sub><sub>回忆 → 会意 · from remembering to understanding</sub></sub>
 
+<p align="center">
+  <img src="huiyi_demo.png" width="100%" alt="A HUIYI lesson for 学习 (xuéxí, to learn; to study). It highlights the new character 习, shows other words that use it, and asks “How did you read it?” with Missed and Got it buttons.">
+</p>
+
 A full-stack Chinese learning platform built for heritage speakers.
 
 Inspired by 回忆 (remembering) and 会意 (understanding), HUIYI helps heritage speakers build upon their existing familiarity with Chinese to develop stronger literacy, comprehension, and conversational fluency.
