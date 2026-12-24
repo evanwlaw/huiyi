@@ -118,6 +118,11 @@ export const MESSAGES = {
     zh: '{lessons} 节课可学',
     py: 'jié kè kě xué',
   },
+  'home.newWords': {
+    en: (v) => `{words} new ${plural(v.words, 'word', 'words')} to try`,
+    zh: '{words} 个新词可尝试',
+    py: 'gè xīn cí kě cháng shì',
+  },
   'home.reviews': {
     en: (v) => `{reviews} ${plural(v.reviews, 'review', 'reviews')} due`,
     zh: '{reviews} 张卡片待复习',

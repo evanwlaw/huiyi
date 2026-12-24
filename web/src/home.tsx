@@ -131,6 +131,7 @@ export function Home({
   const plan = startSession(state, data, now, DEFAULT_SETTINGS, exposure)
   const guided = paused?.mode === 'guided' ? paused : plan
   const lessonsToday = guided.queue.filter(item => item.type === 'lesson').length
+  const wordsToTry = guided.queue.filter(item => item.type === 'read' && item.first).length
   const reviewsToday = figures.dueNow
   const held = plan.held ?? 0
   const plannedReviews = plan.queue.filter(item => activityOf(item) === 'review').length
@@ -182,7 +183,9 @@ export function Home({
             <>
               {figures.lessonsDone === 0 && <p className="welcome-guide">{t('home.guide')}</p>}
               <p className="today">
-                {t('home.lessons', { lessons: lessonsToday })} · {reviewsToday === 0 && remaining !== null
+                {lessonsToday > 0 && <>{t('home.lessons', { lessons: lessonsToday })} · </>}
+                {wordsToTry > 0 && <>{t('home.newWords', { words: wordsToTry })} · </>}
+                {reviewsToday === 0 && remaining !== null
                   ? <NextReview remaining={remaining} />
                   : t('home.reviews', { reviews: reviewsToday })}
                 {waiting > 0 && t('home.waiting', { waiting })}
