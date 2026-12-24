@@ -36,11 +36,13 @@ Then open the address Vite prints (usually http://localhost:5173).
 Tests: `pytest` for the pipeline. In `web/`, `npm test` runs the learning
 logic tests and `npm run e2e` runs the browser tests; the first time, run
 `npx playwright install chromium`. `npm run e2e:webkit` runs them in
-WebKit, Safari's engine (first run `npx playwright install webkit`), and
+WebKit, Safari's engine (first run `npx playwright install webkit`),
+`npm run e2e:store` tests the new progress storage in both, and
 `npm run ui-pinyin` checks the interface's pinyin against the dictionary.
 
-GitHub Actions runs `pytest`, `npm test` and the TypeScript check on every pull
-request. It does not run the browser tests, which need the generated lesson data.
+GitHub Actions runs `pytest`, `npm test`, the TypeScript check and the storage
+tests on every pull request. It does not run the other browser tests, which need
+the generated lesson data.
 
 Evaluations, each described in the [learning
 design](docs/learning-design.md):

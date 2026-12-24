@@ -122,28 +122,41 @@ export function isProgressEvent(value: unknown): value is ProgressEvent {
   return isEvent(value)
 }
 
+/** An event with its ID and time, before the store gives it a device and a number (eventStore.ts). */
+export type StampedEvent = UnrecordedEvent & { id: string; at: string; localDate: string; rulesVersion: number }
+
 /**
- * Events as the app creates them, the recording device, its last sequence
- * number and the time in; the events as recorded, numbered in order. `at` is
- * the device's clock as it is, even if earlier than events it already holds:
- * order comes from the sequence (history.ts). `after` names what came before
- * the first of them, where the sequence cannot. `newId` is for tests.
+ * Events as the app creates them and the time in; the events as they
+ * happened: an ID each, the time, its local date and the rules version. `at`
+ * is the device's clock as it is, even if earlier than events it already
+ * holds: order comes from the sequence (history.ts). `newId` is for tests.
  */
-export function recordEvents(
+export function stampEvents(events: readonly UnrecordedEvent[], now: number, newId: () => string = () => crypto.randomUUID()): StampedEvent[] {
+  const at = new Date(now).toISOString()
+  const localDate = localDay(now)
+  return events.map((event) => ({ id: newId(), at, localDate, rulesVersion: RULES_VERSION, ...event }))
+}
+
+/**
+ * Stamped events, the recording device and its last sequence number in; the
+ * events as recorded, numbered in order. `after` names what came before the
+ * first of them, where the sequence cannot.
+ */
+export function numberEvents(events: readonly StampedEvent[], device: string, lastSequence: number, after?: readonly string[]): ProgressEvent[] {
+  return events.map(
+    (event, index) => ({ ...event, device, sequence: lastSequence + index + 1, ...(after && index === 0 ? { after: [...after] } : {}) }) as ProgressEvent,
+  )
+}
+
+/** stampEvents and numberEvents in one step. */
+export const recordEvents = (
   events: readonly UnrecordedEvent[],
   device: string,
   lastSequence: number,
   now: number,
-  newId: () => string = () => crypto.randomUUID(),
+  newId?: () => string,
   after?: readonly string[],
-): ProgressEvent[] {
-  const at = new Date(now).toISOString()
-  const localDate = localDay(now)
-  return events.map(
-    (event, index) =>
-      ({ id: newId(), device, sequence: lastSequence + index + 1, ...(after && index === 0 ? { after: [...after] } : {}), at, localDate, rulesVersion: RULES_VERSION, ...event }) as ProgressEvent,
-  )
-}
+): ProgressEvent[] => numberEvents(stampEvents(events, now, newId), device, lastSequence, after)
 
 /** Any JSON value in; its JSON with object keys sorted, so equal content gives equal text. */
 export function canonicalJson(value: unknown): string {
