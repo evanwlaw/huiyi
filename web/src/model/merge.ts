@@ -9,9 +9,10 @@
 //   1. A lesson counts once. If two devices both taught (or placed) 不, the
 //      later one adds only readings the earlier one did not teach, as when
 //      the devices had different versions of the curriculum.
-//   2. A failed lesson overrides an earlier placement. If placement found 不
-//      readable and a later lesson was "read wrong" or "not yet", that is a
-//      miss at the time it happened, and the lesson counts for that day.
+//   2. A repeated lesson that failed ("read wrong" or "not yet") is a miss
+//      of that word's reading card at the time it happened, whether the word
+//      was placed or taught before. Its choice cards keep their dates. After
+//      a placement, which does not count as a day's lesson, it counts as one.
 //   3. Only the earliest attempt at an unlocked word is a first attempt. If
 //      both devices tried 不是 for the first time, the later try is an
 //      ordinary review: transfer evidence is counted once.
@@ -119,9 +120,9 @@ export function activeSkips(events: readonly ProgressEvent[]): Map<string, strin
 }
 
 /**
- * The state, one event (in replay order), how each lesson anchor (wordKey)
- * was first recorded or has failed since, and the scheduler in; the state
- * and `lessons` updated in place by the event and rules 1-4.
+ * The state, one event (in replay order), the result of each lesson anchor
+ * (wordKey) that counts, and the scheduler in; the state and `lessons`
+ * updated in place by the event and rules 1-4.
  */
 function applyRecorded(state: LearnerState, event: LearningEvent, lessons: Map<string, Recognition>, scheduler: Scheduler): void {
   if (event.kind === 'lesson') {
@@ -129,10 +130,10 @@ function applyRecorded(state: LearnerState, event: LearningEvent, lessons: Map<s
     const earlier = lessons.get(anchor)
     if (earlier !== undefined) {
       introduceReadings(state, event, scheduler) // rule 1
-      if (earlier !== 'placed' || (event.recognition !== 'read_wrong' && event.recognition !== 'not_yet')) return
-      // rule 2: the placement was wrong, and this is the first time the lesson was taught
+      if (event.recognition !== 'read_wrong' && event.recognition !== 'not_yet') return
       const key = cardKey('read', event.word, event.pinyin)
-      state.cards.set(key, scheduler.next(state.cards.get(key)!, 'missed', Date.parse(event.at)))
+      state.cards.set(key, scheduler.next(state.cards.get(key)!, 'missed', Date.parse(event.at))) // rule 2
+      if (earlier !== 'placed') return
       state.lessons.set(event.lesson, event.recognition)
       countLesson(state, event)
       lessons.set(anchor, event.recognition)

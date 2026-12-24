@@ -516,7 +516,7 @@ reordered, and every input gives exactly one order.
 **Rules for overlapping work.** A learner who studies on one device at a
 time replays exactly as before. These rules change the result when two devices
 worked offline on the same cards. On one device they can apply in three
-cases: a failed lesson after a placement (rule 2), two tabs that saved
+cases: a repeated lesson that failed (rule 2), two tabs that saved
 overlapping work, and a clock set back during a session. In the last case
 a correct answer can be stamped just before its card was due. Rule 4 then
 ignores it, so the card stays due and is asked again:
@@ -524,12 +524,17 @@ ignores it, so the card stays due and is asked again:
 1. **A lesson counts once.** If both devices studied lesson 7, the
    second completion adds nothing, unless it taught readings the first
    did not, as when the devices had different versions of the lesson.
-   Those readings are introduced, each with its choice card.
-2. **A failed lesson overrides an earlier placement.** If placement
-   found 不 readable and a later lesson was "read wrong" or "not yet",
-   that is a miss at the time it happened: the word is relearned and
-   back the next day instead of waiting for its quick check. The lesson
-   counts for that day. Choice cards keep their dates.
+   Those readings are introduced, each with its choice card. A repeat
+   that failed also tells us about the word: see rule 2.
+2. **A repeated lesson that failed is a miss.** "Read wrong" or "not
+   yet" shows the learner could not read the word then, whether it had
+   been placed or taught. If the phone has 不 due on day 26 and the
+   offline laptop records "not yet" on day 11, 不 is relearned on day 11
+   and back on day 12. Only the word's reading card moves; its choice
+   cards keep their dates. The repeat is still not a second lesson.
+   After a placement, which does not count towards a day's lessons, it
+   counts as the first. A failure from before the other lesson does not
+   undo later progress. The cost is an extra review after a slip.
 3. **Only the earliest first attempt is first.** A later "first" answer
    on a card that already exists becomes an ordinary review, so pilot
    first-attempt figures are not inflated.
@@ -538,9 +543,8 @@ ignores it, so the card stays due and is asked again:
    normally means the device had not seen another's review. If the phone
    moved 不是 to 35 days and the laptop, not knowing, answers it correctly
    before it is due, the laptop's answer does not promote it again to 80
-   days. A missed review always counts. A failed lesson counts only after
-   a placement: if one device had already taught the word, "not yet" in a
-   repeat of the lesson on another changes nothing (rule 1).
+   days. A miss always counts, in a review or a lesson, so a forgotten
+   word is never hidden.
 
 **Known limitation.** Whether an answer was unaided is what the recording
 device knew. If the phone teaches 不, whose examples show 不是 with its

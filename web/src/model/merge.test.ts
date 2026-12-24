@@ -362,6 +362,41 @@ describe('overlapping work: cases found in the Step 3A review', () => {
     expect(LADDER_DAYS[readCard(current(events), '不是')!.step]).toBe(7) // as the app replays it today
   })
 
+  describe('a failed lesson after another device taught the word', () => {
+    // The phone taught 不 and reviewed it until it was due on day 26.
+    const taught = [on('phone', 1, 0, lesson(7, 'read_correct')), on('phone', 2, days(3), read('不', 'got')), on('phone', 3, days(10), read('不', 'got'))]
+
+    for (const recognition of ['read_wrong', 'not_yet'] as const) {
+      const failed = on('laptop', 1, days(11), lesson(7, recognition))
+
+      it(`${recognition} is a miss when it happened: relearned that day, 不 is due on day 12, not 26`, () => {
+        expect(dueDay(stateOf(taught), '不')).toBe(26)
+        const card = readCard(stateOf([failed, ...taught]), '不')!
+        expect([card.step, card.due, card.lapses]).toEqual([-1, START + 11 * DAY_MS, 1])
+        expect(dueDay(stateOf([...taught, failed, on('laptop', 2, days(11), read('不', 'got'))]), '不')).toBe(12)
+      })
+
+      it(`${recognition} changes only the reading card: not the choice cards, the lesson count or its first result`, () => {
+        const before = stateOf(taught)
+        const after = stateOf([...taught, failed])
+        before.cards.delete(cardKey('read', '不', 'bu4'))
+        after.cards.delete(cardKey('read', '不', 'bu4'))
+        expect(after).toEqual(before)
+      })
+    }
+
+    it('later correct reviews on either device move the card up as usual', () => {
+      const events = [...taught, on('laptop', 1, days(11), lesson(7, 'not_yet')), on('laptop', 2, days(11), read('不', 'got')), on('phone', 4, days(12), read('不', 'got'))]
+      expect(dueDay(stateOf(events), '不')).toBe(15)
+    })
+
+    it('a failure before the other device\'s lesson does not undo progress made since', () => {
+      const failed = [on('laptop', 1, -days(1), lesson(7, 'not_yet')), on('laptop', 2, -days(1), read('不', 'got'))] // due day 0
+      const card = readCard(stateOf([...taught, ...failed]), '不')!
+      expect([card.lapses, LADDER_DAYS[card.step]]).toEqual([0, 7]) // day 3 and day 10 both counted
+    })
+  })
+
   describe('a failed lesson after a placement', () => {
     const placed = on('A', 1, 0, { ...lesson(7, 'placed'), check_in_days: 14 } as UnrecordedEvent)
 
@@ -388,9 +423,12 @@ describe('overlapping work: cases found in the Step 3A review', () => {
       expect(stateOf([placed, failed])).toEqual(stateOf([failed]))
     })
 
-    it('counts once if the lesson then failed on a third device too: a lesson counts once', () => {
-      const failed = [placed, on('B', 1, 60, lesson(7, 'read_wrong')), on('B', 2, 61, read('不', 'got'))]
-      expect(stateOf([...failed, on('C', 1, 120, lesson(7, 'not_yet'))])).toEqual(stateOf(failed))
+    it('a second failure is another miss, but not another lesson', () => {
+      const once = stateOf([placed, on('B', 1, 60, lesson(7, 'read_wrong')), on('B', 2, 61, read('不', 'got'))])
+      const twice = stateOf([placed, on('B', 1, 60, lesson(7, 'read_wrong')), on('B', 2, 61, read('不', 'got')), on('C', 1, 120, lesson(7, 'not_yet'))])
+      expect(readCard(twice, '不')!.step).toBe(-1)
+      expect(twice.lessonsByDay).toEqual(once.lessonsByDay)
+      expect(twice.lessons).toEqual(once.lessons)
     })
 
     it('also applies on one device', () => {
