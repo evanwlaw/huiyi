@@ -34,6 +34,14 @@ describe('recording events', () => {
     expect(corrected.sequence).toBeGreaterThan(later.sequence)
   })
 
+  it('names what came before only on the first event of a batch, and only when asked to', () => {
+    const [first, second] = recordEvents([answer, known], 'phone', 0, START, ids(), ['v1-last'])
+    expect(first.after).toEqual(['v1-last'])
+    expect(second).not.toHaveProperty('after')
+    expect(recordEvents([answer], 'phone', 2, START, ids())[0]).not.toHaveProperty('after')
+    expect(isProgressEvent(first)).toBe(true)
+  })
+
   it('gives new events random UUIDs by default', () => {
     const [first, second] = recordEvents([answer, known], 'phone', 0, START)
     expect(first.id).toMatch(/^[0-9a-f-]{36}$/)
@@ -73,6 +81,11 @@ describe('validating recorded events', () => {
       { ...valid, localDate: '2027-02-30' },
       { ...valid, localDate: '1 March' },
       { ...valid, rulesVersion: 0 },
+      { ...valid, after: [] },
+      { ...valid, after: 'id-0' },
+      { ...valid, after: ['has space'] },
+      { ...valid, after: ['x', 'x'] },
+      { ...valid, after: [valid.id] }, // after itself
       { ...valid, pinyin: 'bushi' }, // the learner event itself must still be valid
       { ...valid, kind: 'unknown' },
       { ...skip, kind: 'restore', skips: [] },
@@ -116,13 +129,21 @@ describe('progress saved in the older format (v1)', () => {
     const events = await legacyEvents(log)
     expect(new Set(events.map((event) => event.id)).size).toBe(log.length)
     expect(events.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5])
-    expect(events.map(({ id: _id, device: _device, sequence: _sequence, ...event }) => event)).toEqual(log)
+    expect(events.map(({ id: _id, device: _device, sequence: _sequence, after: _after, ...event }) => event)).toEqual(log)
   })
 
   it('gives a download taken earlier the same IDs, so importing it adds nothing', async () => {
     const full = (await legacyEvents(log)).map((event) => event.id)
     const download = (await legacyEvents(log.slice(0, 3))).map((event) => event.id)
     expect(full.slice(0, 3)).toEqual(download)
+  })
+
+  it('names the event before each one, so two copies that diverged can be told apart', async () => {
+    const [one, two] = await Promise.all(['got', 'missed'].map((answer) => legacyEvents([...log, readEvent('他', answer as 'got', START + 3 * MINUTE), review])))
+    expect(one[0]).not.toHaveProperty('after')
+    for (const copy of [one, two]) copy.slice(1).forEach((event, index) => expect(event.after).toEqual([copy[index].id]))
+    expect(one.slice(0, 5)).toEqual(two.slice(0, 5)) // the shared part is the same events
+    expect(one[6].id).not.toBe(two[6].id) // the same answer after different ones is a different event
   })
 
   it('gives the same IDs whatever the order of keys in the saved JSON', async () => {

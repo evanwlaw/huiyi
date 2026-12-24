@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { random, shuffle } from './choices.ts'
 import { reconcile } from './curriculum.ts'
 import { legacyEvents, recordEvents, RULES_VERSION, type ProgressEvent, type UnrecordedEvent } from './events.ts'
-import { cardKey, emptyState, lessonRecord, replay, wordKey, type LearnerEvent, type LearnerState, type Recognition } from './learner.ts'
+import { cardKey, emptyState, lessonRecord, localDay, replay, wordKey, type LearnerEvent, type LearnerState, type Recognition } from './learner.ts'
+import { requireComplete } from './history.ts'
 import { activeSkips, combine, replayEvents, replayOrder } from './merge.ts'
 import { nextScreen, pickChecks, placedLessons, placementEvents, recordScreen, startSweep } from './placement.ts'
-import { DAY_MS, LADDER_DAYS, type Grade } from './scheduler.ts'
+import { DAY_MS, LADDER, LADDER_DAYS, type Grade } from './scheduler.ts'
 import { DEFAULT_SETTINGS } from './session.ts'
 import { PROFILES, simulate } from './simulate.ts'
 import { DATA, START } from './testing.ts'
@@ -97,16 +98,16 @@ describe('combining events', () => {
     const copy = { ...on('A', 3, 90, read('不是', 'missed')), id: 'copy' }
     const orders = [0, 1, 2, 3].map((seed) => replayOrder(combine(arrival([...events, original, copy], seed))).map((event) => event.id))
     expect(new Set(orders.map((order) => order.join())).size).toBe(1)
-    expect(orders[0]).toEqual(['A-1', 'A-2', 'B-1', 'copy', 'original'])
+    expect(orders[0]).toEqual(['A-1', 'A-2', 'B-1', 'original', 'copy']) // by time after the point where they diverged
   })
 })
 
 describe('replay order', () => {
-  it('keeps each device\'s order when its clock was set back, without a cycle (A1 10:10, A2 10:00, B1 10:05)', () => {
+  it('keeps each device\'s order when its clock was set back, trusting the earlier time (A1 10:10, A2 10:00, B1 10:05)', () => {
     const a1 = on('A', 1, 10, read('不是', 'got'))
     const a2 = on('A', 2, 0, read('他', 'got'))
     const b1 = on('B', 1, 5, read('我们', 'got'))
-    for (let seed = 0; seed < 10; seed++) expect(replayOrder(combine(arrival([a1, a2, b1], seed))).map((event) => event.id)).toEqual(['B-1', 'A-1', 'A-2'])
+    for (let seed = 0; seed < 10; seed++) expect(replayOrder(combine(arrival([a1, a2, b1], seed))).map((event) => event.id)).toEqual(['A-1', 'A-2', 'B-1'])
   })
 
   it('keeps every device\'s sequence order for any clocks, and gives one order for any arrival', () => {
@@ -145,7 +146,7 @@ describe('one device: replay is unchanged', () => {
         if (placed) expect(log[0].kind === 'lesson' && log[0].recognition === 'placed').toBe(true)
         const replayed = replayEvents(await legacyEvents(log), DATA)
         expect(replayed.state).toEqual(current(log))
-        expect(replayed.log.map(({ id: _id, device: _device, sequence: _sequence, ...event }) => event)).toEqual(reconcile(log, DATA))
+        expect(replayed.log.map(({ id: _id, device: _device, sequence: _sequence, after: _after, ...event }) => event)).toEqual(reconcile(log, DATA))
       }
     }
   })
@@ -176,7 +177,7 @@ describe('one device: replay is unchanged', () => {
       [-3, read('不是', 'got')], [-2, read('是不是', 'got', true)],
     ]
     const events = answers.map(([minutes, event], index) => on('A', index + 1, minutes, event))
-    const log = events.map(({ id: _id, device: _device, sequence: _sequence, ...event }) => event as LearnerEvent)
+    const log = events.map(({ id: _id, device: _device, sequence: _sequence, after: _after, ...event }) => event as LearnerEvent)
     expect(stateOf(events)).toEqual(current(log))
   })
 
@@ -355,11 +356,50 @@ describe('overlapping work: cases found in the Step 3A review', () => {
     }
   })
 
-  it('accepted exception: a clock set back during a session can make a due card look early, so it is asked again', () => {
-    // Due day 3. The session opens then, the clock goes back 10 minutes, and the answer is stamped before the due time.
+  it('an early right answer counts if its device had seen the last change to the card, as when a clock goes back 5 minutes in a session', () => {
+    // Due day 3. The session opens then, the clock goes back, and the answer is stamped 5 minutes before the due time.
     const events = [on('A', 1, 0, read('不是', 'got', true)), on('A', 2, days(3) - 5, read('不是', 'got'))]
-    expect(dueDay(stateOf(events), '不是')).toBe(3) // still due: asked again, never put off
-    expect(LADDER_DAYS[readCard(current(events), '不是')!.step]).toBe(7) // as the app replays it today
+    expect(stateOf(events)).toEqual(current(events))
+    // Reviewed on another device and synced first: the same.
+    const synced = { ...on('B', 1, days(3) - 5, read('不是', 'got')), after: ['A-1'] }
+    expect(readCard(stateOf([events[0], synced]), '不是')).toEqual(readCard(stateOf(events), '不是'))
+    // Not synced: which came first is not known, so it does not count.
+    expect(readCard(stateOf([events[0], { ...synced, after: undefined }]), '不是')).toEqual(readCard(stateOf([events[0]]), '不是'))
+  })
+
+  describe('a failed lesson after another device taught the word', () => {
+    // The phone taught 不 and reviewed it until it was due on day 26.
+    const taught = [on('phone', 1, 0, lesson(7, 'read_correct')), on('phone', 2, days(3), read('不', 'got')), on('phone', 3, days(10), read('不', 'got'))]
+
+    for (const recognition of ['read_wrong', 'not_yet'] as const) {
+      const failed = on('laptop', 1, days(11), lesson(7, recognition))
+
+      it(`${recognition} is a miss when it happened: relearned that day, 不 is due on day 12, not 26`, () => {
+        expect(dueDay(stateOf(taught), '不')).toBe(26)
+        const card = readCard(stateOf([failed, ...taught]), '不')!
+        expect([card.step, card.due, card.lapses]).toEqual([-1, START + 11 * DAY_MS, 1])
+        expect(dueDay(stateOf([...taught, failed, on('laptop', 2, days(11), read('不', 'got'))]), '不')).toBe(12)
+      })
+
+      it(`${recognition} changes only the reading card: not the choice cards, the lesson count or its first result`, () => {
+        const before = stateOf(taught)
+        const after = stateOf([...taught, failed])
+        before.cards.delete(cardKey('read', '不', 'bu4'))
+        after.cards.delete(cardKey('read', '不', 'bu4'))
+        expect(after).toEqual(before)
+      })
+    }
+
+    it('later correct reviews on either device move the card up as usual', () => {
+      const events = [...taught, on('laptop', 1, days(11), lesson(7, 'not_yet')), on('laptop', 2, days(11), read('不', 'got')), on('phone', 4, days(12), read('不', 'got'))]
+      expect(dueDay(stateOf(events), '不')).toBe(15)
+    })
+
+    it('a failure before the other device\'s lesson does not undo progress made since', () => {
+      const failed = [on('laptop', 1, -days(1), lesson(7, 'not_yet')), on('laptop', 2, -days(1), read('不', 'got'))] // due day 0
+      const card = readCard(stateOf([...taught, ...failed]), '不')!
+      expect([card.lapses, LADDER_DAYS[card.step]]).toEqual([0, 7]) // day 3 and day 10 both counted
+    })
   })
 
   describe('a failed lesson after a placement', () => {
@@ -388,9 +428,12 @@ describe('overlapping work: cases found in the Step 3A review', () => {
       expect(stateOf([placed, failed])).toEqual(stateOf([failed]))
     })
 
-    it('counts once if the lesson then failed on a third device too: a lesson counts once', () => {
-      const failed = [placed, on('B', 1, 60, lesson(7, 'read_wrong')), on('B', 2, 61, read('不', 'got'))]
-      expect(stateOf([...failed, on('C', 1, 120, lesson(7, 'not_yet'))])).toEqual(stateOf(failed))
+    it('a second failure is another miss, but not another lesson', () => {
+      const once = stateOf([placed, on('B', 1, 60, lesson(7, 'read_wrong')), on('B', 2, 61, read('不', 'got'))])
+      const twice = stateOf([placed, on('B', 1, 60, lesson(7, 'read_wrong')), on('B', 2, 61, read('不', 'got')), on('C', 1, 120, lesson(7, 'not_yet'))])
+      expect(readCard(twice, '不')!.step).toBe(-1)
+      expect(twice.lessonsByDay).toEqual(once.lessonsByDay)
+      expect(twice.lessons).toEqual(once.lessons)
     })
 
     it('also applies on one device', () => {
@@ -417,6 +460,363 @@ describe('clocks and causal order', () => {
       expect(states[0].lapses).toBe(truth.lapses)
     })
   }
+})
+
+describe('wrong clocks', () => {
+  const day = (count: number) => count * 24 * 60
+  const dueDay = (events: ProgressEvent[], word = '不是') => (readCard(stateOf(events), word)!.due - START) / DAY_MS
+  const YEAR = 365
+  /** Answers as [day by the device's clock, event], numbered from `first`. */
+  const history = (device: string, answers: [number, UnrecordedEvent][], first = 1) => answers.map(([at, event], index) => on(device, first + index, day(at), event))
+  const got = (word = '不是', first = false) => read(word, 'got', first)
+
+  it('one answer stamped a year ahead does not hold back what its device did next', () => {
+    const phone = history('A', [[0, lesson(7)], [YEAR, got('他')], [0.01, read('不是', 'missed', true)], [0.02, got()]])
+    const laptop = history('N', [[1.1, got()], [4.2, got()], [11.3, got()]])
+    expect(replayOrder([...laptop, ...phone]).map((event) => event.id)).toEqual(['A-1', 'A-2', 'A-3', 'A-4', 'N-1', 'N-2', 'N-3'])
+    expect(dueDay([...laptop, ...phone])).toBeCloseTo(27.3)
+  })
+
+  describe('不是 read right on day 1 (the table in docs/learning-design.md)', () => {
+    const laptop = history('laptop', [[4, got()], [11, got()]]) // never synced with the phone
+    const phone = (stamp: number) => history('phone', [[0, lesson(7)], [1, got('不')], [stamp, got('不是', true)], [1.01, got('他')], [1.02, got('我们')]])
+
+    for (const [label, stamp] of [['right', 1], ['a year ahead', 1 + YEAR]] as const) {
+      it(`clock ${label}: due on day 4, and on day 27 with the laptop's answers`, () => {
+        expect(dueDay(phone(stamp))).toBe(4)
+        expect(dueDay([...laptop, ...phone(stamp)])).toBe(27)
+      })
+    }
+
+    it('clock a year behind: due at once without a step, and on day 18 with the laptop\'s answers', () => {
+      const behind = phone(1 - YEAR)
+      expect(readCard(stateOf(behind), '不是')).toMatchObject({ step: 0, due: Date.parse(behind[2].at) })
+      expect(dueDay([...behind, on('phone', 6, day(1.03), got())])).toBeCloseTo(4.03) // read again: the usual 3 days
+      expect(dueDay([...laptop, ...behind])).toBe(18)
+    })
+  })
+
+  describe('several wrong times in a row, so that the right one looks wrong', () => {
+    it('他 and 我们 a year ahead, then 不是 at the right time: due at once, not on day 368', () => {
+      const events = history('A', [[YEAR, got('他')], [YEAR, got('我们')], [1, got('不是', true)], [YEAR + 1, got('他')]])
+      expect(replayEvents(events, DATA).rejected.map(({ event }) => event.id)).toEqual(['A-3'])
+      expect(dueDay(events)).toBe(1)
+    })
+
+    it('不是 missed a year ahead and relearned after the clock was fixed: due at once, not left on the wrong clock\'s date', () => {
+      const events = history('A', [[YEAR, got('他', true)], [YEAR + 0.001, got('我们', true)], [YEAR + 0.002, read('不是', 'missed', true)], [0.01, got()], [YEAR + 0.02, read('他', 'missed')]])
+      expect(replayEvents(events, DATA).rejected.map(({ event }) => event.id)).toEqual(['A-4'])
+      expect(readCard(stateOf(events), '不是')).toMatchObject({ step: -1, due: Date.parse(events[3].at) })
+    })
+
+    it('a session 8 days ahead, then 不是 at the right time: it stays due, not put off to day 15', () => {
+      const events = history('A', [[-3, got('不是', true)], [8, got('他')], [8.001, got('我们')], [1, got()], [11, got('他')], [11.001, got('我们')]])
+      const card = readCard(stateOf(events), '不是')!
+      expect(card.step).toBe(1) // as its first answer left it
+      expect(card.due).toBeLessThanOrEqual(START + DAY_MS)
+    })
+  })
+
+  it('lists the answers whose time was rejected, with the trusted times around them, and never changes the event', () => {
+    const phone = history('A', [[0, lesson(7)], [YEAR, got('不是', true)], [2, got('他')]])
+    const replayed = replayEvents(phone, DATA)
+    expect(replayed.rejected).toEqual([{ event: phone[1], from: START, until: START + 2 * DAY_MS }])
+    expect(replayed.log).toEqual(phone)
+    expect(replayEvents(phone.slice(0, 2), DATA).rejected).toEqual([]) // nothing contradicts it yet
+  })
+
+  it('counts a lesson on the day it can have happened, not the day of a rejected time', () => {
+    const date = (count: number) => localDay(START + count * DAY_MS)
+    const dated = (event: ProgressEvent, count: number) => ({ ...event, localDate: date(count) })
+    const wrong = dated(on('A', 2, day(YEAR), lesson(7)), YEAR)
+    const events = [dated(on('A', 1, 0, got('他')), 0), wrong, dated(on('A', 3, day(0.01), got('他')), 0)]
+    expect([...stateOf(events).lessonsByDay]).toEqual([[date(0), 1]])
+    // A clock set back a few minutes leaves the date right: it stands, though the last trusted time is the day before.
+    const minutes = [events[0], dated(on('A', 2, day(1) + 10, lesson(7)), 1), dated(on('A', 3, day(1), got('他')), 1)]
+    expect([...stateOf(minutes).lessonsByDay]).toEqual([[date(1), 1]])
+  })
+
+  describe('a device\'s first answer, with no trusted time before it', () => {
+    const next = on('A', 2, day(2), got('他'))
+
+    it('read right: due at once and no step earned, so reading it again gives the usual 3 days', () => {
+      const first = on('A', 1, day(YEAR), got('不是', true))
+      expect(readCard(stateOf([first, next]), '不是')).toMatchObject({ step: 0, due: START + 2 * DAY_MS })
+      expect(dueDay([first, next, on('A', 3, day(2), got())])).toBe(5)
+    })
+
+    it('missed: a miss, due at once', () => {
+      expect(readCard(stateOf([on('A', 1, day(YEAR), read('不是', 'missed', true)), next]), '不是')).toMatchObject({ step: -1, due: START + 2 * DAY_MS })
+    })
+
+    it('a lesson: its reading and choice cards are due at once, and it still counts', () => {
+      const state = stateOf([on('A', 1, day(YEAR), lesson(7, 'read_correct')), next])
+      expect(readCard(state, '不')).toMatchObject({ step: 0, due: START + 2 * DAY_MS })
+      expect(state.cards.get(cardKey('choose', '不', 'bu4'))).toMatchObject({ step: -1, due: START + 2 * DAY_MS })
+      expect(state.lessons.get(7)).toBe('read_correct')
+    })
+
+    // On the laptop 不是 is on a 35-day schedule: due day 61.
+    const laptop = history('laptop', [[0, got('不是', true)], [3, got()], [10, got()], [26, got()]])
+    for (const answer of ['got', 'close'] as const) {
+      it(`${answer} leaves a word on another device's 35-day schedule exactly there`, () => {
+        const before = readCard(stateOf(laptop), '不是')!
+        expect([LADDER_DAYS[before.step], (before.due - START) / DAY_MS]).toEqual([35, 61])
+        const phone = [on('A', 1, day(30 + YEAR), read('不是', answer, true)), on('A', 2, day(30), got('他'))]
+        expect(readCard(stateOf([...phone, ...laptop]), '不是')).toEqual(before)
+      })
+    }
+
+    it('so does an answer stamped a year behind: only a device that had seen the schedule can bring it forward', () => {
+      const before = readCard(stateOf(laptop), '不是')!
+      const phone = [on('A', 1, day(28), got('他')), on('A', 2, day(29), got('他')), on('A', 3, day(30 - YEAR), got('不是', true)), on('A', 4, day(30), got('他'))]
+      expect(replayEvents(phone, DATA).rejected.map(({ event, from }) => [event.id, from])).toEqual([['A-3', null]])
+      expect(readCard(stateOf([...phone, ...laptop]), '不是')).toEqual(before)
+    })
+
+    it('a miss still sends that word back to relearning', () => {
+      const phone = [on('A', 1, day(30 + YEAR), read('不是', 'missed', true)), on('A', 2, day(30), got('他'))]
+      expect(readCard(stateOf([...phone, ...laptop]), '不是')).toMatchObject({ step: -1, due: START + 30 * DAY_MS })
+    })
+  })
+
+  it('several first answers with rejected times earn no steps between them either', () => {
+    const phone = history('A', [[YEAR, lesson(7)], [YEAR, got('不')], [1, got('他')], [1.1, got('我们')], [1.2, got('他')]])
+    expect(readCard(stateOf(phone), '不')).toMatchObject({ step: -1, due: START + DAY_MS })
+  })
+
+  it('a word asked early because the clock was ahead does not move up: it may not have been due', () => {
+    const phone = history('A', [[0, got('不是', true)], [YEAR, got()], [1, got('他')], [1.01, got('我们')]]) // due day 3, asked on day 1
+    expect(readCard(stateOf(phone), '不是')).toEqual(readCard(stateOf(phone.slice(0, 1)), '不是'))
+  })
+
+  it('a corrected right answer does not move a card another device changed in the meantime', () => {
+    // Between day 0 and day 9 the phone's answer could have come before or after the laptop's miss.
+    const phone = history('A', [[0, got('不是', true)], [YEAR, got()], [9, got('他')]])
+    const laptop = on('B', 1, day(5), read('不是', 'missed'))
+    expect(readCard(stateOf([...phone, laptop]), '不是')).toMatchObject({ step: -1, due: START + 5 * DAY_MS })
+  })
+
+  it('answers with nothing trusted after them keep their recorded due dates, so a correction cannot add a year', () => {
+    // Three answers a year ahead, then the clock is fixed: for now the right time looks like the odd one out.
+    const wrong = history('A', [[YEAR, got('他')], [YEAR, got('我们')], [YEAR, got('他')]])
+    expect(dueDay([...wrong, on('A', 4, day(1), got('不是', true))])).toBe(4)
+  })
+
+  /** One device's sessions a few days apart, as they were and as recorded with the clock `offset` days out for some of them. */
+  function sessions(seed: number, offset: number) {
+    const chance = random(seed)
+    const right: [number, UnrecordedEvent][] = []
+    const wrong = new Set<number>()
+    let first = true
+    let time = 0
+    for (let session = 0; session < 4 + (seed % 3); session++) {
+      const out = chance() < 0.35
+      for (let count = 1 + Math.floor(chance() * 5); count > 0; count--) {
+        const word = chance() < 0.5 ? '不是' : '他'
+        const last = right.filter(([, event]) => event.word === word).at(-1)
+        if (word === '不是' && last && readCard(stateOf(history('A', right)), word)!.due > START + time * DAY_MS) continue // the app asks only due cards
+        if (out) wrong.add(right.length)
+        right.push([time, read(word, chance() < 0.25 ? 'missed' : 'got', word === '不是' && first)])
+        if (word === '不是') first = false
+        time += 0.001
+      }
+      time += 1 + chance() * 8
+    }
+    return { right: history('A', right), recorded: history('A', right.map(([at, event], index) => [wrong.has(index) ? at + offset : at, event])) }
+  }
+
+  it('a correction never makes a word due later than leaving its time uncorrected, however many times are wrong', () => {
+    let corrected = 0
+    for (const offset of [-YEAR, -8, 8, 30, YEAR]) {
+      for (let seed = 1; seed <= 200; seed++) {
+        const { recorded } = sessions(seed, offset)
+        // Up to and including each trusted answer that follows a corrected last answer for 不是.
+        for (let end = 2; end <= recorded.length; end++) {
+          const events = recorded.slice(0, end)
+          const last = events.filter((event) => event.word === '不是').at(-1)
+          const { state, rejected } = replayEvents(events, DATA)
+          const found = rejected.find(({ event }) => event === last)
+          if (!found) continue
+          corrected++
+          const uncorrected = readCard(replayEvents(events, DATA, undefined, true).state, '不是')!
+          expect(readCard(state, '不是')!.due).toBeLessThanOrEqual(Math.max(uncorrected.due, found.until)) // or already due
+        }
+      }
+    }
+    expect(corrected).toBeGreaterThan(500)
+  })
+
+  it('a clock set back 5 minutes during a session costs at most one extra review of each word', () => {
+    // After the next session, how many right answers bring each word back to the step it would have had?
+    let affected = 0
+    for (let seed = 1; seed <= 300; seed++) {
+      const chance = random(seed)
+      const words = ['不是', '他', '我们', '就是', '是不是']
+      const answers: [number, UnrecordedEvent][] = words.map((word, index) => [index / 1440, got(word, true)])
+      const back = 1 + Math.floor(chance() * 9)
+      const order = shuffle(words, chance)
+      const session = order.flatMap((word) => (chance() < 0.25 ? [read(word, 'missed'), got(word)] : [got(word)])) // a missed word is relearned at once
+      const right = [...answers, ...session.map((event, index): [number, UnrecordedEvent] => [3.01 + index / 1440, event]), [4, got('他')] as [number, UnrecordedEvent]]
+      const recorded = right.map(([at, event], index): [number, UnrecordedEvent] => [index >= words.length + back && index < right.length - 1 ? at - 5 / 1440 : at, event])
+      const [expected, events] = [stateOf(history('A', right)), history('A', recorded)]
+      for (const word of words) {
+        const goal = readCard(expected, word)!.step
+        let card = readCard(stateOf(events), word)!
+        let extra = 0
+        for (; card.step < goal; extra++) card = LADDER.next(card, 'got', card.due)
+        if (extra > 0) affected++
+        expect(extra).toBeLessThanOrEqual(1)
+      }
+    }
+    expect(affected).toBeGreaterThan(50)
+  })
+
+  it('one wrong time: the word is due no later than with the right clock, or already due when the error comes to light', () => {
+    // One word, last answered at a wrong time. It may come back as late as with the right clock, or when the
+    // correction becomes possible (the next trusted answer), but no later. Earlier answers may be on another device.
+    let corrected = 0
+    for (let seed = 1; seed <= 1500; seed++) {
+      const chance = random(seed)
+      const grade = (): Grade => (chance() < 0.3 ? 'missed' : chance() < 0.2 ? 'close' : 'got')
+      const sequence = { A: 0, B: 0 }
+      const right: ProgressEvent[] = []
+      let time = 0
+      const add = (device: 'A' | 'B', word: string, answer: Grade) => {
+        right.push(on(device, ++sequence[device], day(time), read(word, answer, !right.some((event) => event.word === word))))
+        time += chance() < 0.4 ? 0.01 : 1 + Math.floor(chance() * 12)
+      }
+      for (let count = Math.floor(chance() * 6); count > 0; count--) add(chance() < 0.5 ? 'A' : 'B', chance() < 0.7 ? '不是' : '他', grade())
+      const target = right.length
+      add('A', '不是', grade())
+      for (let count = 0; count < 3; count++) add('A', '他', 'got')
+      const offset = (chance() < 0.5 ? -1 : 1) * YEAR * DAY_MS
+      const wrong = right.map((event, index) => (index === target ? { ...event, at: new Date(Date.parse(event.at) + offset).toISOString() } : event))
+      const replayed = replayEvents(arrival(wrong, seed), DATA)
+      const found = replayed.rejected.find(({ event }) => event.id === right[target].id)
+      if (!found) continue
+      corrected++
+      expect(readCard(replayed.state, '不是')!.due).toBeLessThanOrEqual(Math.max(readCard(stateOf(right), '不是')!.due, found.until))
+    }
+    expect(corrected).toBeGreaterThan(700)
+  })
+})
+
+describe('what each event came after', () => {
+  const day = (count: number) => count * 24 * 60
+  const v1 = (answers: [number, UnrecordedEvent][]) => legacyEvents(answers.map(([at, event]) => ({ at: new Date(START + at * DAY_MS).toISOString(), ...event }) as LearnerEvent))
+  const shared: [number, UnrecordedEvent][] = [[0, read('不是', 'got', true)], [3, read('不是', 'got')], [10, read('不是', 'got')]]
+
+  it('new answers follow the migrated v1 log they continue, even if its last time is a year ahead', async () => {
+    const old = await v1([...shared, [365, read('不是', 'missed')]])
+    const first = { ...on('A', 1, day(26), read('不是', 'got')), after: [old.at(-1)!.id] }
+    const events = [first, on('A', 2, day(26.01), read('他', 'got')), ...old]
+    expect(replayOrder(events).map((event) => event.id)).toEqual([...old.map((event) => event.id), 'A-1', 'A-2'])
+    expect(readCard(stateOf(events), '不是')).toMatchObject({ step: 0, due: START + 27 * DAY_MS, lapses: 1 })
+  })
+
+  it('diverged copies of one v1 log replay by time, not by position', async () => {
+    const longer = await v1([...shared, [20, read('他', 'got')], [21, read('他', 'got')], [22, read('他', 'got')], [26, read('不是', 'missed')]])
+    const shorter = await v1([...shared, [61, read('不是', 'got')]])
+    for (const events of [[...longer, ...shorter], [...shorter, ...longer]]) {
+      expect(replayOrder(combine(events)).at(-1)!.at).toBe(new Date(START + 61 * DAY_MS).toISOString())
+      expect(readCard(stateOf(events), '不是')).toMatchObject({ step: 0, due: START + 62 * DAY_MS }) // missed on day 26, relearned on day 61
+    }
+  })
+
+  it('judges the shared part of diverged copies by the longer one', async () => {
+    const start: [number, UnrecordedEvent][] = [[0, read('他', 'got')], [365, read('不是', 'got', true)]]
+    const longer = await v1([...start, [1, read('他', 'got')], [2, read('他', 'got')], [3, read('他', 'got')]])
+    const shorter = await v1([...start, [366, read('我们', 'got')]])
+    for (const events of [[...longer, ...shorter], [...shorter, ...longer]]) {
+      expect(replayEvents(events, DATA).rejected.map(({ event }) => event.id)).toEqual([longer[1].id])
+    }
+  })
+
+  it('judges each copy\'s own answers together with the part they share', async () => {
+    const start: [number, UnrecordedEvent][] = [[0, read('他', 'got')], [1, read('他', 'got')]]
+    const longer = await v1([...start, [5, read('他', 'got')], [6, read('他', 'got')], [7, read('他', 'got')]])
+    const shorter = await v1([...start, [2 - 365, read('不是', 'got', true)], [2, read('我们', 'got')]])
+    expect(replayEvents([...longer, ...shorter], DATA).rejected).toEqual([{ event: shorter[2], from: null, until: START + 2 * DAY_MS }])
+  })
+
+  it('an answer that names the synced miss it follows comes after it, even by a clock five minutes slow', () => {
+    const miss = on('phone', 1, day(10), read('不是', 'missed', true))
+    const relearned = { ...on('laptop', 1, day(10) - 5, read('不是', 'got')), after: [miss.id] }
+    expect(replayOrder([relearned, miss]).map((event) => event.id)).toEqual(['phone-1', 'laptop-1'])
+    expect(readCard(stateOf([relearned, miss]), '不是')!.step).toBe(0)
+  })
+
+  it('an answer after an import follows both histories', () => {
+    const mine = on('A', 1, 10, read('他', 'got'))
+    const imported = on('B', 1, 30, read('不是', 'got'))
+    const next = { ...on('A', 2, 20, read('我们', 'got')), after: ['A-1', 'B-1'] }
+    expect(replayOrder([next, imported, mine]).map((event) => event.id)).toEqual(['A-1', 'B-1', 'A-2'])
+  })
+
+  it('finds a wrong time whichever order an import names what came before', () => {
+    const events = [on('A', 1, 0, read('他', 'got')), on('A', 2, day(365), read('不是', 'got', true)), on('B', 1, day(0.5), read('我们', 'got'))]
+    const later = on('A', 4, day(2), read('他', 'got'))
+    for (const after of [['A-2', 'B-1'], ['B-1', 'A-2'], ['B-1']]) {
+      const replayed = replayEvents([...events, { ...on('A', 3, day(1), read('他', 'got')), after }, later], DATA)
+      expect(replayed.rejected.map(({ event }) => event.id)).toEqual(['A-2'])
+    }
+  })
+
+  describe('copied browser storage: one device ID and numbering, so which copy recorded what is not known', () => {
+    const copies = (label: string, answers: [number, UnrecordedEvent][]) =>
+      answers.map(([at, event], index) => ({ ...on('A', 2 + index, day(at), event), id: `${label}-${index}` }))
+    const start = on('A', 1, 0, read('不是', 'got', true))
+    const original: [number, UnrecordedEvent][] = [[3, read('不是', 'got')], [4, read('我们', 'got')], [10, read('不是', 'got')], [11, read('我们', 'got')], [26, read('不是', 'got')], [27, read('我们', 'got')]]
+    const copy: [number, UnrecordedEvent][] = [[5, read('他', 'got')], [6, read('他', 'got')], [7, read('他', 'got')], [8, read('他', 'got')], [9, read('他', 'got')], [12, read('他', 'got')]]
+
+    it('rejects no right time and replays by time, whatever the IDs', () => {
+      for (const [one, two] of [['x', 'y'], ['y', 'x']]) {
+        const replayed = replayEvents([start, ...copies(one, original), ...copies(two, copy)], DATA)
+        expect(replayed.rejected).toEqual([])
+        expect(replayed.missing).toEqual([])
+        const times = replayed.log.map((event) => event.at)
+        expect(times).toEqual([...times].sort())
+        expect((readCard(replayed.state, '不是')!.due - START) / DAY_MS).toBe(61)
+      }
+    })
+
+    it('takes time in proportion to the number of events', () => {
+      const run = (from: number, count: number, offset: number) => Array.from({ length: count }, (_, index) => on('A', from + index, from + index + offset, read('他', 'got')))
+      const copyOf = (label: string, offset: number) => run(6001, 5000, offset).map((event) => ({ ...event, id: `${label}-${event.sequence}` }))
+      const events = [...run(1, 6000, 0), ...copyOf('x', 0), ...copyOf('y', 0.5)]
+      const begun = performance.now()
+      expect(replayOrder(events)).toHaveLength(16000)
+      expect(performance.now() - begun).toBeLessThan(1000)
+    })
+  })
+
+  it('refuses events that each claim to follow the other', () => {
+    const a = { ...on('A', 1, 0, read('他', 'got')), after: ['B-1'] }
+    const b = { ...on('B', 1, 0, read('他', 'got')), after: ['A-1'] }
+    expect(() => replayOrder([a, b])).toThrow('follow each other')
+  })
+
+  describe('a missing event', () => {
+    it('is reported, and what is left still replays in order, so the app can open', async () => {
+      const old = await v1(shared)
+      const damaged = [old[0], old[2], { ...on('A', 1, day(12), read('他', 'got')), after: ['gone'] }, on('A', 3, day(13), read('他', 'got'))]
+      const replayed = replayEvents(damaged, DATA)
+      expect(replayed.missing).toEqual(['A event 2', old[1].id, 'gone'].sort())
+      expect(replayed.log.map((event) => event.id)).toEqual([old[0].id, old[2].id, 'A-1', 'A-3'])
+    })
+
+    it('refuses an import, whether named or a gap in a device\'s numbering', () => {
+      const events = [on('A', 1, 0, read('他', 'got')), on('A', 2, 1, read('他', 'got'))]
+      expect(() => requireComplete(events)).not.toThrow()
+      expect(() => requireComplete(events.slice(1))).toThrow('missing')
+      expect(() => requireComplete([events[0], { ...events[1], after: ['gone'] }])).toThrow('missing')
+      const imported = on('B', 1, 1, read('他', 'got'))
+      expect(() => requireComplete([events[0], imported, { ...on('A', 3, 2, read('他', 'got')), after: ['B-1'] }])).toThrow('missing') // no A-2
+      expect(() => requireComplete([{ ...events[0], after: ['B-1'] }, { ...imported, after: ['A-1'] }])).toThrow('follow each other')
+      expect(replayEvents(events, DATA).missing).toEqual([])
+    })
+  })
 })
 
 describe('skips and restores', () => {

@@ -1,5 +1,5 @@
 // Progress as recorded events: the format that combines across devices
-// (docs/roadmap.md, Step 3). merge.ts orders and replays them.
+// (docs/roadmap.md, Step 3). history.ts orders them and merge.ts replays them.
 //
 // Every lesson, answer and placement is an event that is never changed or
 // deleted. Besides what the learner did (learner.ts), each event records:
@@ -9,6 +9,11 @@
 //   device        the browser storage that recorded it, as a random ID
 //                 (Safari and Chrome on one phone are two devices)
 //   sequence      its place among that device's events: 1, 2, 3...
+//   after         only where the sequence cannot show what came before: the
+//                 IDs of the events directly before this one. Used by the
+//                 first event after a migrated v1 log, the first after an
+//                 import or sync (this device's last event and the last
+//                 imported ones), and every v1 event
 //   at            when it happened, by that device's clock, never adjusted
 //   localDate     the learner's calendar date at that moment, 2027-03-01;
 //                 absent on v1 events, whose date is inferred (eventDay)
@@ -41,6 +46,7 @@ export interface Recorded {
   id: string
   device: string
   sequence: number
+  after?: string[]
   localDate?: string
   rulesVersion?: number
 }
@@ -55,6 +61,10 @@ const ID = /^[A-Za-z0-9-]{1,64}$/
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value)
+
+/** An event's `after` and its ID in; true if it names one or more other events, each once. */
+const isAfter = (value: unknown, id: string) =>
+  Array.isArray(value) && value.length > 0 && value.every(isId) && new Set(value).size === value.length && !value.includes(id)
 
 /** A string in; true if it is a real calendar date written as 2027-03-01. */
 export function isLocalDate(value: unknown): value is string {
@@ -101,6 +111,7 @@ export function isProgressEvent(value: unknown): value is ProgressEvent {
   const event = value as Record<string, unknown>
   if (!isId(event.id) || !isId(event.device)) return false
   if (!Number.isSafeInteger(event.sequence) || (event.sequence as number) < 1) return false
+  if (event.after !== undefined && !isAfter(event.after, event.id)) return false
   if (event.localDate !== undefined && !isLocalDate(event.localDate)) return false
   if (event.rulesVersion !== undefined && (!Number.isSafeInteger(event.rulesVersion) || (event.rulesVersion as number) < 1 || (event.rulesVersion as number) > RULES_VERSION)) return false
   if (!isUtcTime(event.at)) return false
@@ -115,7 +126,8 @@ export function isProgressEvent(value: unknown): value is ProgressEvent {
  * Events as the app creates them, the recording device, its last sequence
  * number and the time in; the events as recorded, numbered in order. `at` is
  * the device's clock as it is, even if earlier than events it already holds:
- * order comes from the sequence (merge.ts). `newId` is for tests.
+ * order comes from the sequence (history.ts). `after` names what came before
+ * the first of them, where the sequence cannot. `newId` is for tests.
  */
 export function recordEvents(
   events: readonly UnrecordedEvent[],
@@ -123,12 +135,13 @@ export function recordEvents(
   lastSequence: number,
   now: number,
   newId: () => string = () => crypto.randomUUID(),
+  after?: readonly string[],
 ): ProgressEvent[] {
   const at = new Date(now).toISOString()
   const localDate = localDay(now)
   return events.map(
     (event, index) =>
-      ({ id: newId(), device, sequence: lastSequence + index + 1, at, localDate, rulesVersion: RULES_VERSION, ...event }) as ProgressEvent,
+      ({ id: newId(), device, sequence: lastSequence + index + 1, ...(after && index === 0 ? { after: [...after] } : {}), at, localDate, rulesVersion: RULES_VERSION, ...event }) as ProgressEvent,
   )
 }
 
@@ -163,16 +176,25 @@ export async function legacyLine(log: readonly LearnerEvent[]): Promise<string |
 
 /**
  * A v1 log in; its events as recorded events, in the same order. Each ID
- * comes from the log's identity, the event's position and its content, so:
- * migrating the same log twice, or importing a download of it taken earlier,
- * gives the same IDs (v1 logs only grow at the end); and repeated events with
- * identical content stay separate events. Nothing else is added: no local
- * date (replay infers it as before, learner.ts eventDay) and no rules version
- * (absent means 1), so a log migrated twice is identical, byte for byte.
+ * comes from the event's content and the ID before it, so migrating the same
+ * log twice, or importing a download of it taken earlier, gives the same IDs
+ * (v1 logs only grow at the end), and repeated events with identical content
+ * stay separate events. Two copies of a log that diverged share IDs up to
+ * that point and none after it. They also share a device and sequence
+ * numbers, so each event names the one before it in `after`. Nothing else is
+ * added: no local date (replay infers it as before, learner.ts eventDay) and
+ * no rules version (absent means 1), so a log migrated twice is identical,
+ * byte for byte.
  */
 export async function legacyEvents(log: readonly LearnerEvent[]): Promise<ProgressEvent[]> {
   const line = await legacyLine(log)
   if (line === null) return []
-  const ids = await Promise.all(log.map((event, index) => sha256(`${line}|${index}|${canonicalJson(event)}`)))
-  return log.map((event, index) => ({ id: `v1-${ids[index].slice(0, 32)}`, device: line, sequence: index + 1, ...event }))
+  const events: ProgressEvent[] = []
+  let previous = line
+  for (const [index, event] of log.entries()) {
+    const id = `v1-${(await sha256(`${previous}|${canonicalJson(event)}`)).slice(0, 32)}`
+    events.push({ id, device: line, sequence: index + 1, ...(index > 0 ? { after: [previous] } : {}), ...event })
+    previous = id
+  }
+  return events
 }
