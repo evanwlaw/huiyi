@@ -730,7 +730,18 @@ save there. After a crash the answers are in the database, but in rare cases
 the app stops because it cannot tell which copy is right.
 
 When both copies have answers the other lacks, the move changes nothing and
-says it is unclear which is right. `npm run try-move -- FILE` (in `web/`)
+says it is unclear which is right. The learner then chooses. If the database
+has 不是 from day 10 and the old log has 他 and 她 from later days, choosing the
+database deletes two answers that exist nowhere else, so `compareCopies` counts
+them first. `chooseCopy` keeps the chosen copy and deletes the other in one
+step, and refuses if either has changed since the learner saw it.
+
+A database request that takes over 10 seconds is refused. If the progress has
+not moved, the learner stays on the old log. If it has, the outcome is
+`unreachable`, to be tried again: the original kept in the marker is never used
+instead, because it lacks every answer given since the move.
+
+`npm run try-move -- FILE` (in `web/`)
 tries the move and the way back on a downloaded v1 log in temporary
 browsers.
 

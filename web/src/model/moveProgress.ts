@@ -24,7 +24,7 @@
 // returned: for the learner to decide.
 
 import { canonicalJson, legacyEvents, legacyLine, type ProgressEvent } from './events.ts'
-import { StoreError, type Copied, type EventStore, type Saved } from './eventStore.ts'
+import { readSaved, StoreError, type Copied, type EventStore, type Raw, type Saved } from './eventStore.ts'
 import { requireComplete } from './history.ts'
 import type { LearnerEvent } from './learner.ts'
 import { checkMigration, type MigrationReport } from './migrationCheck.ts'
@@ -41,14 +41,18 @@ const DAY_MS = 24 * HOUR_MS
  *               with one loaded later, which could be of a copy that another
  *               tab has made since by moving back: it must be refused then
  *   old         in the v1 log, untouched and ready for more answers
- *   unclear     both hold progress, and which is right cannot be told
+ *   unclear     both hold progress, and which is right cannot be told: see
+ *               compareCopies
+ *   unreachable it has been moved, but the database does not answer now:
+ *               offer to try again. Never the original in the marker, which
+ *               lacks every answer given since
  *   unreadable  the real copy cannot be read; it is left as it is
  * `problem` says why it is not where it should be: null after a success.
  */
 export type Moved =
   | { place: 'new'; store: EventStore; generation: string; problem: string | null }
   | { place: 'old'; problem: string | null; report?: MigrationReport }
-  | { place: 'unclear' | 'unreadable'; problem: string }
+  | { place: 'unclear' | 'unreachable' | 'unreadable'; problem: string }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -82,6 +86,8 @@ function writeEntry(storage: Storage, text: string): void {
 }
 
 const RECORD_FIELDS = new Set(['id', 'device', 'sequence', 'after', 'localDate', 'rulesVersion'])
+/** An event from either copy in; what the v1 log holds of it. */
+const answerIn = (event: LearnerEvent | ProgressEvent) => Object.fromEntries(Object.entries(event).filter(([field]) => !RECORD_FIELDS.has(field))) as unknown as LearnerEvent | ProgressEvent
 
 /**
  * What the database holds in; the same answers as a v1 log, in the order this
@@ -102,7 +108,7 @@ export function asLog({ about, events }: Saved): LearnerEvent[] {
     .sort((a, b) => rank(a) - rank(b) || a.sequence - b.sequence)
     .map((event) => {
       if (event.kind === 'skip' || event.kind === 'restore' || (event.rulesVersion ?? 1) > 1) throw new Error('It holds something the old format cannot, such as a skipped word.')
-      return Object.fromEntries(Object.entries(event).filter(([field]) => !RECORD_FIELDS.has(field))) as unknown as LearnerEvent
+      return answerIn(event) as LearnerEvent
     })
 }
 
@@ -193,9 +199,10 @@ async function attempt(storage: Storage, open: () => Promise<EventStore>, work: 
       if (moved !== 'again') return finish(moved)
     } catch (error) {
       if (changed() || (error instanceof StoreError && error.reason === 'conflict')) continue
-      if (old.kind === 'marker') return finish({ place: 'unreadable', problem: messageOf(error) })
+      const cannotBeRead = error instanceof StoreError && (error.reason === 'damaged' || error.reason === 'newer')
+      if (old.kind === 'marker') return finish({ place: error instanceof StoreError && !cannotBeRead ? 'unreachable' : 'unreadable', problem: messageOf(error) })
       // The database holds something that cannot be read: perhaps newer answers.
-      if (error instanceof StoreError && (error.reason === 'damaged' || error.reason === 'newer')) return finish({ place: 'unclear', problem: `${UNCLEAR} (${error.message})` })
+      if (cannotBeRead) return finish({ place: 'unclear', problem: `${UNCLEAR} (${error.message})` })
       return finish({ place: 'old', problem: messageOf(error) })
     }
   }
@@ -242,6 +249,13 @@ export function move(storage: Storage, open: () => Promise<EventStore>, data: Ap
     return { place: 'new', store, generation, problem: null }
   })
 }
+
+/**
+ * The storage and how to open the database in; where the progress is now,
+ * without moving it: for a tab that only reads, because another is the writer.
+ */
+export const look = (storage: Storage, open: () => Promise<EventStore>): Promise<Moved> =>
+  attempt(storage, open, async ({ store, saved }, { real }) => (real === 'new' ? { place: 'new', store, generation: saved.about.generation, problem: null } : { place: 'old', problem: null }))
 
 /**
  * The storage and how to open the database in; where the progress is now.
@@ -338,4 +352,123 @@ export async function startOver(storage: Storage, store: EventStore): Promise<vo
   }
   const about = await store.startOver(retired, copied)
   writeEntry(storage, markerFor(about.generation, EMPTY))
+}
+
+/** One of two copies, for the learner to choose between. */
+export interface Copy {
+  answers: number | null // how many; null if it is damaged
+  last: { word: string; at: string } | null // the latest answer
+  onlyHere: number | null // how many the other copy lacks; null if either is damaged, so it cannot be told
+  usable: boolean // it can be read and is not empty
+  text: string | null // exactly as stored, for a download; null if there is nothing
+}
+
+export interface Copies {
+  old: Copy
+  new: Copy
+  isOriginal: boolean // the old copy is the log kept in the marker: as it was before a move
+  suggested: 'old' | 'new' | null // the copy that has every answer of the other
+  seen: { entry: string | null; database: string } // both as they were, so that nothing else is deleted
+}
+
+type AnyEvent = LearnerEvent | ProgressEvent
+
+/** Two copies' events in; those of the first that the second lacks. An event recorded twice in one must be there twice in the other. */
+function lacking(events: readonly AnyEvent[], other: readonly AnyEvent[]): AnyEvent[] {
+  const key = (event: AnyEvent) => canonicalJson(answerIn(event))
+  const count = new Map<string, number>()
+  for (const event of other) count.set(key(event), (count.get(key(event)) ?? 0) + 1)
+  return events.filter((event) => {
+    const left = count.get(key(event)) ?? 0
+    count.set(key(event), left - 1)
+    return left <= 0
+  })
+}
+
+/** A copy's events (null if damaged), the other's and its text in; what the learner needs to know of it. */
+function describe(events: readonly AnyEvent[] | null, other: readonly AnyEvent[] | null, text: string | null): Copy {
+  if (events === null) return { answers: null, last: null, onlyHere: null, usable: false, text }
+  // Whether a word was new is saved beside the lesson or answer it was asked with: one answer, two events.
+  const answers = (all: readonly AnyEvent[]) => all.filter((event) => event.kind !== 'vocab')
+  const last = answers(events).reduce<AnyEvent | null>((latest, event) => (latest === null || Date.parse(event.at) >= Date.parse(latest.at) ? event : latest), null)
+  return {
+    answers: answers(events).length,
+    last: last && { word: last.word, at: last.at },
+    onlyHere: other && answers(lacking(events, other)).length,
+    usable: events.length > 0,
+    text,
+  }
+}
+
+/** Something to read in; it, or null if it is damaged. An Error with another cause, such as a newer version, is raised. */
+function ifWhole<T>(read: () => T): T | null {
+  try {
+    return read()
+  } catch (error) {
+    if (error instanceof StoreError && error.reason !== 'damaged') throw error
+    return null
+  }
+}
+
+/**
+ * The storage and how to open the database in; both copies, when `move` says
+ * it is unclear which is right, or that the real one is unreadable. Changes
+ * nothing. Null if it is clear after all, as when another tab settled it: run
+ * `move` again. Raises a StoreError if the database does not answer or is
+ * from a newer version: then neither copy may be deleted.
+ */
+export async function compareCopies(storage: Storage, open: () => Promise<EventStore>): Promise<Copies | null> {
+  const store = await open()
+  let raw: Raw
+  let entry: string | null
+  try {
+    raw = await store.raw()
+    entry = storage.getItem(STORAGE_KEY)
+  } finally {
+    store.close()
+  }
+  const saved = ifWhole(() => readSaved(raw))
+  const old = ifWhole(() => parseEntry(entry))
+  if (old && saved && (await whichIsReal(old, saved)).real !== 'unclear') return null
+  const log = old && ifWhole(() => parseLog(old.text))
+  const database = JSON.stringify(raw)
+  const events = saved && saved.events
+  const copies = { old: describe(log, events, old === null ? entry : old.kind === 'none' ? null : old.text), new: describe(events, log, database) }
+  const hasAll = (copy: readonly AnyEvent[] | null, other: readonly AnyEvent[] | null) => copy !== null && other !== null && copy.length > 0 && lacking(other, copy).length === 0
+  const suggested = hasAll(events, log) ? 'new' : hasAll(log, events) ? 'old' : null
+  return { ...copies, isOriginal: old?.kind === 'marker', suggested, seen: { entry, database } }
+}
+
+/**
+ * The storage, how to open the database, the copies the learner was shown and
+ * the one they chose in; nothing, once the other is deleted. Say first how many
+ * answers only the other has, and offer its download. Run `move` next: it
+ * finds the chosen copy. The choice is one step, so if the tab closes, either
+ * it is done or both copies are still there. Raises a StoreError, with nothing
+ * deleted, if either copy changed since it was shown (`conflict`: compare them
+ * again). To be run while this tab is the writer.
+ */
+export async function chooseCopy(storage: Storage, open: () => Promise<EventStore>, { seen, ...copies }: Copies, chosen: 'old' | 'new'): Promise<void> {
+  if (!copies[chosen].usable) throw new Error('This copy cannot be used.')
+  const requireSame = (same: boolean) => {
+    if (!same) throw new StoreError('conflict', 'The progress changed in another tab.')
+  }
+  const store = await open()
+  try {
+    if (chosen === 'new') {
+      const { about } = readSaved(JSON.parse(seen.database) as Raw)
+      requireSame(JSON.stringify(await store.raw()) === seen.database)
+      requireSame(storage.getItem(STORAGE_KEY) === seen.entry)
+      writeEntry(storage, markerFor(about.generation, EMPTY))
+      return
+    }
+    // The database becomes a copy of the old log, as after an unfinished move; `move` does the rest.
+    const old = parseEntry(seen.entry)
+    const log = parseLog(old.text)
+    const [events, line] = [await legacyEvents(log), await legacyLine(log)]
+    requireSame(storage.getItem(STORAGE_KEY) === seen.entry)
+    await store.adopt(seen.database, events, line!, old.kind === 'marker' ? old.generation : null)
+  } finally {
+    store.close()
+  }
 }

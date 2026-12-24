@@ -54,6 +54,11 @@ async function tab(context: BrowserContext): Promise<Page> {
       recorded: (word: string, day: number) => events.stampEvents([{ kind: 'review', card: 'read', word, pinyin: DATA.words.get(word).pinyin, answer: 'got', first: false }], START + day * DAY),
       move: (opener = open) => moving.move(localStorage, opener, DATA),
       moveBack: (opener = open) => moving.moveBack(localStorage, opener),
+      look: (opener = open) => moving.look(localStorage, opener),
+      compare: () => moving.compareCopies(localStorage, open),
+      choose: (copies: any, chosen: string, opener = open) => moving.chooseCopy(localStorage, opener, copies, chosen),
+      /** The database opened as the app will, with a short limit, and `stopping` or `holding` underneath. */
+      limited: (opener: any = open, ms = 300) => eventStore.withTimeLimit(opener, ms),
       /** What an outcome says, without the store. */
       says: ({ place, problem }: any) => ({ place, problem: problem === null ? null : String(problem) }),
       old: () => localStorage.getItem('huiyi.events.v1'),
@@ -783,5 +788,305 @@ test.describe('moving back', () => {
     expect((await moveBack(page)).place).toBe('new')
     expect(await old(page)).toBe(marker)
     expect(await page.evaluate(async () => (await lib.held()).events.length)).toBe(1)
+  })
+})
+
+/** Removes the record about the history, so that the database cannot be read. */
+const damage = (page: Page) =>
+  page.evaluate(() => new Promise((resolve) => {
+    indexedDB.open('huiyi').onsuccess = (event) => {
+      const database = (event.target as IDBOpenDBRequest).result
+      const transaction = database.transaction('about', 'readwrite')
+      transaction.objectStore('about').clear()
+      transaction.oncomplete = () => resolve(database.close())
+    }
+  }))
+
+const setOld = (page: Page, text: string) => page.evaluate(([key, text]) => localStorage.setItem(key, text), [KEY, text])
+const words = (page: Page) => page.evaluate(async () => (await lib.held()).events.map((event: any) => event.word).sort())
+
+test.describe('a database that does not answer in time', () => {
+  for (const held of ['load', 'replaceAll'] as const) {
+    test(`the move never finished (${held}): the old progress is used, and the move does not finish later by itself`, async ({ context }) => {
+      const page = await tab(context)
+      const before = await seed(page)
+      const moved = await page.evaluate(async (held) => lib.says(await lib.move(lib.limited(lib.holding(held)))), held)
+      expect(moved).toEqual({ place: 'old', problem: 'The browser did not answer in time.' })
+      expect(await old(page)).toBe(before)
+      await page.evaluate(() => lib.answerOld('不是', 10.1))
+      const text = await old(page)
+      await page.evaluate(async () => { (window as any).go(); await new Promise((resolve) => setTimeout(resolve, 300)) }) // the database answers after all
+      expect(await old(page)).toBe(text)
+      expect(await move(page)).toEqual(NEW)
+      expect(await words(page)).toEqual(['不', '不是', '不是', '不是'])
+    })
+  }
+
+  test('opening it never finishes: the old progress is used, and a late database is closed', async ({ context }) => {
+    const page = await tab(context)
+    const before = await seed(page)
+    const { moved, closed } = await page.evaluate(async () => {
+      let answer: (store: unknown) => void = () => {}
+      const moved = lib.says(await lib.move(lib.limited(() => new Promise((resolve) => (answer = resolve)))))
+      let closed = false
+      answer({ close: () => (closed = true) })
+      await new Promise((resolve) => setTimeout(resolve))
+      return { moved, closed }
+    })
+    expect(moved.place).toBe('old')
+    expect(closed).toBe(true)
+    expect(await old(page)).toBe(before)
+  })
+
+  test('already moved, with answers given since: never the original in the marker, and trying again finds them all', async ({ context }) => {
+    const page = await tab(context)
+    await seed(page)
+    await moveAndAnswer(page)
+    const marker = await old(page)
+    for (const run of ['move', 'moveBack', 'look']) {
+      const places = await page.evaluate(async (run) => [
+        await lib[run](lib.limited(() => new Promise(() => {}))),
+        await lib[run](lib.limited(lib.stopping({ load: 1 }, true))),
+        await lib[run](async () => { throw new lib.StoreError('failed', 'blocked') }),
+      ].map(({ place }: any) => place), run)
+      expect(places).toEqual(['unreachable', 'unreachable', 'unreachable'])
+      expect(await old(page)).toBe(marker)
+    }
+    expect(await move(page)).toEqual(NEW)
+    expect(await words(page)).toEqual(['不', '不是', '不是', '不是'])
+  })
+
+  test('another tab finishes the move while this one waits: not the old progress', async ({ context }) => {
+    const [page, other] = [await tab(context), await tab(context)]
+    await seed(page)
+    await page.evaluate(() => { (window as any).result = lib.move(lib.limited(lib.stopping({ load: 1 }, true), 1500)) })
+    await page.waitForFunction(() => (window as any).paused === true)
+    await moveAndAnswer(other)
+    expect((await page.evaluate(async () => lib.says(await (window as any).result))).place).toBe('new')
+  })
+
+  test('a save that seemed to fail and finishes later is stored once', async ({ context }) => {
+    const page = await tab(context)
+    await seed(page)
+    const { first, count } = await page.evaluate(async () => {
+      const { store, generation } = await lib.move(lib.limited(lib.holding('save')))
+      const answer = lib.recorded('不是', 10.1)
+      const first = await store.save(answer, generation).then(() => 'saved', (error: any) => error.reason)
+      await store.save(answer, generation) // with the next answer, or by itself
+      ;(window as any).go()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return { first, count: (await lib.held()).events.length }
+    })
+    expect(first).toBe('slow')
+    expect(count).toBe(4)
+  })
+})
+
+test('looking says where the progress is, and moves nothing', async ({ context }) => {
+  const page = await tab(context)
+  const before = await seed(page)
+  const look = () => page.evaluate(async () => { const { place, store, generation } = await lib.look(); return [place, store ? (await store.load()).about.generation === generation : null] })
+  expect(await look()).toEqual(['old', null])
+  expect(await old(page)).toBe(before)
+  expect(await words(page)).toEqual([])
+  await moveAndAnswer(page)
+  const marker = await old(page)
+  expect(await look()).toEqual(['new', true])
+  expect(await old(page)).toBe(marker)
+})
+
+test.describe('choosing a copy', () => {
+  /** Unclear: the database has 不是 read on day 10, the old log 他 and 她 on days 11 and 12. */
+  async function apart(page: Page) {
+    const before = await seed(page)
+    await moveAndAnswer(page)
+    await setOld(page, before)
+    await page.evaluate(() => { lib.answerOld('他', 11); lib.answerOld('她', 12) })
+    expect((await move(page)).place).toBe('unclear')
+  }
+  const compare = (page: Page) => page.evaluate(() => lib.compare())
+  const both = (page: Page) => page.evaluate(async () => ({ old: lib.old(), raw: await lib.readRaw() }))
+  const choose = (page: Page, chosen: string) => page.evaluate(async (chosen) => lib.choose(await lib.compare(), chosen), chosen)
+  /** The learner goes on: moved, and the next answer is kept with the rest. */
+  async function goesOn(page: Page, expected: string[]) {
+    expect(await move(page)).toEqual(NEW)
+    await moveAndAnswer(page, 20)
+    expect(await words(page)).toEqual([...expected, '不是'].sort())
+    expect(await move(page)).toEqual(NEW)
+  }
+  const OLD_WORDS = ['不', '不是', '不是', '他', '她']
+  const NEW_WORDS = ['不', '不是', '不是', '不是']
+
+  test('says what each copy has and how many answers only it has, and changes nothing', async ({ context }) => {
+    const page = await tab(context)
+    await apart(page)
+    const before = await both(page)
+    const copies = await compare(page)
+    expect(copies.old).toMatchObject({ answers: 5, onlyHere: 2, usable: true, last: { word: '她' }, text: before.old })
+    expect(copies.new).toMatchObject({ answers: 4, onlyHere: 1, usable: true, last: { word: '不是' } })
+    expect(JSON.parse(copies.new.text).events).toHaveLength(4)
+    expect(copies).toMatchObject({ suggested: null, isOriginal: false })
+    expect(await both(page)).toEqual(before)
+  })
+
+  for (const [chosen, expected] of [['old', OLD_WORDS], ['new', NEW_WORDS]] as const) {
+    test(`the ${chosen} copy: practice goes on with it, and a browser crash cannot bring the other back in its place`, async ({ context }) => {
+      const page = await tab(context)
+      await apart(page)
+      const entry = (await old(page))!
+      await choose(page, chosen)
+      expect(await move(page)).toEqual(NEW)
+      expect(await words(page)).toEqual([...expected].sort())
+      await setOld(page, entry) // local storage as before the choice
+      const { place } = await move(page)
+      if (place === 'unclear') await choose(page, chosen)
+      await goesOn(page, [...expected])
+    })
+
+    test(`the ${chosen} copy, with the tab closed on the way: chosen, or both still there`, async ({ context }) => {
+      for (const [first, step] of [[true, chosen === 'old' ? 'adopt' : 'raw'], [false, chosen === 'old' ? 'adopt' : 'raw']] as const) {
+        const page = await tab(context)
+        await page.evaluate(() => { localStorage.clear(); return new Promise((resolve) => (indexedDB.deleteDatabase('huiyi').onsuccess = resolve)) })
+        await apart(page)
+        const before = await both(page)
+        await page.evaluate(async ([chosen, step, first]: any) => { const copies = await lib.compare(); void lib.choose(copies, chosen, lib.stopping({ [step]: 1 }, first)) }, [chosen, step, first])
+        await page.waitForFunction(() => (window as any).paused === true)
+        await page.close()
+        const next = await tab(context)
+        if ((await move(next)).place === 'unclear') {
+          expect(await both(next)).toEqual(before)
+          await choose(next, chosen)
+        }
+        await goesOn(next, [...expected])
+        await next.close()
+      }
+    })
+  }
+
+  test('counts answers, not events: a lesson and its “new word” mark are one', async ({ context }) => {
+    const page = await tab(context)
+    const before = await seed(page)
+    await moveAndAnswer(page)
+    await setOld(page, before)
+    await page.evaluate(() => {
+      const { at, word, pinyin } = lib.read('他', 11)
+      lib.appendEvents([lib.read('他', 11), { at, kind: 'vocab', word, pinyin, answer: 'new' }])
+    })
+    expect(await compare(page)).toMatchObject({ suggested: null, old: { answers: 4, onlyHere: 1, last: { word: '他' } }, new: { answers: 4, onlyHere: 1 } })
+  })
+
+  test('after choosing the old copy, a crash that brings back the marker of the other finds the chosen one', async ({ context }) => {
+    const page = await tab(context)
+    const before = await seed(page)
+    await moveAndAnswer(page)
+    const marker = (await old(page))!
+    await setOld(page, before)
+    await page.evaluate(() => lib.answerOld('他', 11))
+    await choose(page, 'old')
+    await setOld(page, marker)
+    await goesOn(page, ['不', '不是', '不是', '他'])
+  })
+
+  test('a copy that changed since it was shown: nothing is deleted', async ({ context }) => {
+    const page = await tab(context)
+    await apart(page)
+    const refused = (change: string, chosen: string) => page.evaluate(async ([change, chosen]) => {
+      const copies = await lib.compare()
+      if (change === 'old') lib.answerOld('他', 13)
+      else {
+        const store = await lib.open()
+        await store.save(lib.recorded('他', 13), (await store.load()).about.generation)
+        store.close()
+      }
+      const before = JSON.stringify([lib.old(), await lib.readRaw()])
+      const reason = await lib.choose(copies, chosen).then(() => 'chosen', (error: any) => error.reason)
+      return [reason, JSON.stringify([lib.old(), await lib.readRaw()]) === before]
+    }, [change, chosen])
+    for (const change of ['old', 'new']) for (const chosen of ['old', 'new']) expect(await refused(change, chosen)).toEqual(['conflict', true])
+  })
+
+  test('a crash brought back a shorter old log: the new copy has everything, and is suggested', async ({ context }) => {
+    const page = await tab(context)
+    await seed(page)
+    await moveAndAnswer(page)
+    await page.evaluate(() => lib.saveEvents([lib.lessonEvent(7, 'read_correct'), lib.read('不是', 0.001, true)]))
+    expect((await move(page)).place).toBe('unclear')
+    expect(await compare(page)).toMatchObject({ suggested: 'new', old: { answers: 2, onlyHere: 0 }, new: { answers: 4, onlyHere: 2 } })
+  })
+
+  test('the database is lost: the original can be used', async ({ context }) => {
+    const page = await tab(context)
+    await seed(page)
+    await moveAndAnswer(page)
+    await page.evaluate(() => new Promise((resolve) => (indexedDB.deleteDatabase('huiyi').onsuccess = resolve)))
+    expect((await move(page)).place).toBe('unclear')
+    expect(await compare(page)).toMatchObject({ suggested: 'old', isOriginal: true, old: { answers: 3 }, new: { answers: 0, usable: false } })
+    await choose(page, 'old')
+    await goesOn(page, ['不', '不是', '不是'])
+  })
+
+  for (const marked of [true, false]) {
+    test(`the database is damaged, ${marked ? 'with' : 'without'} the marker: the old copy can be used, after saying that what is lost cannot be counted`, async ({ context }) => {
+      const page = await tab(context)
+      const before = await seed(page)
+      await moveAndAnswer(page)
+      await damage(page)
+      if (!marked) await setOld(page, before)
+      const copies = await compare(page)
+      expect(copies).toMatchObject({ suggested: null, isOriginal: marked, old: { answers: 3, onlyHere: null, usable: true }, new: { answers: null, onlyHere: null, usable: false } })
+      expect(JSON.parse(copies.new.text).events).toHaveLength(4) // still in the download
+      expect(await page.evaluate(async () => lib.choose(await lib.compare(), 'new').then(() => 'chosen', () => 'refused'))).toBe('refused')
+      await choose(page, 'old')
+      await goesOn(page, ['不', '不是', '不是'])
+    })
+  }
+
+  test('the old progress is damaged: the new copy can be used', async ({ context }) => {
+    const page = await tab(context)
+    await seed(page)
+    await moveAndAnswer(page)
+    await setOld(page, '[{"word":"不是')
+    expect((await move(page)).place).toBe('unreadable')
+    expect(await compare(page)).toMatchObject({ suggested: null, old: { answers: null, usable: false, text: '[{"word":"不是' }, new: { answers: 4, onlyHere: null, usable: true } })
+    await choose(page, 'new')
+    await goesOn(page, NEW_WORDS)
+  })
+
+  test('a log deleted by a reset came back and is chosen: it is no longer treated as deleted', async ({ context }) => {
+    const page = await tab(context)
+    const before = await seed(page)
+    await page.evaluate(async () => {
+      const { store, generation } = await lib.move()
+      await lib.resetMoved(localStorage, store, generation)
+      await store.save(lib.recorded('他', 11), (await store.load()).about.generation)
+      store.close()
+    })
+    await setOld(page, before)
+    await page.evaluate(() => lib.answerOld('她', 12))
+    expect((await move(page)).place).toBe('unclear')
+    await choose(page, 'old')
+    await page.evaluate(() => lib.answerOld('他', 13)) // the tab closed there, and an old version went on
+    await goesOn(page, ['不', '不是', '不是', '她', '他'])
+  })
+
+  test('not offered when it is clear, when the database does not answer or when it is from a newer version', async ({ context }) => {
+    const page = await tab(context)
+    await seed(page)
+    expect(await compare(page)).toBeNull()
+    await moveAndAnswer(page)
+    expect(await compare(page)).toBeNull()
+    const reasons = async () => page.evaluate(async () => {
+      const reason = (opener: unknown) => lib.compareCopies(localStorage, opener).then(() => 'compared', (error: any) => error.reason)
+      const slow = await reason(lib.limited(lib.stopping({ raw: 1 }, true)))
+      const database = await new Promise<IDBDatabase>((resolve) => { const request = indexedDB.open('huiyi'); request.onsuccess = () => resolve(request.result) })
+      const table = database.transaction('events', 'readwrite').objectStore('events')
+      const [event] = await new Promise<any[]>((resolve) => { const request = table.getAll(); request.onsuccess = () => resolve(request.result) })
+      await new Promise((resolve) => (table.put({ ...event, rulesVersion: 99 }).onsuccess = resolve))
+      database.close()
+      return [slow, await reason(lib.open)]
+    })
+    expect(await reasons()).toEqual(['slow', 'newer'])
+    await damage(page) // newer, and its record cannot be read either
+    expect(await reasons()).toEqual(['slow', 'newer'])
   })
 })
