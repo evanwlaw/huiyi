@@ -37,6 +37,9 @@ describe('interface messages', () => {
     expect(plain('home.reviews', 'en', { reviews: 0 })).toBe('0 reviews due')
     expect(plain('home.lessons', 'zh', { lessons: 1 })).toBe('1 节课可学')
     expect(plain('home.reviews', 'zh', { reviews: 0 })).toBe('0 张卡片待复习')
+    expect(plain('home.newWords', 'en', { words: 6 })).toBe('6 new words to try')
+    expect(plain('home.newWords', 'en', { words: 1 })).toBe('1 new word to try')
+    expect(plain('home.newWords', 'zh', { words: 6 })).toBe('6 个新词可尝试')
   })
 })
 

@@ -1,4 +1,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { loadData } from '../scripts/data.ts'
+import { replay, type LearnerEvent } from '../src/model/learner.ts'
+import { unlockedWords } from '../src/model/session.ts'
+import { readingKey } from '../src/model/types.ts'
 
 // The Phase 7 shell (docs/design/DESIGN.md): appearance, interface language,
 // pinyin, the shared navigation and the responsive layouts, on the real build.
@@ -1103,6 +1107,83 @@ test('home countdown changes on minute boundaries and enables review at the dead
   await expect(countdown).toHaveCount(0)
   await expect(page.locator('.today')).toHaveText('10 lessons available · 1 review due')
   await expect(page.locator('.review-action')).toBeEnabled()
+})
+
+/**
+ * A number of new words in; a log with today's ten lessons done three hours
+ * ago, twenty more placed, and all but that many of the words these unlock
+ * already tried. The next review, a lesson's choice card, is due 21 hours
+ * from START.
+ */
+function logWithNewWords(count: number): string {
+  const data = loadData()
+  const at = new Date(START - 3 * 3_600_000).toISOString()
+  const yesterday = new Date(START - 27 * 3_600_000).toISOString() // tries that use none of today's allowance
+  const events: LearnerEvent[] = data.lessons.slice(0, 30).map((lesson, index) => ({
+    at, kind: 'lesson', lesson: lesson.number, word: lesson.word, pinyin: lesson.pinyin,
+    readings: lesson.new.map((reading) => readingKey(reading.character, reading.pinyin)),
+    ...(index < 10 ? { recognition: 'read_correct' } : { recognition: 'placed', check_in_days: 3 }),
+  }))
+  const words = unlockedWords(replay(events), data)
+  expect(words.length).toBeGreaterThanOrEqual(count)
+  for (const word of words.slice(count)) {
+    events.push({ at: yesterday, kind: 'review', card: 'read', word, pinyin: data.words.get(word)!.pinyin, answer: 'got', first: true })
+  }
+  return JSON.stringify(events)
+}
+
+const NEW_WORDS = {
+  en: { several: '6 new words to try · Next review in 21h.', one: '1 new word to try · Next review in 21h.' },
+  zh: { several: '6 个新词可尝试 · 距离下次复习还有 21 小时。', one: '1 个新词可尝试 · 距离下次复习还有 21 小时。' },
+}
+
+for (const language of ['en', 'zh', 'zh-pinyin'] as const) {
+  test(`Home counts new words waiting for a first try, new and paused (${language})`, async ({ browser }) => {
+    const text = NEW_WORDS[language === 'en' ? 'en' : 'zh']
+    const storage = (count: number) => ({ 'huiyi.events.v1': logWithNewWords(count), 'huiyi.language': language })
+    // What a learner reads: without the syllables over the characters and the hidden plain copy.
+    const today = (page: Page) => page.locator('.today').evaluate((line) => {
+      const copy = line.cloneNode(true) as HTMLElement
+      copy.querySelectorAll('rt, .visually-hidden').forEach((each) => each.remove())
+      return copy.textContent
+    })
+
+    const page = await open(browser, { width: 390, storage: storage(6) })
+    expect(await today(page)).toBe(text.several)
+    if (language === 'zh-pinyin') await expect(page.locator('.today rt').first()).toHaveText('gè')
+    // Practice holds exactly the words Home announced.
+    await page.locator('.cta').click()
+    await expect(page.locator('.read-card')).toBeVisible()
+    await expect(page.locator('.progress-count')).toContainText('0 / 6')
+    await page.context().close()
+
+    // Paused after one of two words: Home counts the one left.
+    const paused = await open(browser, { width: 390, storage: storage(2) })
+    await paused.locator('.cta').click()
+    await paused.getByRole('button', { name: language === 'en' ? 'Show answer' : '显示答案', exact: true }).click()
+    await paused.getByRole('button', { name: language === 'en' ? /^Got it/ : '读对了' }).click()
+    await expect(paused.locator('.progress-count')).toContainText('1 / 2')
+    await paused.locator('.masthead .brand').click()
+    expect(await today(paused)).toBe(text.one)
+    // Days later it still counts the paused session, not a new plan: by then reviews due would leave no room for new words.
+    await paused.locator('.cta').click()
+    await paused.clock.setFixedTime(new Date(START + 4 * 86_400_000))
+    await paused.locator('.masthead .brand').click()
+    expect((await today(paused))!.split(' · ')[0]).toBe(text.one.split(' · ')[0])
+    await paused.context().close()
+
+    const single = await open(browser, { width: 390, storage: storage(1) })
+    expect(await today(single)).toBe(text.one)
+    await single.context().close()
+  })
+}
+
+test('Home counts lessons, new words and due reviews together', async ({ browser }) => {
+  const page = await open(browser, { width: 390, storage: { 'huiyi.events.v1': logWithNewWords(6) } })
+  await page.clock.setFixedTime(new Date(START + 86_400_000)) // new lessons, and the first choice cards are due
+  await page.reload()
+  await expect(page.locator('.today')).toHaveText(/^10 lessons available · 6 new words to try · \d+ reviews due$/)
+  await page.context().close()
 })
 
 test('landscape navigation clears simulated horizontal safe areas', async ({ page }) => {

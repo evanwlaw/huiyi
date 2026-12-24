@@ -115,9 +115,16 @@ The session header sits in the same column as the card.
   or unlock grows the Learning total. A disclosure hold removes a queued
   review from the Review total. Switching kinds recalls the corresponding count.
 
-Home shows today's available lessons and the scheduler's due count, including
-reviews awaiting a later batch or a fresh sitting. A lesson is one curriculum
-unit. An unlocked word’s first attempt contributes to Learning progress.
+Home shows today's available lessons, the new words Start practice will open
+for a first try and the scheduler's due count, for example
+“10 lessons available · 6 new words to try · 1 review due”. The due count
+includes reviews awaiting a later batch or a fresh sitting. Lessons and new
+words are left out when there are none. A lesson is one curriculum unit. A new
+word is one whose character readings have all been taught but which the learner
+has not yet read, such as 但是. The count covers words already unlocked and
+within today's limit. Lessons can unlock more during practice. With guided
+practice paused, both counts cover the cards left in it. An unlocked word’s
+first attempt contributes to Learning progress.
 When no reviews are due and another is scheduled, the count becomes a
 countdown such as “Next review in 2h 15m.” It rounds up to the next minute,
 refreshes when the window regains focus and switches to the due count at
