@@ -2,7 +2,7 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Next — build the move to the new storage, unconnected ([3B](#3b-indexeddb-storage-migration-and-export), pull request 3 of 4).** The event model, replay and IndexedDB storage are implemented and tested, but the app still saves the v1 log. Editing and same-tab recovery are complete. Persistent skips and optional Quick Check remain open (3D).
+**Next — build the move from old to new storage, not yet connected to the app ([3B](#3b-indexeddb-storage-migration-and-export), pull request 3 of 4).** The event model and replay (3A), the IndexedDB storage and the app's storage interface are merged. The app still saves the v1 log. Editing and same-tab recovery are complete. Persistent skips and optional Quick Check remain open (3D).
 
 ## Audit and scope
 
@@ -41,7 +41,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 **Home and navigation**
 
-- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — partial, Back and results verified, persistence architecture approved, 3A (event model and replay) verified. 3B–3E remain: IndexedDB storage, import and recovery, skips with optional Quick Check, release checks.
+- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — partial, Back and results verified, persistence architecture approved, 3A (event model and replay) complete, 3B half done (2 of 4 pull requests merged). Remaining: moving progress to the new storage, import and recovery, skips with optional Quick Check, release checks.
 - [ ] [Step 4. Link Home progress headings to word lists](#step-4-link-home-progress-headings-to-word-lists)
 
 **Heritage learning**
@@ -136,7 +136,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 ## Step 3. Make Quick Check optional and add Back
 
-**Partial · navigation, recovery and results verified. Persistence architecture approved; 3A verified, 3B next after review.** The sampled diagnostic is still required for selected words. Placement still creates scheduled checks. Permanent skips are approved for later implementation.
+**Partial · navigation, recovery and results verified. Persistence architecture approved; 3A complete, 3B in progress.** The sampled diagnostic is still required for selected words. Placement still creates scheduled checks. Permanent skips are approved for later implementation.
 
 - [x] `web/src/placement.tsx` supports editing the current grid, finishing the sweep early, a sampled check, results and confirmation. Only an offer to apply eligible lessons warns about ending an open session. `placement.ts` samples unfinished lesson anchors in lesson-number bands 1–100, 101–300, 301–600, 601–1000 and 1001+. Up to 30 grids of 12 rotate across bands. Fewer than 25% tapped closes a band early.
 - [x] Up to 16 taps return as four-option pinyin questions. Known valid alternatives are excluded as distractors. Trust requires 75% per band, using overall accuracy for untested bands. Only tapped, trusted, non-failed lessons advance. Follow-up checks start on day three in groups of 20 lessons a day. **Superseded assumption** — no predictor promotes untapped words. With no checks the trust fallback is zero.
@@ -210,7 +210,7 @@ Illustrative recorded events from two devices:
 
 #### 3A. Event model and deterministic replay
 
-**Verified · pure model only.** Production storage, UI and learning behavior are unchanged. The app does not use these modules until 3B.
+**Complete · model only.** Production storage, UI and learning behavior are unchanged. The app does not use these modules until the switch in 3B. Rechecked on main on 2026-12-24: the modules match this section, their 106 tests pass, and 12 simulated learners over 180 days on full MVP data (185,422 events, 1,440 placed lessons) replay with 0 differences. The timings and the defect-detection checks below were not repeated.
 
 - [x] `model/events.ts` defines recorded events, validation, recording with honest times and v1 conversion. A v1 event's ID comes from its key-sorted content and the ID before it, which it names in `after`. Repeated events with identical content stay separate, copies that diverged share only the IDs before that point, an earlier download of the same log gets the same IDs, and migrating twice is identical byte for byte.
 - [x] `model/merge.ts` combines events by ID, refuses two different events with one ID, applies the five replay rules and derives active skips. `model/history.ts` orders events, rejects contradictory times and finds missing events. `learner.ts` (`eventDay`) uses a recorded `localDate` and otherwise infers it as before. `simulate.ts` accepts an initial log, such as a placement batch.
@@ -221,17 +221,16 @@ Illustrative recorded events from two devices:
 - [x] `node scripts/migration.ts FILES` (in `web/`) checks private v1 downloads without writing anything. It confirms that each converts, keeps every event, converts identically twice and replays to the state the app shows. If times were rejected, it lists them and every changed due date, and fails on any other difference. Run it on consented exports, never check them in.
 - [x] **Review corrections (2026-12-24).** A review reproduced eight problems the tests had missed. Fixed: a repeated lesson lost readings only it taught; an early answer could still promote a card when the same offline device had moved it last, or in two copies of one v1 log; a placement hid a later failed lesson; newer skips and unknown newer kinds were not refused; times without a time zone were accepted (`parseEvents` now checks all of a file). Single-device replay is unchanged on full MVP data: 12 simulated learners over 180 days, 185,483 events, 0 differences.
 - [x] **Order under wrong clocks (2026-12-24).** `after`, chained v1 IDs and rejected times, as described above. An answer with a rejected time and no known earliest time (a device's first, or one stamped before the trusted time ahead of it) makes the cards it creates due at once without a step. Single-device replay is identical to the app's on full MVP data: 12 simulated learners over 180 days, 185,483 events, 0 differences, no times rejected. For 15,690 events, replay took a median 108 ms and the one-time conversion 328 ms (Node 24.6, Apple M4). Removing or weakening each of 32 new behaviors failed at least one test.
-- [ ] **Check a longer real save.** One real save passed `scripts/migration.ts` on 2026-12-24: 38 events over five days on one device, no rejected times. Run it on a longer save, and on consented downloads, before 3B ships.
 
 #### 3B. IndexedDB storage, migration and export
 
-**Open.** Replaces the v1 localStorage log with recorded events in IndexedDB.
+**In progress · 2 of 4 pull requests merged.** Replaces the v1 localStorage log with recorded events in IndexedDB. The app does not use the new storage yet.
 
 Four pull requests. Only the last one touches a learner's progress.
 
-1. **The new storage** (done), `model/eventStore.ts`, tested in real browsers and not connected to the app.
-2. **Prepare the app** (implemented). The app saves through one interface, `model/progressStore.ts`, still to the v1 log and byte for byte as before. The only visible change is a download button on the damaged-progress page.
-3. **Build the move, unconnected.** The move, the move back, `npm run try-move` (which tries the move on a downloaded copy in a temporary browser) and the storage limitations below. Test interruptions, old tabs, resets and a marker that cannot be written, as when storage is full: the learner stays on the old progress and can keep saving.
+1. **The new storage** (merged, PR #17), `model/eventStore.ts`, tested in real browsers and not connected to the app.
+2. **Prepare the app** (merged, PR #18). The app saves through one interface, `model/progressStore.ts`, still to the v1 log and byte for byte as before. The only visible change is a download button on the damaged-progress page.
+3. **Build the move, unconnected** (next). The move, the move back, `npm run try-move` (which tries the move on a downloaded copy in a temporary browser) and the storage limitations below. Test interruptions, old tabs, resets and a marker that cannot be written, as when storage is full: the learner stays on the old progress and can keep saving.
 4. **The switch.** Connect the app, then add the messages, downloads, `pilot.ts` support for the new format and handling of several tabs. Measure how long a save takes on a real phone. If closing a tab could realistically lose an answer, propose the simplest fix. The phone checks must pass before public release but do not block the merge.
 
 **Which copy is the real one.** Until the marker is written, the old progress is. After that, the new one is. If anything fails before the marker, the learner keeps practising on the old progress, is offered a download, and the move is tried again the next time the app opens.
@@ -259,6 +258,7 @@ Four pull requests. Only the last one touches a learner's progress.
 - [ ] Old and new versions: a newer database version asks older tabs to reload, and events from newer rules make a tab read-only. No automatic downgrade. To undo the switch, release a prepared version that writes all answers back in the v1 format, including those given after the switch, checks them, and then removes the new copy. Reverting the code is not enough: the old app shows an error at the marker. This stops being possible once skips or imports ship, which the v1 log cannot hold.
 - [ ] Download the new format and, on any read failure, the raw stored data. Never silently replace corrupt data or load an older copy. Ask the browser to keep site data after the first completed session.
 - [ ] **Verify.** Absent data, current and unknown schema and rules versions, failed reads, quota denial, interrupted migration before and after the commit (including an old tab that appends, resets or replaces), blocked locks, simultaneous tabs, takeover, suspended tabs, delayed notifications, reset with pending data, repeated confirmations and mixed app versions. Chromium and WebKit, then a real iPhone (Safari) and Android phone (Chrome). Measure save and replay on long logs on phones against v1.
+- [ ] **Check a longer real save** before the switch reaches learners. One real save has passed `scripts/migration.ts` twice on 2026-12-24, first at 38 events and then, after more practice, at 67. No differences and no rejected times. This is still one short history: one device, used on two dates (December 19 and 24). Run the check on a save from weeks of use, and on consented downloads from other learners.
 
 #### 3C. Import, export and recovery
 
@@ -644,6 +644,7 @@ These phases preserve historical acceptance and evaluation results. Open items f
 - [x] `learner.ts`, `choices.ts`, `session.ts` and `evidence.ts` implement separate states, replay, learned distractors with visual and frequency preferences, transfer evidence and daily limits. Preserve retirement rules in Step 4 and independent-attempt safeguards in Step 1.
 - [x] `journal.ts`, `storage.ts`, `curriculum.ts` and their tests cover validation, Web Locks when available, retry after save failure and remapping obsolete lessons and vocabulary. External changes can end a session. Keep one tab on insecure phone HTTP without Web Locks. Previous curriculum replay was historically checked with `web/scripts/compat.ts`. Repeat against actual previous data for migrations.
 - [x] Reran `web/scripts/simulate.ts` for 120 days and five seeds against a 20-minute daily target. Typical, struggling and strong ladder means were 13.7, 15.2 and 12.6 minutes, longest 18.7, 22.8 and 17.1. Ease means were 13.5, 15.1 and 12.6. The adaptive comparison showed no consistent advantage. Keep the [ladder decision](learning-design.md#scheduler).
+- [ ] **Open question: a “Learn 5 more” option after the daily lessons?** A learner who finishes the day's 10 lessons and still has time must wait until tomorrow. Extra lessons would serve them, but each one adds reviews on later days, and the 10-a-day limit was simulated without extras. Before deciding, simulate the added review time, choose whether extras also raise the limit of 10 new words a day, and ask pilot learners whether they run out. Not approved or built.
 
 ### 4. Supporting algorithms
 
