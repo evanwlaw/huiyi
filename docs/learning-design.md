@@ -479,7 +479,8 @@ The home screen can download the log or reset it.
 [roadmap Step 3B](roadmap.md#3b-indexeddb-storage-migration-and-export)
 progress moves to IndexedDB in this form, so that a learner can later
 combine the history of a phone and a laptop without losing or doubling
-answers.
+answers. The database code, `model/eventStore.ts`, exists and is not yet
+connected to the app either.
 
 **Recorded events.** Each event keeps its v1 fields and gains:
 
