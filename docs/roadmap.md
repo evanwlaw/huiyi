@@ -221,11 +221,16 @@ Illustrative recorded events from two devices:
 - [x] `node scripts/migration.ts FILES` (in `web/`) checks private v1 downloads without writing anything. It confirms that each converts, keeps every event, converts identically twice and replays to the state the app shows. If times were rejected, it lists them and every changed due date, and fails on any other difference. Run it on consented exports, never check them in.
 - [x] **Review corrections (2026-12-24).** A review reproduced eight problems the tests had missed. Fixed: a repeated lesson lost readings only it taught; an early answer could still promote a card when the same offline device had moved it last, or in two copies of one v1 log; a placement hid a later failed lesson; newer skips and unknown newer kinds were not refused; times without a time zone were accepted (`parseEvents` now checks all of a file). Single-device replay is unchanged on full MVP data: 12 simulated learners over 180 days, 185,483 events, 0 differences.
 - [x] **Order under wrong clocks (2026-12-24).** `after`, chained v1 IDs and rejected times, as described above. An answer with a rejected time and no known earliest time (a device's first, or one stamped before the trusted time ahead of it) makes the cards it creates due at once without a step. Single-device replay is identical to the app's on full MVP data: 12 simulated learners over 180 days, 185,483 events, 0 differences, no times rejected. For 15,690 events, replay took a median 108 ms and the one-time conversion 328 ms (Node 24.6, Apple M4). Removing or weakening each of 32 new behaviors failed at least one test.
-- [ ] No real learner save was available. Run `scripts/migration.ts` on your own and consented downloads before 3B ships.
+- [ ] **Check a longer real save.** One real save passed `scripts/migration.ts` on 2026-12-24: 38 events over five days on one device, no rejected times. Run it on a longer save, and on consented downloads, before 3B ships.
 
 #### 3B. IndexedDB storage, migration and export
 
 **Open.** Replaces the v1 localStorage log with recorded events in IndexedDB.
+
+Two pull requests:
+
+1. **The new storage**, `model/eventStore.ts`, tested in real browsers and not connected to the app.
+2. **The switch.** Move v1 progress over, connect the app, and handle several tabs, failed saves, damaged data and downloads.
 
 - [ ] An asynchronous store with an IndexedDB implementation and an in-memory one for unit tests. No new dependency. The journal keeps saving in the background: `record` adds events to pending at once, and a failed save keeps them pending with the existing error and download. A tab killed in the milliseconds before a save commits can lose that answer, unlike today's synchronous write.
 - [ ] Decide what migration does when `checkMigration` fails. The known case is a lesson saved twice by two tabs in a browser without Web Locks, the second time failed: today's app keeps the first due date, and replay counts a miss.
@@ -236,9 +241,7 @@ Illustrative recorded events from two devices:
 - [ ] **Migration** runs once, under the writer lock, while an older tab holding the lock blocks it. In one transaction it writes the converted events, the raw v1 text and its hash, verifies that replay matches (`model/migrationCheck.ts`, which allows only due dates changed by rejected times), then replaces the v1 key with a marker object. Old builds reject the marker and stop saving. **Revised:** this copies at startup, replacing the earlier "no startup rewrite" rule. The raw v1 text stays available as a download.
 - [ ] **Interrupted migration.** If an older tab changes the v1 history between the IndexedDB commit and the marker, compare it with the copied text by log identity and prefix. Answers appended to the same log merge in by their v1 IDs. A reset (an empty array) or a replaced history (a different first event) is the learner's latest decision: retire the migrated generation, delete its copied events and raw text, and migrate what the v1 key now holds as a new generation. An old build's reset writes an empty array without reading, even over the marker: treat that as a reset too. Never resurrect deleted progress. Any other change, such as a shorter log with the same first event, stops and asks for recovery without writing.
 - [ ] Old and new versions: a newer database version asks older tabs to reload, and events from newer rules make a tab read-only. Rollback is only to a build that reads the new store. No automatic downgrade.
-- [ ] When the same device and sequence arrive with a different event ID (copied browser storage), keep both and switch this store to a new device ID for future events.
 - [ ] Download the new format and, on any read failure, the raw stored data. Never silently replace corrupt data or load an older copy. Ask the browser to keep site data after the first completed session.
-- [ ] `exposure.ts` (`recentExposure`) stops at the first event older than 30 minutes, which assumes time order. Make it hold for merged logs whose times are out of order.
 - [ ] **Verify.** Absent data, current and unknown schema and rules versions, failed reads, quota denial, interrupted migration before and after the commit (including an old tab that appends, resets or replaces), blocked locks, simultaneous tabs, takeover, suspended tabs, delayed notifications, reset with pending data, repeated confirmations and mixed app versions. Chromium and WebKit, then a real iPhone (Safari) and Android phone (Chrome). Measure save and replay on long logs on phones against v1.
 
 #### 3C. Import, export and recovery
@@ -248,6 +251,8 @@ Illustrative recorded events from two devices:
 - [ ] Implement the generation table above with a preview: new and duplicate events, date range, lessons and words. Validate the whole file before writing anything.
 - [ ] **Make replay of unsynced histories fast before import ships.** Two devices that never synced, with 31,233 events, took 16 s to replay on an Apple M4, and three with 46,918 took 31 s: `history.ts` (`knownOrder`) searches back through the history for each early answer. Stopping at the oldest event looked for cut this to 4 s and 7 s in a trial, which is not enough. One device's history (15,626 events) takes 0.2 s.
 - [ ] `pilot.ts` reads both formats and takes first attempts from replay, not the raw `first` flag. Two devices can record a first attempt at the same word.
+- [ ] When the same device and sequence arrive with a different event ID (copied browser storage), keep both and switch this store to a new device ID for future events.
+- [ ] `exposure.ts` (`recentExposure`) stops at the first event older than 30 minutes, which assumes time order. Make it hold for merged logs whose times are out of order.
 - [ ] **Verify** every row of both tables, importing the same file twice, a v1 download of a migrated log, a pre-reset backup, an unrelated file, explicit recovery from a backup, truncated JSON, invalid fields, duplicate targets and orphaned readings.
 
 #### 3D. Reversible skips and optional Quick Check
