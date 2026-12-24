@@ -37,7 +37,8 @@ Tests: `pytest` for the pipeline. In `web/`, `npm test` runs the learning
 logic tests and `npm run e2e` runs the browser tests; the first time, run
 `npx playwright install chromium`. `npm run e2e:webkit` runs them in
 WebKit, Safari's engine (first run `npx playwright install webkit`),
-`npm run e2e:store` tests the new progress storage in both, and
+`npm run e2e:store` tests the new progress storage, and moving
+progress to it, in both, and
 `npm run ui-pinyin` checks the interface's pinyin against the dictionary.
 
 GitHub Actions runs `pytest`, `npm test`, the TypeScript check and the storage

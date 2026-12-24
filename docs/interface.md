@@ -532,7 +532,7 @@ and exercise the real lesson data.
 | `npm test` and `npm run ui-pinyin` | Templates, alternatives for single-character collisions, dictionary readings, preferences, shortcut matching and learning logic |
 | `npm run e2e` | Chromium learning flows, placement, replay, focus, rapid keys and aliases, opt-out, composition events, menu and help, resume state, search history, credits, theme assets and responsive layout |
 | `npm run e2e:webkit` | iPhone 13 emulation and the design suite in desktop WebKit |
-| `npm run e2e:store` | The IndexedDB progress storage, not yet used by the app, in desktop Chromium and WebKit. Needs no lesson data. |
+| `npm run e2e:store` | The IndexedDB progress storage and moving progress to it and back, not yet used by the app, in desktop Chromium and WebKit. Needs no lesson data. |
 | Visual checks | Inspect all card types and compare Hanzi positions before and after reveal. Check 320, 390, 519, 520, 767, 768, 900, 1,179, 1,180, 1,440 and 1,920 px in both themes, all three languages and both pinyin positions. |
 | Accessibility | Check heading structure, visible keyboard focus, contrast, reduced motion, screen reader names and isolation of the active assessment, including the philosophy panel and help. |
 
