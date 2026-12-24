@@ -125,6 +125,30 @@ function increment(counts: Map<string, number>, key: string): void {
   counts.set(key, (counts.get(key) ?? 0) + 1)
 }
 
+type LessonEvent = Extract<LearnerEvent, { kind: 'lesson' }>
+
+/** A lesson's quick check: 3 days later, or for a placed lesson `check_in_days` later. */
+function quickCheck(event: LessonEvent, scheduler: Scheduler): CardState {
+  const time = Date.parse(event.at)
+  const card = scheduler.atStep(QUICK_CHECK_STEP, time)
+  return event.recognition === 'placed' && event.check_in_days !== undefined ? { ...card, due: time + event.check_in_days * DAY_MS } : card
+}
+
+/** A state and a lesson in; the readings it teaches that are not yet introduced are, each with its choose card. */
+export function introduceReadings(state: LearnerState, event: LessonEvent, scheduler: Scheduler = LADDER): void {
+  for (const reading of event.readings) {
+    if (!state.introduced.has(reading)) state.introduced.set(reading, event.lesson)
+    const [character, pinyin] = reading.split('|')
+    const choose = cardKey('choose', character, pinyin)
+    if (!state.cards.has(choose)) state.cards.set(choose, event.recognition === 'placed' ? quickCheck(event, scheduler) : scheduler.atStep(0, Date.parse(event.at)))
+  }
+}
+
+/** A state and a lesson in; the lesson counted among its day's new lessons. */
+export function countLesson(state: LearnerState, event: LessonEvent & { localDate?: string }): void {
+  increment(state.lessonsByDay, eventDay(event))
+}
+
 /**
  * A state and one event in; the state updated in place.
  *
@@ -146,22 +170,13 @@ export function applyEvent(state: LearnerState, event: LearnerEvent & { localDat
   const time = Date.parse(event.at)
   if (event.kind === 'lesson') {
     const placed = event.recognition === 'placed'
-    const quickCheck = (): CardState => {
-      const card = scheduler.atStep(QUICK_CHECK_STEP, time)
-      return placed && event.check_in_days !== undefined ? { ...card, due: time + event.check_in_days * DAY_MS } : card
-    }
     state.lessons.set(event.lesson, event.recognition)
-    for (const reading of event.readings) {
-      if (!state.introduced.has(reading)) state.introduced.set(reading, event.lesson)
-      const [character, pinyin] = reading.split('|')
-      const choose = cardKey('choose', character, pinyin)
-      if (!state.cards.has(choose)) state.cards.set(choose, placed ? quickCheck() : scheduler.atStep(0, time))
-    }
+    introduceReadings(state, event, scheduler)
     const key = cardKey('read', event.word, event.pinyin)
     if (!state.cards.has(key)) {
-      state.cards.set(key, event.recognition === 'read_correct' || placed ? quickCheck() : scheduler.learning(time))
+      state.cards.set(key, event.recognition === 'read_correct' || placed ? quickCheck(event, scheduler) : scheduler.learning(time))
     }
-    if (!placed) increment(state.lessonsByDay, eventDay(event))
+    if (!placed) countLesson(state, event)
   } else if (event.kind === 'vocab') {
     state.vocabulary.set(wordKey(event.word, event.pinyin), event.answer)
     const key = cardKey('meaning', event.word, event.pinyin)

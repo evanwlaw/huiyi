@@ -3,25 +3,38 @@
 //
 // The same set of events gives the same order and the same state, whatever
 // order the events arrived in and however often each arrived. One device's
-// events replay exactly as the app replays its log today; three rules apply
-// only where two devices did overlapping work offline:
+// events replay as the app replays its log today; four rules apply where two
+// devices did overlapping work offline:
 //
 //   1. A lesson counts once. If two devices both taught (or placed) 不, the
-//      later one changes nothing.
-//   2. Only the earliest attempt at an unlocked word is a first attempt. If
+//      later one adds only readings the earlier one did not teach, as when
+//      the devices had different versions of the curriculum.
+//   2. A failed lesson overrides an earlier placement. If placement found 不
+//      readable and a later lesson was "read wrong" or "not yet", that is a
+//      miss at the time it happened, and the lesson counts for that day.
+//   3. Only the earliest attempt at an unlocked word is a first attempt. If
 //      both devices tried 不是 for the first time, the later try is an
 //      ordinary review: transfer evidence is counted once.
-//   3. "Got it" or "Close" does not move a card again that is not yet due,
-//      when its last change came from another device. Two successes on the
-//      same day promote 不是 once, not twice. A miss always counts.
+//   4. "Got it" or "Close" does not move a card that is not yet due. Two
+//      successes on the same day promote 不是 once, not twice. A miss always
+//      counts.
 //
-// A device never asks a card before it is due, so rules 1-3 never apply to
-// one device's own events (merge.test.ts checks simulated learners).
+// The app asks a card only once it is due by the device's clock, so an early
+// answer normally means its device had not seen another's review, whichever
+// device moved the card last. One device's own events are unaffected
+// (merge.test.ts checks simulated learners), with three exceptions: rule 2;
+// two tabs that saved overlapping work; and a clock set back during a
+// session, which can stamp an answer just before its card was due. That
+// answer is ignored, so the card stays due and is asked again.
+//
+// Known limitation: `primed` is what the recording device knew. A lesson on
+// the phone that showed 不是 does not mark an answer given minutes later on
+// an offline laptop, which counts as unaided.
 
-import { applyEvent, cardKey, emptyState, wordKey, type LearnerEvent, type LearnerState } from './learner.ts'
+import { applyEvent, cardKey, countLesson, emptyState, introduceReadings, wordKey, type LearnerState, type Recognition } from './learner.ts'
 import { reconcile } from './curriculum.ts'
 import { LADDER, type Scheduler } from './scheduler.ts'
-import { canonicalJson, isLearning, RULES_VERSION, type LearningEvent, type ProgressEvent } from './events.ts'
+import { canonicalJson, isLearning, requireKnownRules, type LearningEvent, type ProgressEvent } from './events.ts'
 import type { AppData } from './types.ts'
 
 /**
@@ -105,54 +118,36 @@ export function activeSkips(events: readonly ProgressEvent[]): Map<string, strin
   return active
 }
 
-/** The cards an event can create or move. */
-function cardsOf(event: LearnerEvent): string[] {
-  if (event.kind === 'lesson') {
-    const readings = event.readings.map((reading) => {
-      const [character, pinyin] = reading.split('|')
-      return cardKey('choose', character, pinyin)
-    })
-    return [cardKey('read', event.word, event.pinyin), ...readings]
-  }
-  if (event.kind === 'vocab') return [cardKey('meaning', event.word, event.pinyin)]
-  return [cardKey(event.card, event.word, event.pinyin)]
-}
-
-/** What replay remembers between events for rules 1-3. */
-interface Seen {
-  lessons: Set<string> // wordKey of lesson anchors applied
-  changedBy: Map<string, string> // cardKey -> device whose event last created or moved it
-}
-
 /**
- * The state, one event (in replay order), what replay has seen and the
- * scheduler in; the state updated in place by the event and rules 1-3.
- * Raises an Error for an event recorded under rules this version does not
- * have: applying it by other rules would give wrong dates.
+ * The state, one event (in replay order), how each lesson anchor (wordKey)
+ * was first recorded or has failed since, and the scheduler in; the state
+ * and `lessons` updated in place by the event and rules 1-4.
  */
-function applyRecorded(state: LearnerState, event: LearningEvent, seen: Seen, scheduler: Scheduler): void {
-  const rules = event.rulesVersion ?? 1
-  if (rules > RULES_VERSION) {
-    throw new Error(`This progress was recorded by a newer version of HUIYI (rules ${rules}). Update the app to continue.`)
-  }
-  let applied: LearnerEvent = event
+function applyRecorded(state: LearnerState, event: LearningEvent, lessons: Map<string, Recognition>, scheduler: Scheduler): void {
   if (event.kind === 'lesson') {
     const anchor = wordKey(event.word, event.pinyin)
-    if (seen.lessons.has(anchor)) return // rule 1
-    seen.lessons.add(anchor)
+    const earlier = lessons.get(anchor)
+    if (earlier !== undefined) {
+      introduceReadings(state, event, scheduler) // rule 1
+      if (earlier !== 'placed' || (event.recognition !== 'read_wrong' && event.recognition !== 'not_yet')) return
+      // rule 2: the placement was wrong, and this is the first time the lesson was taught
+      const key = cardKey('read', event.word, event.pinyin)
+      state.cards.set(key, scheduler.next(state.cards.get(key)!, 'missed', Date.parse(event.at)))
+      state.lessons.set(event.lesson, event.recognition)
+      countLesson(state, event)
+      lessons.set(anchor, event.recognition)
+      return
+    }
+    lessons.set(anchor, event.recognition)
   } else if (event.kind === 'review') {
-    const key = cardKey(event.card, event.word, event.pinyin)
-    const card = state.cards.get(key)
-    if (event.first && card) applied = { ...event, first: false } // rule 2
-    const early = card !== undefined && card.step >= 0 && card.due > Date.parse(event.at)
-    if (early && event.answer !== 'missed' && seen.changedBy.get(key) !== event.device) return // rule 3
+    const card = state.cards.get(cardKey(event.card, event.word, event.pinyin))
+    if (card && card.step >= 0 && card.due > Date.parse(event.at) && event.answer !== 'missed') return // rule 4
+    if (event.first && card) {
+      applyEvent(state, { ...event, first: false }, scheduler) // rule 3
+      return
+    }
   }
-  const keys = cardsOf(applied)
-  const before = keys.map((key) => state.cards.get(key))
-  applyEvent(state, applied, scheduler)
-  keys.forEach((key, index) => {
-    if (state.cards.get(key) !== before[index]) seen.changedBy.set(key, event.device)
-  })
+  applyEvent(state, event, scheduler)
 }
 
 export interface Replayed {
@@ -165,14 +160,17 @@ export interface Replayed {
  * Recorded events (any order, repeats allowed), the current data and the
  * scheduler in; the learner's state, the replayed log and the skipped words.
  * The state depends only on which events there are, the curriculum and the
- * rules each was recorded under.
+ * rules each was recorded under. Raises an Error if any event, of whatever
+ * kind, was recorded under rules this version does not have: applying it by
+ * other rules, or ignoring it, would give a wrong state.
  */
 export function replayEvents(events: readonly ProgressEvent[], data: AppData, scheduler: Scheduler = LADDER): Replayed {
+  events.forEach(requireKnownRules)
   const ordered = replayOrder(combine(events))
   // reconcile keeps every field of an event; it only rematches lessons.
   const log = reconcile(ordered.filter(isLearning), data) as LearningEvent[]
   const state = emptyState()
-  const seen: Seen = { lessons: new Set(), changedBy: new Map() }
-  for (const event of log) applyRecorded(state, event, seen, scheduler)
+  const lessons = new Map<string, Recognition>()
+  for (const event of log) applyRecorded(state, event, lessons, scheduler)
   return { state, log, skipped: activeSkips(ordered) }
 }

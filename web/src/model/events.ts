@@ -67,6 +67,34 @@ export function isLocalDate(value: unknown): value is string {
 export const isLearning = (event: ProgressEvent): event is LearningEvent =>
   event.kind === 'lesson' || event.kind === 'vocab' || event.kind === 'review'
 
+/** Anything in; true if it is a time exactly as the app writes it, in UTC: "2027-03-01T10:00:00.000Z". Without a zone, it would be a different moment on each device. */
+function isUtcTime(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const time = Date.parse(value)
+  return !Number.isNaN(time) && new Date(time).toISOString() === value
+}
+
+/** Anything in; raises an Error if it is an event recorded under rules this version does not have. */
+export function requireKnownRules(value: unknown): void {
+  const rules = (value as { rulesVersion?: unknown } | null | undefined)?.rulesVersion
+  if (typeof rules === 'number' && Number.isSafeInteger(rules) && rules > RULES_VERSION) {
+    throw new Error(`This progress was recorded by a newer version of HUIYI (rules ${rules}). Update the app to continue.`)
+  }
+}
+
+/**
+ * Parsed JSON in; the recorded events out. Raises an Error if any was
+ * recorded by a newer version (checked first: its kinds and fields may be
+ * unknown here without being damaged) or if anything is malformed.
+ */
+export function parseEvents(value: unknown): ProgressEvent[] {
+  if (Array.isArray(value)) {
+    value.forEach(requireKnownRules)
+    if (value.every(isProgressEvent)) return value
+  }
+  throw new Error('The progress is not in the expected format.')
+}
+
 /** Anything in; true if it is a recorded event that replay can use, from this or an earlier version. */
 export function isProgressEvent(value: unknown): value is ProgressEvent {
   if (typeof value !== 'object' || value === null) return false
@@ -74,9 +102,9 @@ export function isProgressEvent(value: unknown): value is ProgressEvent {
   if (!isId(event.id) || !isId(event.device)) return false
   if (!Number.isSafeInteger(event.sequence) || (event.sequence as number) < 1) return false
   if (event.localDate !== undefined && !isLocalDate(event.localDate)) return false
-  if (event.rulesVersion !== undefined && (!Number.isSafeInteger(event.rulesVersion) || (event.rulesVersion as number) < 1)) return false
+  if (event.rulesVersion !== undefined && (!Number.isSafeInteger(event.rulesVersion) || (event.rulesVersion as number) < 1 || (event.rulesVersion as number) > RULES_VERSION)) return false
+  if (!isUtcTime(event.at)) return false
   if (event.kind === 'skip' || event.kind === 'restore') {
-    if (typeof event.at !== 'string' || Number.isNaN(Date.parse(event.at))) return false
     if (!isWord(event.word) || !isWordPinyin(event.pinyin)) return false
     return event.kind === 'skip' || (Array.isArray(event.skips) && event.skips.length > 0 && event.skips.every(isId))
   }

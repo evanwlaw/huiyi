@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { loadData } from './data.ts'
 import { reconcile } from '../src/model/curriculum.ts'
-import { legacyEvents } from '../src/model/events.ts'
+import { isProgressEvent, legacyEvents } from '../src/model/events.ts'
 import { replay } from '../src/model/learner.ts'
 import { replayEvents } from '../src/model/merge.ts'
 import { parseLog } from '../src/model/storage.ts'
@@ -28,7 +28,8 @@ for (const file of files) {
   const same = isDeepStrictEqual(replayEvents(events, data).state, replay(reconcile(log, data)))
   const again = JSON.stringify(await legacyEvents(log)) === JSON.stringify(events)
   const distinct = new Set(events.map((event) => event.id)).size
-  console.log(`${file.split('/').pop()}: ${log.length} events, ${distinct} distinct IDs, same state: ${same ? 'yes' : 'NO'}, identical when converted again: ${again ? 'yes' : 'NO'}`)
-  if (!same || !again || distinct !== log.length) failed = true
+  const valid = events.every(isProgressEvent)
+  console.log(`${file.split('/').pop()}: ${log.length} events, ${distinct} distinct IDs, same state: ${same ? 'yes' : 'NO'}, identical when converted again: ${again ? 'yes' : 'NO'}, valid: ${valid ? 'yes' : 'NO'}`)
+  if (!same || !again || !valid || distinct !== log.length) failed = true
 }
 if (failed) process.exit(1)
