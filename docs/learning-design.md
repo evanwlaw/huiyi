@@ -489,10 +489,12 @@ answers.
 - `localDate`, the learner's calendar day when it was recorded, used for
   daily counts instead of recomputing the day from `at`;
 - `rulesVersion`, the replay rules it was recorded under (absent means 1).
-  A newer version than the app knows stops replay with a request to
-  update the app.
+  An event of any kind from a newer version than the app knows stops
+  replay with a request to update the app.
 
-`at` is the device clock exactly as recorded, never adjusted.
+`at` is the device clock exactly as recorded, never adjusted, and always
+in UTC (`2027-03-01T10:00:00.000Z`): a time without a zone would mean a
+different moment on each device.
 
 **v1 logs.** An old log gets deterministic IDs instead of random ones:
 the log's identity is a hash of its first event, and each event's ID
@@ -512,19 +514,38 @@ device whose clock jumped backwards therefore never has its own events
 reordered, and every input gives exactly one order.
 
 **Rules for overlapping work.** A learner who studies on one device at a
-time replays exactly as before. These rules only change the result when
-two devices worked offline on the same cards:
+time replays exactly as before. These rules change the result when two devices
+worked offline on the same cards. On one device they can apply in three
+cases: a failed lesson after a placement (rule 2), two tabs that saved
+overlapping work, and a clock set back during a session. In the last case
+a correct answer can be stamped just before its card was due. Rule 4 then
+ignores it, so the card stays due and is asked again:
 
 1. **A lesson counts once.** If both devices studied lesson 7, the
-   second completion adds no new cards.
-2. **Only the earliest first attempt is first.** A later "first" answer
+   second completion adds nothing, unless it taught readings the first
+   did not, as when the devices had different versions of the lesson.
+   Those readings are introduced, each with its choice card.
+2. **A failed lesson overrides an earlier placement.** If placement
+   found 不 readable and a later lesson was "read wrong" or "not yet",
+   that is a miss at the time it happened: the word is relearned and
+   back the next day instead of waiting for its quick check. The lesson
+   counts for that day. Choice cards keep their dates.
+3. **Only the earliest first attempt is first.** A later "first" answer
    on a card that already exists becomes an ordinary review, so pilot
    first-attempt figures are not inflated.
-3. **Early correct answers from another device are ignored.** If the
-   phone moved 不是 to 35 days and the laptop, not knowing, answers it
-   correctly before it is due, the laptop's answer does not promote it
-   again to 80 days. A miss always counts, so a forgotten word is never
-   hidden.
+4. **Correct answers before the due date are ignored.** The app asks a
+   card only once it is due by the device's clock, so an early answer
+   normally means the device had not seen another's review. If the phone
+   moved 不是 to 35 days and the laptop, not knowing, answers it correctly
+   before it is due, the laptop's answer does not promote it again to 80
+   days. A missed review always counts. A failed lesson counts only after
+   a placement: if one device had already taught the word, "not yet" in a
+   repeat of the lesson on another changes nothing (rule 1).
+
+**Known limitation.** Whether an answer was unaided is what the recording
+device knew. If the phone teaches 不, whose examples show 不是 with its
+pinyin, and the learner reads 不是 minutes later on an offline laptop, the
+answer still counts as unaided.
 
 Clocks can still invert cause and effect: a relearning answer on a
 device whose clock is a few minutes slow can sort before the miss it

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { canonicalJson, isLocalDate, isProgressEvent, legacyEvents, legacyLine, recordEvents, RULES_VERSION } from './events.ts'
+import { canonicalJson, isLocalDate, isProgressEvent, legacyEvents, legacyLine, parseEvents, recordEvents, RULES_VERSION } from './events.ts'
 import { eventDay, type LearnerEvent } from './learner.ts'
 import { lessonEvent, readEvent, START, vocabEvent } from './testing.ts'
 
@@ -81,6 +81,24 @@ describe('validating recorded events', () => {
       [],
     ]
     for (const event of damaged) expect(isProgressEvent(event)).toBe(false)
+  })
+
+  it('accepts only the exact UTC times the app writes: others mean different moments in different time zones', () => {
+    for (const at of ['2027-03-01 10:00', '2027-03-01T10:00:00', '2027-03-01T10:00:00-05:00', '2027-03-01', '1', '', 'soon', 0]) {
+      expect(isProgressEvent({ ...valid, at })).toBe(false)
+      expect(isProgressEvent({ ...skip, at })).toBe(false)
+    }
+  })
+
+  it('tells progress from a newer version apart from damaged progress, whatever its kind', () => {
+    const newer = RULES_VERSION + 1
+    expect(parseEvents([valid, skip])).toEqual([valid, skip])
+    for (const event of [{ ...valid, rulesVersion: newer }, { ...skip, rulesVersion: newer }, { ...skip, kind: 'introduction', rulesVersion: newer }]) {
+      expect(isProgressEvent(event)).toBe(false)
+      expect(() => parseEvents([valid, event])).toThrow('newer version of HUIYI')
+    }
+    expect(() => parseEvents([valid, { ...skip, kind: 'introduction' }])).toThrow('not in the expected format')
+    expect(() => parseEvents('[]')).toThrow('not in the expected format')
   })
 
   it('knows a real date from an impossible one', () => {

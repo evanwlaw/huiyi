@@ -274,6 +274,131 @@ describe('two devices studying offline at once', () => {
   })
 })
 
+describe('overlapping work: cases found in the Step 3A review', () => {
+  const days = (count: number) => count * 24 * 60
+  const dueDay = (state: LearnerState, word: string) => (readCard(state, word)!.due - START) / DAY_MS
+
+  it('a repeated lesson adds the readings the first one did not teach, and counts once', () => {
+    // 一个 taught by an earlier curriculum with 一 only, then by a later one with 一 and 个.
+    const full = DATA.lessons.find((each) => each.word === '一个')!
+    const partial = on('A', 1, 0, { ...lessonRecord(full, 'not_yet'), readings: ['一|yi1'] })
+    const whole = on('B', 1, days(1), lessonRecord(full, 'read_correct'))
+    const before = stateOf([partial])
+    const state = stateOf([whole, partial])
+    expect([...state.introduced.keys()]).toEqual(['一|yi1', '个|ge4'])
+    expect(state.cards.get(cardKey('choose', '个', 'ge4'))!.due).toBe(START + 2 * DAY_MS) // a day after it was taught
+    expect(state.cards.get(cardKey('choose', '一', 'yi1'))).toEqual(before.cards.get(cardKey('choose', '一', 'yi1')))
+    expect(readCard(state, '一个')).toEqual(readCard(before, '一个'))
+    expect(state.lessons).toEqual(before.lessons)
+    expect(state.lessonsByDay).toEqual(before.lessonsByDay)
+  })
+
+  it('a second early answer from the same offline device does not promote a card either', () => {
+    // Due on day 1. A answers on day 1; B, which has not seen that, on days 4 and 7.
+    const events = [
+      on('A', 1, 0, read('不是', 'missed', true)), on('A', 2, 1, read('不是', 'got')),
+      on('A', 3, days(1) + 10, read('不是', 'got')), // due day 4
+      on('B', 1, days(4) + 20, read('不是', 'got')), // due then: day 11
+    ]
+    const early = on('B', 2, days(7) + 30, read('不是', 'got'))
+    const expected = readCard(stateOf(events), '不是')!
+    expect(LADDER_DAYS[expected.step]).toBe(7)
+    expect(readCard(stateOf([...events, early]), '不是')).toEqual(expected)
+  })
+
+  it('two copies of one v1 log that each answered a card on the same day promote it once', async () => {
+    const at = (day: number, minutes = 0) => new Date(START + day * DAY_MS + minutes * MINUTE).toISOString()
+    const shared = [[0, 'got', true], [3, 'got', false], [10, 'got', false]].map(([day, answer, first]) => ({ at: at(day as number), ...read('不是', answer as Grade, first as boolean) }) as LearnerEvent)
+    const copies = await Promise.all([0, 60].map((minutes) => legacyEvents([...shared, { at: at(26, minutes), ...read('不是', 'got') } as LearnerEvent])))
+    expect(LADDER_DAYS[readCard(stateOf(copies.flat()), '不是')!.step]).toBe(35)
+  })
+
+  it('devices that ask a card only when it looks due to them never promote it before it is due', () => {
+    // The expected card is worked out here day by day, without merge.ts.
+    for (let seed = 1; seed <= 60; seed++) {
+      const chance = random(seed)
+      const views = { A: { step: 1, due: 3 }, B: { step: 1, due: 3 } }
+      const expected = { step: 1, due: 3 }
+      const events = [on('A', 1, 0, read('不是', 'got', true))]
+      const sequence = { A: 1, B: 0 }
+      const answer = (card: { step: number; due: number }, day: number) => {
+        card.step = Math.min(card.step + 1, LADDER_DAYS.length - 1)
+        card.due = day + LADDER_DAYS[card.step]
+      }
+      for (let day = 1; day <= 120; day++) {
+        for (const device of ['A', 'B'] as const) {
+          if (views[device].due > day || chance() < 0.6) continue
+          events.push(on(device, ++sequence[device], days(day), read('不是', 'got')))
+          answer(views[device], day)
+          if (day >= expected.due) answer(expected, day)
+        }
+      }
+      const state = stateOf(arrival(events, seed))
+      expect({ step: readCard(state, '不是')!.step, due: dueDay(state, '不是') }).toEqual(expected)
+    }
+  })
+
+  it('an early "Close" does not put a card off, and an early miss still counts', () => {
+    const learned = on('A', 1, 0, read('不是', 'got', true)) // due day 3
+    expect(readCard(stateOf([learned, on('B', 1, days(2), read('不是', 'close'))]), '不是')).toEqual(readCard(stateOf([learned]), '不是'))
+    expect(readCard(stateOf([learned, on('B', 1, days(2), read('不是', 'missed'))]), '不是')!.step).toBe(-1)
+  })
+
+  it('meaning and choice cards are not promoted early either', () => {
+    const choose = (answer: Grade): UnrecordedEvent => ({ kind: 'review', card: 'choose', word: '不', pinyin: 'bu4', answer, first: false })
+    const meaning = (answer: Grade): UnrecordedEvent => ({ kind: 'review', card: 'meaning', word: '不是', pinyin: pinyinOf('不是'), answer, first: false })
+    const learned = [on('A', 1, 0, lesson(7)), on('A', 2, 0, { kind: 'vocab', word: '不是', pinyin: pinyinOf('不是'), answer: 'new' })]
+    for (const [card, key] of [[choose, cardKey('choose', '不', 'bu4')], [meaning, cardKey('meaning', '不是', pinyinOf('不是'))]] as const) {
+      const once = stateOf([...learned, on('A', 3, days(1), card('got'))]).cards.get(key)!
+      expect(LADDER_DAYS[once.step]).toBe(3)
+      expect(stateOf([...learned, on('A', 3, days(1), card('got')), on('B', 1, days(1) + 60, card('got'))]).cards.get(key)).toEqual(once)
+    }
+  })
+
+  it('accepted exception: a clock set back during a session can make a due card look early, so it is asked again', () => {
+    // Due day 3. The session opens then, the clock goes back 10 minutes, and the answer is stamped before the due time.
+    const events = [on('A', 1, 0, read('不是', 'got', true)), on('A', 2, days(3) - 5, read('不是', 'got'))]
+    expect(dueDay(stateOf(events), '不是')).toBe(3) // still due: asked again, never put off
+    expect(LADDER_DAYS[readCard(current(events), '不是')!.step]).toBe(7) // as the app replays it today
+  })
+
+  describe('a failed lesson after a placement', () => {
+    const placed = on('A', 1, 0, { ...lesson(7, 'placed'), check_in_days: 14 } as UnrecordedEvent)
+
+    for (const recognition of ['read_wrong', 'not_yet'] as const) {
+      it(`${recognition} counts as a miss when it happened, and the relearned card is due the next day`, () => {
+        const failed = on('B', 1, 60, lesson(7, recognition))
+        const missed = stateOf([failed, placed])
+        expect(readCard(missed, '不')).toEqual({ step: -1, due: START + HOUR, reviews: 1, lapses: 1 })
+        expect(missed.lessons.get(7)).toBe(recognition)
+        expect([...missed.lessonsByDay.values()]).toEqual([1]) // the placement did not count; the lesson does
+        expect(dueDay(stateOf([placed, failed, on('B', 2, 60, read('不', 'got'))]), '不')).toBeCloseTo(1 + 1 / 24)
+      })
+    }
+
+    it('later correct reviews on either device still move the card up', () => {
+      const events = [placed, on('B', 1, 60, lesson(7, 'read_wrong')), on('B', 2, 61, read('不', 'got')), on('A', 2, days(2), read('不', 'got'))]
+      expect(LADDER_DAYS[readCard(stateOf(events), '不')!.step]).toBe(3)
+    })
+
+    it('changes nothing when the lesson was read correctly, or came before the placement', () => {
+      const reference = readCard(stateOf([placed]), '不')
+      expect(readCard(stateOf([placed, on('B', 1, 60, lesson(7, 'read_correct'))]), '不')).toEqual(reference)
+      const failed = on('B', 1, -60, lesson(7, 'read_wrong'))
+      expect(stateOf([placed, failed])).toEqual(stateOf([failed]))
+    })
+
+    it('counts once if the lesson then failed on a third device too: a lesson counts once', () => {
+      const failed = [placed, on('B', 1, 60, lesson(7, 'read_wrong')), on('B', 2, 61, read('不', 'got'))]
+      expect(stateOf([...failed, on('C', 1, 120, lesson(7, 'not_yet'))])).toEqual(stateOf(failed))
+    })
+
+    it('also applies on one device', () => {
+      expect(readCard(stateOf([placed, on('A', 2, 60, lesson(7, 'not_yet'))]), '不')!.step).toBe(-1)
+    })
+  })
+})
+
 describe('clocks and causal order', () => {
   // A misses 不是 and syncs; B sees the miss and relearns it. The real order is miss, then success.
   const shared = [on('phone', 1, 0, read('不是', 'got', true)), on('phone', 2, 3 * 24 * 60 + 10, read('不是', 'got'))]
@@ -338,6 +463,12 @@ describe('rules versions', () => {
   it('refuses to replay an event recorded under newer rules rather than give it wrong dates', () => {
     const newer = { ...on('A', 1, 0, read('不是', 'got', true)), rulesVersion: RULES_VERSION + 1 }
     expect(() => stateOf([newer])).toThrow('newer version of HUIYI')
+  })
+
+  it('refuses newer skips and kinds this version does not know, which would otherwise be applied or ignored', () => {
+    const skip = { ...on('A', 1, 0, { kind: 'skip', word: '他', pinyin: 'ta1' }), rulesVersion: RULES_VERSION + 1 }
+    const unknown = { ...skip, kind: 'introduction' } as unknown as ProgressEvent
+    for (const event of [skip, unknown]) expect(() => stateOf([event])).toThrow('newer version of HUIYI')
   })
 })
 
