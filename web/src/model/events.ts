@@ -179,9 +179,9 @@ async function sha256(text: string): Promise<string> {
 
 /**
  * A v1 log (the array saved before this format) in; its identity, from its
- * first event, or null if empty. Used as the device of its events, and in
- * 3B as the generation of a migrated history, so a download of the same log
- * is recognized as the same history.
+ * first event, or null if empty. Used as the device of its events, and kept
+ * beside a migrated history (eventStore.ts, Copied), so a download of the
+ * same log is recognized as the same history.
  */
 export async function legacyLine(log: readonly LearnerEvent[]): Promise<string | null> {
   return log.length === 0 ? null : `v1-${(await sha256(canonicalJson(log[0]))).slice(0, 32)}`
