@@ -39,6 +39,9 @@ logic tests and `npm run e2e` runs the browser tests; the first time, run
 WebKit, Safari's engine (first run `npx playwright install webkit`), and
 `npm run ui-pinyin` checks the interface's pinyin against the dictionary.
 
+GitHub Actions runs `pytest`, `npm test` and the TypeScript check on every pull
+request. It does not run the browser tests, which need the generated lesson data.
+
 Evaluations, each described in the [learning
 design](docs/learning-design.md):
 
