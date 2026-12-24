@@ -14,6 +14,7 @@
     "pilot": "node scripts/pilot.ts",
     "e2e:webkit": "playwright test --config playwright.webkit.config.ts",
     "e2e:store": "playwright test --config playwright.store.config.ts",
+    "try-move": "node scripts/try-move.ts",
     "ui-pinyin": "node scripts/ui-pinyin.ts"
   },
   "dependencies": {

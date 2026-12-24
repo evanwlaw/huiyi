@@ -155,6 +155,34 @@ test.describe('saving', () => {
     expect(await page.evaluate(() => lib.reason(store.save([{ ...lib.answer('不是', 0), pinyin: 'bushi' }], opened.about.generation)))).toBe('invalid')
     expect(await page.evaluate(async () => (await store.load()).events.length)).toBe(0)
   })
+
+  test('an answer with no ID is invalid, not something to try again', async ({ page }) => {
+    await tab(page)
+    expect(await page.evaluate(() => { const { id: _id, ...answer } = lib.answer('不是', 0); return lib.reason(store.save([answer], opened.about.generation)) })).toBe('invalid')
+  })
+
+  test('the same answer with its fields in another order is the same answer', async ({ page }) => {
+    await tab(page)
+    const count = await page.evaluate(async () => {
+      const answer = lib.answer('不是', 0)
+      await store.save([answer], opened.about.generation)
+      await store.save([Object.fromEntries(Object.entries(answer).reverse())], opened.about.generation)
+      return (await store.load()).events.length
+    })
+    expect(count).toBe(1)
+  })
+
+  test('changing the list after calling save does not change what is saved', async ({ page }) => {
+    await tab(page)
+    const words = await page.evaluate(async () => {
+      const answers = [lib.answer('不是', 0), lib.answer('他', 0)]
+      const saving = store.save(answers, opened.about.generation)
+      answers.length = 0
+      await saving
+      return (await store.load()).events.map((event: any) => event.word)
+    })
+    expect(words).toEqual(['不是', '他'])
+  })
 })
 
 test.describe('two tabs', () => {
@@ -212,6 +240,38 @@ test.describe('two tabs', () => {
     // The old version cannot open the newer database, but can still offer its contents as a download.
     expect(await newer.evaluate(() => lib.reason(lib.openStore(() => {})))).toBe('newer')
     expect((await newer.evaluate(() => lib.readRaw())).events).toHaveLength(1)
+  })
+})
+
+test.describe('the database is refused, closed or reset', () => {
+  test('refused outright by the browser: a reason, not a bare error', async ({ page }) => {
+    await tab(page, false)
+    const reasons = await page.evaluate(async () => {
+      IDBFactory.prototype.open = () => { throw new DOMException('blocked', 'SecurityError') }
+      return [await lib.reason(lib.openStore(() => {})), await lib.reason(lib.readRaw())]
+    })
+    expect(reasons).toEqual(['failed', 'failed'])
+  })
+
+  test('closed by the browser when site data is cleared: says so, not that HUIYI was updated', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'clearing site data from a test needs Chromium')
+    await tab(page)
+    const client = await context.newCDPSession(page)
+    await client.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
+    await page.waitForFunction(() => (window as any).reloads === 1)
+    const error = await page.evaluate(() => store.load().catch((error: any) => [error.reason, error.message]))
+    expect(error[0]).toBe('closed')
+    expect(error[1]).not.toContain('updated')
+  })
+
+  test('several resets remember every history they replaced', async ({ page }) => {
+    await tab(page)
+    const { replaced, generations } = await page.evaluate(async () => {
+      const generations = [opened.about.generation]
+      for (let index = 0; index < 3; index++) generations.push((await store.reset(generations.at(-1))).generation)
+      return { replaced: (await store.load()).about.replaced, generations }
+    })
+    expect(replaced).toEqual(generations.slice(0, 3))
   })
 })
 

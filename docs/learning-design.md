@@ -486,8 +486,8 @@ The home screen can download the log or reset it.
 [roadmap Step 3B](roadmap.md#3b-indexeddb-storage-migration-and-export)
 progress moves to IndexedDB in this form, so that a learner can later
 combine the history of a phone and a laptop without losing or doubling
-answers. The database code, `model/eventStore.ts`, exists and is not yet
-connected to the app either.
+answers. The database code, `model/eventStore.ts`, and the move to it,
+`model/moveProgress.ts`, exist and are not yet connected to the app either.
 
 **Recorded events.** Each event keeps its v1 fields and gains:
 
@@ -700,6 +700,39 @@ unrestored, so the outcome does not depend on clocks or arrival order.
 logs and checks that the converted log replays to the same state. Where
 times were rejected it lists them and the changed due dates, and fails on
 any difference they do not explain.
+
+### Moving progress to the database
+
+**Status: implemented in `model/moveProgress.ts`, not yet used by the app.**
+The v1 entry in local storage says which copy is real: the log until the
+move is complete, then a marker that names the database's history and keeps
+the original log inside it.
+
+Suppose 不是 is due in 7 days. The move converts the log in memory, checks
+that 不是 and every other card keep their dates, writes the copy in one
+transaction, reads it back, and only then writes the marker. If the tab
+closes before that, the log is still the real one: the learner can go on
+answering, and the next try copies it again. If the browser refuses any
+step, the same holds.
+
+A copy is replaced only when nothing in it can be lost: every answer in it
+is in the log, or it holds copied answers only and the learner has reset the
+log since.
+
+Moving back writes every answer as a v1 log. It does not empty the database
+straight away: a browser writes local storage to disk some seconds after it
+reports it as saved, but the database at once. In a test that killed
+Chromium 2 seconds after moving back, the log was gone and the old marker
+was back. So the database keeps a copy of the log for a day, then drops it,
+or sooner if the learner resets the log. If the tab closes at any point, the
+next try finishes. A tab that was still using the database can no longer
+save there. After a crash the answers are in the database, but in rare cases
+the app stops because it cannot tell which copy is right.
+
+When both copies have answers the other lacks, the move changes nothing and
+says it is unclear which is right. `npm run try-move -- FILE` (in `web/`)
+tries the move and the way back on a downloaded v1 log in temporary
+browsers.
 
 ## Scheduler
 
