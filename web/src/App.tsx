@@ -6,6 +6,7 @@ import { Keycap } from './keycaps.tsx'
 import { GuardContext, mergeGuards, NO_GUARD, TextContext, useText, type Guard } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { OtherTab, SaveError, SessionHeader } from './components.tsx'
+import { downloadText } from './download.ts'
 import { Home, type Tally, type Notice } from './home.tsx'
 import { usePreferences } from './prefs.ts'
 import { SettingsPage } from './settings.tsx'
@@ -14,7 +15,7 @@ import { KeyboardContext, type Layout, CharacterShortcuts, ESCAPE, useKeyboardHi
 import { emptyState, replay, type LearnerEvent, type LearnerState, type UnstampedEvent } from './model/learner.ts'
 import type { Grade } from './model/scheduler.ts'
 import { isExposed, recentExposure, type Exposure } from './model/exposure.ts'
-import { claimWriter, journalEvents, openJournal, record as save, type Journal, type Role } from './model/journal.ts'
+import { claimWriter, journalEvents, openJournal, type Journal, type OpenJournal, type Role } from './model/journal.ts'
 import {
   activityOf,
   afterAnswer,
@@ -28,7 +29,8 @@ import {
   type Item,
   type Session,
 } from './model/session.ts'
-import { loadEvents, saveEvents, STORAGE_KEY } from './model/storage.ts'
+import { localStore } from './model/progressStore.ts'
+import { STORAGE_KEY } from './model/storage.ts'
 import { indexData, type AppData } from './model/types.ts'
 import { AboutPage, SourcesPage, CharacterPage, SearchPage, SearchQuery, WordPage } from './pages.tsx'
 import { reconcile } from './model/curriculum.ts'
@@ -58,6 +60,8 @@ async function loadRedirects(): Promise<Map<string, string>> {
   }
 }
 
+const store = localStore()
+
 const HOME = { page: 'home' } as const
 const EMPTY_TALLY: Tally = { learning: 0, cards: 0, lessons: 0, reads: 0, readsGot: 0, firstTries: 0, firstTriesGot: 0 }
 
@@ -73,6 +77,7 @@ export default function App() {
   const scheme = preferences.controls
   const [loadError, setLoadError] = useState<string | null>(null)
   const [journal, setJournal] = useState<Journal | null>(null)
+  const saver = useRef<OpenJournal | null>(null)
   const [storageError, setStorageError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [session, setSession] = useState<Session | null>(null)
@@ -104,41 +109,37 @@ export default function App() {
   useEffect(() => {
     loadData().then(setData, (error: Error) => setLoadError(error.message))
     loadRedirects().then(setRedirects)
-    try {
-      setJournal(openJournal(localStorage, 'waiting'))
-    } catch (error) {
-      setStorageError((error as Error).message)
-      return
-    }
-    /** The stored log read again, with this tab's unsaved answers kept (model/journal.ts). */
-    const reload = (role?: Role) => {
-      try {
-        const stored = loadEvents()
-        setJournal((current) => current && { ...current, stored, role: role ?? current.role })
-      } catch (error) {
-        setStorageError((error as Error).message)
-      }
-    }
-    // One tab saves at a time; another becomes the writer when it closes, with the log as saved.
-    const release = claimWriter(navigator.locks, (role) => {
-      if (role !== 'writer') setSession(null)
-      reload(role)
-    })
-    // Another tab changed the log. A session open here was planned from the old
-    // log and could grade a card twice, so it ends (only possible where every
-    // tab writes: browsers without Web Locks).
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY && event.key !== null) return
-      reload()
-      setSession((current) => {
-        if (current) setNotice('app.sessionEnded')
-        return null
+    let closed = false
+    let release = () => {}
+    let stopWatching = () => {}
+    const connect = async () => {
+      const opened = await openJournal(store, setJournal, (error) => setStorageError(error.message))
+      if (!opened) return
+      if (closed) return opened.close()
+      saver.current = opened
+      // One tab saves at a time; another becomes the writer when it closes, with the log as saved.
+      release = claimWriter(navigator.locks, (role) => {
+        if (role !== 'writer') setSession(null)
+        void opened.setRole(role)
+      })
+      // Another tab changed the log. A session open here was planned from the old
+      // log and could grade a card twice, so it ends (only possible where every
+      // tab writes: browsers without Web Locks).
+      stopWatching = store.watch(() => {
+        void opened.refresh()
+        setSession((current) => {
+          if (current) setNotice('app.sessionEnded')
+          return null
+        })
       })
     }
-    window.addEventListener('storage', onStorage)
+    void connect()
     return () => {
+      closed = true
+      saver.current?.close()
+      saver.current = null
       release()
-      window.removeEventListener('storage', onStorage)
+      stopWatching()
     }
   }, [])
 
@@ -193,27 +194,27 @@ export default function App() {
   if (loadError) return frame(<LoadError error={loadError} />)
   if (!data) return frame(<Loading />)
   if (storageError || replayed.error) return frame(<StorageError message={(storageError ?? replayed.error)!} />)
+  if (!journal) return frame(<Loading />)
 
   /**
-   * New events in; stamped with the time, saved with any answers an earlier
-   * save failed to keep, and applied. Returns the stamped events and the
+   * New events in; stamped with the time, applied, and saved in the
+   * background with any answers an earlier save failed to keep. Returns the stamped events and the
    * whole log after them; null if this tab may not save (another tab is the
    * writer), in which case the session ends. If saving fails, the answers
    * stay pending on this page and the learner is told.
    */
   const record = (newEvents: UnstampedEvent[]): { stamped: LearnerEvent[]; log: LearnerEvent[] } | null => {
-    if (!journal) return null
+    if (!saver.current) return null
     const at = new Date().toISOString()
     const stamped = newEvents.map((event) => ({ ...event, at }) as LearnerEvent)
     let next: Journal
     try {
-      next = save(journal, stamped, localStorage)
+      next = saver.current.record(stamped)
     } catch (error) {
       setNotice({ message: (error as Error).message })
       setSession(null)
       return null
     }
-    setJournal(next)
     return { stamped, log: journalEvents(next) }
   }
 
@@ -361,10 +362,10 @@ export default function App() {
       tally={session && !open ? tally : null}
       saveError={saveError}
       onStart={start}
-      onReset={() => {
-        if (role !== 'writer') return
+      onReset={async () => {
+        if (role !== 'writer' || !saver.current) return
         try {
-          saveEvents([])
+          await saver.current.reset()
         } catch {
           setNotice('app.resetError')
           return
@@ -372,7 +373,6 @@ export default function App() {
         setNotice(null)
         clearPreviews()
         clearDraft()
-        setJournal((current) => current && { ...current, stored: [], pending: [], error: null })
         setSession(null)
       }}
     />,
@@ -399,10 +399,23 @@ function LoadError({ error }: { error: string }) {
 
 function StorageError({ message }: { message: string }) {
   const { t } = useText()
+  const [raw, setRaw] = useState<string | null>(null)
+  useEffect(() => {
+    void store.raw().then(setRaw)
+  }, [message])
   return (
-    <p className="error" role="alert">
-      {t('app.storageError', { message, key: <code>{STORAGE_KEY}</code> })}
-    </p>
+    <div className="storage-error">
+      <p className="error" role="alert">
+        {t('app.storageError', { message, key: <code>{STORAGE_KEY}</code> })}
+      </p>
+      {/* Exactly what is stored. It may not be valid JSON, so it is not named as a progress file. */}
+      {raw !== null && (
+        <button type="button" className="button" onClick={() => downloadText(raw, 'huiyi-progress-unreadable.txt', 'text/plain')}>
+          <Icon name="download" size={16} />
+          {t('tools.download')}
+        </button>
+      )}
+    </div>
   )
 }
 

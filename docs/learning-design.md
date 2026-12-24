@@ -439,11 +439,16 @@ the browser's local storage (`huiyi.events.v1`):
 All state is rebuilt by replaying the log, so the scheduler can change
 without losing history, and the log can be uploaded to a server later.
 
+- **One interface to storage** (`model/progressStore.ts`). The app loads,
+  adds to and resets progress only through it, one request at a time, so
+  that the storage underneath can change ([roadmap Step 3B](roadmap.md#3b-indexeddb-storage-migration-and-export)).
 - **Validation.** Before replay, every event is checked: its kind and
   fields, a lesson number that is a positive whole number, words and
   pinyin of the right form, and character readings written as `行|hang2`.
   A damaged log is reported and left untouched, never replaced; if replay
-  still fails, the page reports that too rather than crashing.
+  still fails, the page reports that too rather than crashing. Either page
+  offers a download of the stored text exactly as it is
+  (`huiyi-progress-unreadable.txt`).
 - **One tab saves** (`model/journal.ts`). Local storage cannot be updated
   atomically: two tabs that each read the log, add an answer and write it
   back can drop each other's answers, and two tabs could grade the same
@@ -455,7 +460,9 @@ without losing history, and the log can be uploaded to a server later.
   they are missing (the `--host` Wi-Fi setup, or an old browser), every
   tab writes, a session open in one tab ends when another saves, and
   saves made at the same moment can still overwrite each other.
-- **Failed saves.** If the browser refuses to save (storage full or
+- **Failed saves.** An answer counts at once. The interface allows
+  slower storage to save it in the background; the v1 log is still
+  written immediately. If the browser refuses to save (storage full or
   blocked), the page says so and keeps the answers pending; the next
   answer saves them together with itself, in order. Until then they can be
   downloaded. Closing the page loses pending answers.
