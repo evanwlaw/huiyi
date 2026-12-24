@@ -95,7 +95,8 @@ When there is nothing to apply, start or resume practice, or edit an empty
 selection.
 
 Loading, missing-data, damaged-progress and save-failure messages use the
-same layout and tokens as everything else.
+same layout and tokens as everything else. The damaged-progress page has a
+Download progress button, unless the browser blocks reading its storage.
 
 ### Study sessions
 

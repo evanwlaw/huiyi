@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { OtherTab, SaveError } from './components.tsx'
+import { downloadText } from './download.ts'
 import { useText } from './i18n.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { Keycap } from './keycaps.tsx'
@@ -143,16 +144,7 @@ export function Home({
   }, [tally])
   useShortcut(PRIMARY, () => onStart('guided'), writer && !practiceReason)
   useShortcut(ENTER, () => onStart('review'), writer && !reviewReason)
-  const download = () => {
-    const blob = new Blob([JSON.stringify(events, null, 1)], { type: 'application/json' })
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    link.href = url
-    link.download = 'huiyi-progress.json'
-    link.click()
-    // Let the browser start reading the download before releasing its copy.
-    window.setTimeout(() => URL.revokeObjectURL(url), MINUTE)
-  }
+  const download = () => downloadText(JSON.stringify(events, null, 1), 'huiyi-progress.json', 'application/json')
   useShortcut(SEARCH_KEY, () => navigate({ page: 'search', query: '' }))
   const lessonsPercent = figures.lessonsTotal ? (figures.lessonsDone / figures.lessonsTotal) * 100 : 0
   return (
