@@ -474,8 +474,8 @@ The home screen can download the log or reset it.
 
 ### Recorded events and combined logs
 
-**Status: implemented in `model/events.ts` and `model/merge.ts`, not yet
-used by the app.** The app still saves the v1 log above. From
+**Status: implemented in `model/events.ts`, `model/history.ts` and
+`model/merge.ts`, not yet used by the app.** The app still saves the v1 log above. From
 [roadmap Step 3B](roadmap.md#3b-indexeddb-storage-migration-and-export)
 progress moves to IndexedDB in this form, so that a learner can later
 combine the history of a phone and a laptop without losing or doubling
@@ -486,6 +486,8 @@ answers.
 - `id`, a random UUID that identifies the event wherever it is copied;
 - `device`, an ID for one browser's storage;
 - `sequence`, 1, 2, 3… per device, the order that device recorded;
+- `after`, only where the sequence cannot show what came before: the IDs
+  of the events directly before this one;
 - `localDate`, the learner's calendar day when it was recorded, used for
   daily counts instead of recomputing the day from `at`;
 - `rulesVersion`, the replay rules it was recorded under (absent means 1).
@@ -496,30 +498,145 @@ answers.
 in UTC (`2027-03-01T10:00:00.000Z`): a time without a zone would mean a
 different moment on each device.
 
+**What came before.** Normally an event follows its device's previous
+sequence number, and `after` is absent. Three kinds of event need it:
+
+- the first answer after a v1 log is migrated, which names the log's last
+  event;
+- the first answer after an import or sync, which names this device's
+  last event and the last imported ones;
+- every migrated v1 event, which names the one before it, because copies
+  of one log share a device ID and sequence numbers.
+
+For example, the first answer after a migration:
+
+```json
+{"id": "6f1c…", "device": "9f2a…", "sequence": 1, "after": ["v1-83be…"],
+ "at": "2027-03-28T04:00:00.000Z", "localDate": "2027-03-28", "rulesVersion": 1,
+ "kind": "review", "card": "read", "word": "不是", "pinyin": "bu4 shi4", "answer": "got", "first": false}
+```
+
+If an event that should be there is missing, named or a gap in a device's
+numbering, an import is refused whole. Saved progress still replays without
+it, and the replay lists what is missing so the app can warn the learner
+and offer a download.
+
 **v1 logs.** An old log gets deterministic IDs instead of random ones:
-the log's identity is a hash of its first event, and each event's ID
-hashes that identity, its position and its content. Converting the same
-download twice, or a longer download of the same log, gives the same
-IDs, so importing both doubles nothing; two identical answers in a row
-stay two answers. v1 events have no `localDate`. Their day is inferred
-from `at` in the time zone of the device doing the replay, which is what
-the app does today: an answer at 23:30 in Toronto replayed in Shanghai
-counts on the next day.
+each event's ID hashes its content and the ID before it, and the log's
+identity is a hash of its first event. Converting the same download twice,
+or a longer download of the same log, gives the same IDs, so importing both
+doubles nothing; two identical answers in a row stay two answers. Two
+copies that diverged share IDs up to that point and none after it. v1
+events have no `localDate`. Their day is inferred from their time in the
+time zone of the device doing the replay, which is what the app does today:
+an answer at 23:30 in Toronto replayed in Shanghai counts on the next day.
 
 **Order.** Combined events are deduplicated by ID; two different events
-with the same ID are refused rather than guessed. Each device's events
-keep their sequence order, and among the devices' next events the
-earliest `at` goes first, with device and sequence breaking ties. A
-device whose clock jumped backwards therefore never has its own events
-reordered, and every input gives exactly one order.
+with the same ID are refused rather than guessed. An event always comes
+after the ones it follows. Between events where neither is known to have
+come first, the earlier time goes first, with device, sequence and ID
+breaking ties, so every input gives exactly one order.
+
+**Wrong clocks.** Along the chain of events that follow each other, times
+should never go backwards. Where they do, the largest set of times that
+agrees with the chain is trusted and the rest are rejected; on a tie, the
+earlier times are trusted. In days 0, 365, 0.01, 0.02, the 365 is
+rejected. Two devices that never synced need this: nothing but clocks can
+order them, and one wrong time would otherwise hold back everything its
+device did next.
+
+A rejected answer counts from the last trusted time before it, for due
+dates as well as order. Its recorded `at` never changes. Correcting only
+the order would hide words: here the phone teaches 不 on day 0 and the
+learner reads 不是 right on day 1, but the answer is stamped a year off. A
+laptop that never synced gets 不是 right on days 4 and 11.
+
+| 不是 is next due on | Recorded time kept for due dates | Corrected time (used) | Right clock |
+|---|---|---|---|
+| Clock a year ahead, phone only | day 369 | day 4 | day 4 |
+| Clock a year ahead, phone and laptop | day 369, laptop's answers ignored | day 27 | day 27 |
+| Clock a year behind, phone only | day −361, so at once | at once | day 4 |
+| Clock a year behind, phone and laptop | day 27 | day 18 | day 27 |
+
+The trade-off is extra reviews. A corrected time is an estimate, and the
+earliest one possible, so a word may come back sooner than it should, or a
+right answer may not count and be asked again. After a clock was set back
+5 minutes during a session, that cost at most one extra review of each word
+in 300 random sessions (`merge.test.ts`). Replay on one device then no
+longer matches the v1 app exactly. `scripts/migration.ts` lists each
+rejected answer and each due date that changed.
+
+**When the earliest time is not known.** This happens in two cases:
+
+- A device's first answers have no trusted time before them. Borrowing the
+  next answer's time would put words off: a first answer on day 0,
+  followed by one on day 10, would move a three-day check from day 3 to
+  day 13.
+- The answer's own time is earlier than the trusted one before it, so
+  either could be wrong. If 他 and 我们 are stamped day 365, the clock is
+  fixed, 不是 is read right on day 1 and one more answer is stamped day
+  366, the right time looks like the odd one out. Counting 不是 from day
+  365 would hide it until day 368.
+
+A card that such an answer creates is due at once, without the step it
+would have earned, so reading it again gives the usual 3 days. If the word
+already has a card, a right answer leaves its step as it is. It leaves the
+date too, so another device's 35-day schedule stands, unless the answer's
+own device had seen every change to the card. Then that date may itself
+come from the wrong clock, and the word is due no later than the answer's
+recorded time. A miss counts as a miss.
+
+**What a correction guarantees.** A correction never makes a word due later
+than leaving its time uncorrected (`merge.test.ts` checks this with several
+sessions on a wrong clock). It cannot promise the date a right
+clock would have given, because the trusted time before it can itself be
+wrong without anything showing it. In 12,000 random histories with one
+session 8 days fast, 20 of 991 corrected words came back later than with
+the right clock, by up to 8 days, where the wrong session's times ran
+exactly up to those of the next one. With the session 8 days slow, or 30 or
+365 days fast, none did.
+
+Simulated histories of one word with one answer a year off, compared with
+the same history under a right clock. Each device asks the word only when
+it looks due there:
+
+| Wrong time on | Histories | Word due later than with the right clock |
+|---|---|---|
+| One device, its first answer | 20,000 | 27, all already due when the error came to light |
+| One device, a later answer | 14,756 | 0 |
+| Two unsynced devices, the phone's first answer | 20,000 | 776 (3.9%), by up to 21 days |
+| Two unsynced devices, a later answer of the phone's | 14,835 | 822 (5.5%), by up to 29 days |
+
+With two unsynced devices the later date nearly always comes from another
+right answer, given at a trusted time, that would have been too early to
+count had the wrong time been known. These figures come from one-off
+simulations of random histories, not learners. They show what can happen,
+not how often, and other assumptions give other rates.
+
+**Limits.** Wrong times cannot be fully corrected when:
+
+1. **Nothing contradicts it yet.** A wrong time is found only when the
+   same device records another answer that disagrees with it. Until then
+   it is used as recorded. A first time in the past, such as 2020, is
+   never contradicted; its words are simply due at once.
+2. **Most of a device's times are wrong.** The right ones then look like
+   the odd ones out until enough of them follow. Their words are due at
+   once, or keep their recorded dates if nothing trusted follows yet, and
+   their right answers earn no steps. The wrong times count as recorded. A
+   placement counts as many times, one for each lesson it places: 360
+   lessons placed on a clock 5 days fast outweighed 297 later answers in
+   one simulated learner. Nothing is lost or hidden, but the learner
+   repeats reviews.
+3. **Browser storage was copied.** The copies share a device ID and
+   numbering, so which copy recorded an event is not known. Events after
+   that point replay by their recorded times, and none is corrected. If
+   one copy then imports a history, the other's later events may replay
+   after it although they are unrelated.
 
 **Rules for overlapping work.** A learner who studies on one device at a
 time replays exactly as before. These rules change the result when two devices
-worked offline on the same cards. On one device they can apply in three
-cases: a repeated lesson that failed (rule 2), two tabs that saved
-overlapping work, and a clock set back during a session. In the last case
-a correct answer can be stamped just before its card was due. Rule 4 then
-ignores it, so the card stays due and is asked again:
+worked offline on the same cards. On one device only the first three can
+apply, if a lesson was repeated or two tabs saved overlapping work:
 
 1. **A lesson counts once.** If both devices studied lesson 7, the
    second completion adds nothing, unless it taught readings the first
@@ -538,31 +655,43 @@ ignores it, so the card stays due and is asked again:
 3. **Only the earliest first attempt is first.** A later "first" answer
    on a card that already exists becomes an ordinary review, so pilot
    first-attempt figures are not inflated.
-4. **Correct answers before the due date are ignored.** The app asks a
-   card only once it is due by the device's clock, so an early answer
-   normally means the device had not seen another's review. If the phone
-   moved 不是 to 35 days and the laptop, not knowing, answers it correctly
-   before it is due, the laptop's answer does not promote it again to 80
-   days. A miss always counts, in a review or a lesson, so a forgotten
-   word is never hidden.
+4. **An early correct answer counts only if its device had seen the
+   card's last change.** The app asks a card only once it is due by the
+   device's clock, so an early answer normally means the device had not
+   seen another's review. If the phone moved 不是 to 35 days and the
+   laptop, not knowing, answers it correctly before it is due, the
+   laptop's answer does not promote it again to 80 days. A clock set back
+   during a session can also stamp an answer just before its card was
+   due. Then the order of events shows that the device had seen the last
+   change, and the answer counts as usual. A miss always counts, in a
+   review or a lesson, so a forgotten word is never hidden.
 
 **Known limitation.** Whether an answer was unaided is what the recording
 device knew. If the phone teaches 不, whose examples show 不是 with its
 pinyin, and the learner reads 不是 minutes later on an offline laptop, the
 answer still counts as unaided.
 
-Clocks can still invert cause and effect: a relearning answer on a
-device whose clock is a few minutes slow can sort before the miss it
-followed. Tests show the result is conservative (the card stays in
-relearning and is due no later than in the true order), so no clock
-correction is applied.
+Before devices sync, clocks can still invert cause and effect: a relearning
+answer on a device whose clock is a few minutes slow can sort before the
+miss it followed. Tests show the result is conservative (the card stays in
+relearning and is due no later than in the true order). An answer recorded
+after a sync names what it followed, so its order no longer depends on
+clocks.
+
+**Speed.** Replay of one device's history, or of devices that sync daily,
+takes 0.1–0.2 seconds for about 15,600 events on an Apple M4. Long histories
+of devices that never synced are much slower, because rule 4 searches back
+through them for each early answer: 16 seconds for two devices and 31,000
+events. This must be fixed before import ships (roadmap Step 3C).
 
 **Skips and restores** are events too. A restore names the skip IDs it
 undoes for that word, and a word stays skipped while any of its skips is
 unrestored, so the outcome does not depend on clocks or arrival order.
 
 `node scripts/migration.ts FILES` (in `web/`) converts downloaded v1
-logs and checks that the converted log replays to the same state.
+logs and checks that the converted log replays to the same state. Where
+times were rejected it lists them and the changed due dates, and fails on
+any difference they do not explain.
 
 ## Scheduler
 
