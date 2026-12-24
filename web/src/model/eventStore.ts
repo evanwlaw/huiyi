@@ -15,7 +15,8 @@
 //     gone, and a late save from another tab is refused.
 //
 // Damaged data is reported, never repaired: readRaw returns it as it is, for
-// a download. Only startOver, which the learner must confirm, removes it.
+// a download. Only startOver and adopt, which the learner must confirm,
+// remove it.
 
 import { canonicalJson, numberEvents, parseEvents, requireKnownRules, type ProgressEvent, type StampedEvent } from './events.ts'
 
@@ -29,7 +30,7 @@ export interface About {
   device: string // the device ID of events saved here
   lastSequence: number // the number of this device's last event
   replaced: string[] // generations that were reset here, oldest first
-  was: string[] // generations this same history had before it was copied again (moveProgress.ts)
+  was: string[] // earlier generations that now mean this history: its own before it was copied again, or those of a copy the learner did not choose (moveProgress.ts)
   copied: Copied | null // the v1 log copied here, if any (moveProgress.ts); kept after a reset
 }
 
@@ -56,9 +57,11 @@ export interface Saved {
  *              the contents changed since the caller read them (replaceAll)
  *   invalid    an event to save is malformed
  *   failed     the browser could not do it (storage full or blocked); trying again may work
- * Whatever the reason, nothing was changed.
+ *   slow       the browser did not answer in time (withTimeLimit)
+ * Nothing was changed, except that a slow request may still be carried out
+ * later. Saving the same events again is safe: they keep their IDs.
  */
-export type StoreProblem = 'reload' | 'closed' | 'newer' | 'damaged' | 'replaced' | 'conflict' | 'invalid' | 'failed'
+export type StoreProblem = 'reload' | 'closed' | 'newer' | 'damaged' | 'replaced' | 'conflict' | 'invalid' | 'failed' | 'slow'
 
 export class StoreError extends Error {
   readonly reason: StoreProblem
@@ -123,13 +126,48 @@ function readAbout(records: unknown[]): About {
 /** What is known of a history in; every generation to refuse once it is deleted, the copied v1 log's identity included. */
 const retiredWith = (about: About): string[] => [...new Set([...about.replaced, ...about.was, about.generation, ...(about.copied ? [about.copied.line] : [])])]
 
+/** The `about` table's contents, damaged or not, in; the generations it names: deleted ones, with the copied v1 log's identity, and those of the history itself. */
+function generationsIn(records: unknown[]): { replaced: string[]; own: string[]; line: string[] } {
+  const found = records.map((record) => (record ?? {}) as Partial<About>)
+  const texts = (values: unknown[]) => values.flatMap((value) => (Array.isArray(value) ? value : [value])).filter((value): value is string => typeof value === 'string')
+  return { replaced: texts(found.map((about) => about.replaced)), own: texts(found.flatMap((about) => [about.was, about.generation])), line: texts(found.map((about) => about.copied?.line)) }
+}
+
+/** Everything stored, unchecked: the two tables. */
+export interface Raw {
+  about: unknown[]
+  events: unknown[]
+}
+
+/** Everything stored in; the history. Raises a StoreError if it is damaged or from a newer version. */
+export function readSaved({ about: records, events: stored }: Raw): Saved {
+  const events = checked(stored) // first: a newer version's progress must say so, even if the record about it is unreadable here
+  const about = readAbout(records)
+  const last = events.reduce((highest, event) => (event.device === about.device ? Math.max(highest, event.sequence) : highest), 0)
+  if (last !== about.lastSequence) throw new StoreError('damaged', `The saved progress ends at answer ${last}, but its record says ${about.lastSequence}.`)
+  return { about, events: [...events].sort((a, b) => (a.device < b.device ? -1 : a.device > b.device ? 1 : a.sequence - b.sequence)) }
+}
+
 const ABOUT_KEY = 'history'
+const rawIn = async (transaction: IDBTransaction): Promise<Raw> => {
+  const [about, events] = await Promise.all([result(transaction.objectStore('about').getAll()), result(transaction.objectStore('events').getAll())])
+  return { about, events }
+}
 const aboutIn = async (transaction: IDBTransaction) => readAbout(await result(transaction.objectStore('about').getAll()))
 
 /** An event, stored or not, in; what the learner did and when, without what the store added: equal text means the same answer. */
 function contentOf(event: StampedEvent | ProgressEvent): string {
   const { device: _device, sequence: _sequence, after: _after, ...content } = event as ProgressEvent
   return canonicalJson(content)
+}
+
+/** Events to store in; raises a StoreError if any is malformed. */
+function requireValid(events: readonly unknown[]): void {
+  try {
+    parseEvents(events)
+  } catch (error) {
+    throw new StoreError('invalid', (error as Error).message)
+  }
 }
 
 /** The database's version (the current one if absent) in; the request to open it. Raises a StoreError if the browser refuses outright, as when storage is blocked. */
@@ -144,6 +182,8 @@ function requestDatabase(version?: number): IDBOpenDBRequest {
 export interface EventStore {
   /** The whole history. Raises an Error if it is damaged or from a newer version. */
   load(): Promise<Saved>
+  /** Everything stored, unchecked. */
+  raw(): Promise<Raw>
   /**
    * Stamped events and the generation they were recorded for in; the same
    * events as stored, numbered, once they are safely stored. Events already
@@ -171,6 +211,14 @@ export interface EventStore {
    * v1 log deleted with them.
    */
   startOver(retired: readonly string[], copied: Copied | null): Promise<About>
+  /**
+   * Puts a v1 log the learner chose (moveProgress.ts, chooseCopy) in place of
+   * everything stored, damaged or not: its converted events and identity in,
+   * and the generation its marker names, if it has one, which then means this
+   * copy. Refused if the contents are no longer `seen` (JSON of `raw`), what
+   * the learner was shown.
+   */
+  adopt(seen: string, events: readonly ProgressEvent[], line: string, marker: string | null): Promise<About>
   close(): void
 }
 
@@ -232,16 +280,8 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
   }
 
   return {
-    async load() {
-      const [records, stored] = await run('readonly', (transaction) =>
-        Promise.all([result(transaction.objectStore('about').getAll()), result(transaction.objectStore('events').getAll())]),
-      )
-      const about = readAbout(records)
-      const events = checked(stored)
-      const last = events.reduce((highest, event) => (event.device === about.device ? Math.max(highest, event.sequence) : highest), 0)
-      if (last !== about.lastSequence) throw new StoreError('damaged', `The saved progress ends at answer ${last}, but its record says ${about.lastSequence}.`)
-      return { about, events: events.sort((a, b) => (a.device < b.device ? -1 : a.device > b.device ? 1 : a.sequence - b.sequence)) }
-    },
+    load: async () => readSaved(await run('readonly', rawIn)),
+    raw: () => run('readonly', rawIn),
 
     async save(added, generation) {
       const events = [...added] // the caller may change its array while this waits
@@ -261,11 +301,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
             continue
           }
           const [numbered] = numberEvents([event], about.device, last, last === 0 ? after : undefined)
-          try {
-            parseEvents([numbered])
-          } catch (error) {
-            throw new StoreError('invalid', (error as Error).message)
-          }
+          requireValid([numbered])
           await result(table.add(numbered))
           saved.push(numbered)
           last++
@@ -288,11 +324,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
       run('readwrite', async (transaction) => {
         const about = await unchanged(transaction, known)
         const table = transaction.objectStore('events')
-        try {
-          parseEvents(events)
-        } catch (error) {
-          throw new StoreError('invalid', (error as Error).message)
-        }
+        requireValid(events)
         const last = events.at(-1)
         const fresh = newHistory(about.replaced, line && last ? { line, last: last.id, at: Date.now() } : null, continues ? [...about.was, about.generation] : [])
         await result(table.clear())
@@ -310,11 +342,8 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
     startOver: (retired, copied) =>
       run('readwrite', async (transaction) => {
         const table = transaction.objectStore('about')
-        const old = (await result(table.getAll())).flatMap((record) => {
-          const { generation, replaced, was, copied } = (record ?? {}) as Partial<About>
-          return [replaced, was].flatMap((list) => (Array.isArray(list) ? list : [])).concat(generation ?? [], copied?.line ?? [])
-        })
-        const replaced = [...new Set([...old, ...retired].filter((each) => typeof each === 'string'))]
+        const { replaced: earlier, own, line } = generationsIn(await result(table.getAll()))
+        const replaced = [...new Set([...earlier, ...own, ...line, ...retired])]
         const fresh = newHistory(replaced, copied)
         await result(transaction.objectStore('events').clear())
         await result(table.clear())
@@ -322,10 +351,63 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         return fresh
       }),
 
+    adopt: (seen, events, line, marker) =>
+      run('readwrite', async (transaction) => {
+        const raw = await rawIn(transaction)
+        if (JSON.stringify(raw) !== seen) throw new StoreError('conflict', 'The saved progress changed in another tab.')
+        requireValid(events)
+        const { replaced, own } = generationsIn(raw.about)
+        const copied = { line, last: events.at(-1)!.id, at: Date.now() }
+        // Chosen, so no longer deleted, even if a reset had deleted it before.
+        const fresh = newHistory(replaced.filter((each) => each !== line && each !== marker), copied, [...new Set([...own, ...(marker ? [marker] : [])])])
+        const [table, about] = [transaction.objectStore('events'), transaction.objectStore('about')]
+        await Promise.all([result(table.clear()), result(about.clear())])
+        await Promise.all(events.map((event) => result(table.add(event))))
+        await result(about.put(fresh, ABOUT_KEY))
+        return fresh
+      }),
+
     close() {
       open = false
       database.close()
     },
+  }
+}
+
+export const TIME_LIMIT_MS = 10_000
+
+/** A request in; its result, or a StoreError if it takes longer than the limit. What comes too late is given to `late`. */
+function inTime<T>(request: Promise<T>, ms: number, late: (value: T) => void = () => {}): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let over = false
+    const timer = setTimeout(() => {
+      over = true
+      reject(new StoreError('slow', 'The browser did not answer in time.'))
+    }, ms)
+    request.then(
+      (value) => (clearTimeout(timer), over ? late(value) : resolve(value)),
+      (error) => (clearTimeout(timer), reject(error)),
+    )
+  })
+}
+
+/**
+ * How to open the store in; how to open it so that every request ends: one
+ * the browser leaves unanswered is refused as `slow`. Whoever asked then stops
+ * there, so a move that ran out of time cannot finish later by itself.
+ */
+export const withTimeLimit = (open: () => Promise<EventStore>, ms = TIME_LIMIT_MS) => async (): Promise<EventStore> => {
+  const store = await inTime(open(), ms, (late) => late.close())
+  return {
+    load: () => inTime(store.load(), ms),
+    raw: () => inTime(store.raw(), ms),
+    save: (...given) => inTime(store.save(...given), ms),
+    reset: (...given) => inTime(store.reset(...given), ms),
+    replaceAll: (...given) => inTime(store.replaceAll(...given), ms),
+    renewCopy: (...given) => inTime(store.renewCopy(...given), ms),
+    startOver: (...given) => inTime(store.startOver(...given), ms),
+    adopt: (...given) => inTime(store.adopt(...given), ms),
+    close: () => store.close(),
   }
 }
 
