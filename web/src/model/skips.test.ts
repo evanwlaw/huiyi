@@ -241,3 +241,16 @@ it('two devices that never met, 20,000 events, replay in seconds, not minutes', 
 })
 
 it('the sample teaches 不 before the words that need it', () => expect(lessonNumbered(BU.number).word).toBe('不'))
+
+it('defers a choice with only ambiguous distractors without moving its date', () => {
+  const state = stateOf(recorded([0, lessonEvent(13, 'read_correct')], [0, skip('他')]))
+  state.introduced.set('她|ta1', 22)
+  const data = { ...DATA, words: new Map(['他', '他们', '她们'].map(name => [name, DATA.words.get(name)!])) }
+  const due = START + DAY_MS
+  const before = state.cards.get('choose|他|ta1')!.due
+  expect(progress(state, data, due)).toMatchObject({ dueNow: 0, nextDueAt: null })
+  expect(startSession(state, data, due, DEFAULT_SETTINGS, undefined, 'review').queue).toEqual([])
+  state.introduced.set('的|de5', 1)
+  expect(progress(state, data, due).dueNow).toBe(1)
+  expect(state.cards.get('choose|他|ta1')!.due).toBe(before)
+})

@@ -536,3 +536,130 @@ test('Enter held down restores one word, not one after another', async ({ page }
   await page.keyboard.up('Enter')
   await expect(rows).toHaveCount(2)
 })
+
+test.describe('Step 3 safeguards', () => {
+  test('withhold selected readings before Quick Check', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    await page.clock.setFixedTime(new Date('2026-12-18T09:00:00.022Z'))
+    await page.addInitScript(() => localStorage.setItem('huiyi.language', 'zh-pinyin'))
+    await page.goto('/#/placement')
+    const flow = page.getByTestId('placement')
+    await flow.locator('.primary').click()
+    await flow.getByRole('button', { name: '的', exact: true }).click()
+    await flow.locator('.primary').click()
+    await flow.getByRole('button', { name: '停止点选' }).click()
+    await expect(flow.locator('.placed-words')).toHaveText('的')
+    await expect(flow.locator('ruby').filter({ hasText: '的' })).toHaveCount(0)
+  })
+
+  const skipWord = async (page: Page, word: string) => {
+    await page.goto('/#/word/' + word)
+    const button = page.getByTestId('skip-word')
+    await expect(button).toBeEnabled()
+    await button.click()
+    await expect(button).toHaveText('Restore')
+  }
+
+  test('restore keeps an open introduction ungraded', async ({ page }) => {
+    await skipWord(page, '的')
+    await page.goto('/#/')
+    await page.getByRole('button', { name: /^Start/ }).click()
+    const card = page.getByTestId('introduction-card')
+    await expect(card).toBeVisible()
+    await page.goto('/#/word/的')
+    await page.getByTestId('skip-word').click()
+    await expect(page.getByTestId('skip-word')).toHaveText('Skip this word')
+    await page.goto('/#/practice')
+    await expect(card).toBeVisible()
+    await card.locator('.primary').click()
+    await expect.poll(async () => (await savedEvents(page)).map(e => e.kind)).toEqual(['skip', 'restore', 'introduction'])
+  })
+
+  const pair = JSON.stringify(['他', '她'].map((word, i) => ({
+    ...LESSON, word, lesson: i ? 22 : 13, pinyin: 'ta1', readings: [word + '|ta1'],
+  })))
+  for (const paused of [false, true]) {
+    test(paused ? 'paused choice retains its original context' : 'choice has a fair distractor after skip', async ({ page }) => {
+      await seed(page, pair, 1)
+      if (!paused) await skipWord(page, '他')
+      await page.goto('/#/')
+      await page.getByRole('button', { name: /Review only/ }).click()
+      const card = page.getByTestId('choice-card')
+      await expect(card).toBeVisible()
+      if (!paused) {
+        await expect(card.locator('.characters .choice')).toHaveCount(2)
+        return
+      }
+      await card.getByRole('button', { name: '她', exact: true }).click()
+      await expect(card).toHaveAttribute('data-picked', '她')
+      const shown = await card.innerText()
+      await skipWord(page, '他')
+      await page.goto('/#/practice')
+      await expect(card).toBeVisible()
+      const resumed = await card.innerText()
+      await card.locator('.primary').click()
+      await expect.poll(async () => (await savedEvents(page)).find(e => e.kind === 'review')).toMatchObject({ context: '他', chose: '她', answer: 'missed' })
+      expect(resumed).toEqual(shown)
+    })
+  }
+
+  const readings = JSON.stringify({ app: 'huiyi', schema: 1, names: ['old'], replaced: [],
+    events: ['hang2', 'xing2'].map((pinyin, i) => ({ kind: 'skip', word: '行', pinyin, id: 's' + i, device: 'other', sequence: i + 1, at: at(0) })),
+  })
+  const importReadings = async (page: Page) => {
+    await page.goto('/#/import')
+    await chooseFile(page, readings)
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    await expect(page.getByTestId('import')).toContainText('Imported')
+  }
+  test('same spelling has distinct restore labels', async ({ page }) => {
+    await importReadings(page)
+    await page.goto('/#/skipped')
+    for (const reading of [/háng|hang2/, /xíng|xing2/]) {
+      const row = page.getByTestId('skipped-words').locator('li').filter({ hasText: reading })
+      await expect(row.getByRole('button', { name: reading })).toBeVisible()
+    }
+  })
+
+  for (const action of ['reset', 'import']) {
+    test(action + ' invalidates another tab’s draft and previews', async ({ page, context }) => {
+      await page.goto('/#/placement')
+      await page.getByRole('button', { name: 'Begin' }).click()
+      await page.locator('.word-toggle').first().click()
+      await page.goto('/#/word/不')
+      await expect(page.getByTestId('skip-word')).toBeVisible()
+      const previews = () => page.evaluate(() => sessionStorage.getItem('huiyi.preview-readings'))
+      expect(await previews()).toContain('不')
+      await page.goto('about:blank')
+      const other = await context.newPage()
+      if (action === 'reset') {
+        await other.goto('/')
+        const before = await entry(other)
+        other.on('dialog', dialog => dialog.accept())
+        await other.getByRole('button', { name: 'Reset progress' }).click()
+        await expect.poll(() => entry(other)).not.toBe(before)
+      } else await importReadings(other)
+      await other.close()
+      await page.goto('/#/placement')
+      await expect(page.getByTestId('placement')).toHaveAttribute('data-stage', 'intro')
+      expect(await previews()).toBeNull()
+    })
+  }
+})
+
+test('a reset clears a mounted legacy sweep even when the log stays empty', async ({ page, context }) => {
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'locks', { value: undefined })
+    Object.defineProperty(window, 'BroadcastChannel', { value: undefined })
+  })
+  await seed(page, '[]')
+  await page.goto('/#/placement')
+  await page.getByRole('button', { name: 'Begin' }).click()
+  await page.locator('.word-toggle').first().click()
+  const other = await context.newPage()
+  await other.goto('/')
+  other.on('dialog', dialog => dialog.accept())
+  await other.getByRole('button', { name: 'Reset progress' }).click()
+  await expect(page.getByTestId('placement')).toHaveAttribute('data-stage', 'intro')
+  expect(await page.evaluate(() => sessionStorage.getItem('huiyi.placement.v1'))).toBeNull()
+})

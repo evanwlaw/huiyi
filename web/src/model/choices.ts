@@ -12,7 +12,7 @@
 
 import { cardKey, type LearnerState } from './learner.ts'
 import { isSkipped } from './skips.ts'
-import { readingKey, type AppData, type LessonWord } from './types.ts'
+import { wordReadingKeys, readingKey, type AppData, type LessonWord } from './types.ts'
 
 export const OPTION_COUNT = 4
 
@@ -63,6 +63,45 @@ export function positionsOf(word: LessonWord, character: string, pinyin: string)
   )
 }
 
+// Index once so counting due cards does not scan the curriculum for every reading.
+const contexts = new WeakMap<AppData, Map<string, LessonWord[]>>()
+
+function wordsFor(data: AppData, reading: string) {
+  let index = contexts.get(data)
+  if (!index) {
+    index = new Map<string, LessonWord[]>()
+    for (const word of data.words.values()) {
+      for (const key of wordReadingKeys(word)) {
+        const group = index.get(key)
+        if (group) group.push(word)
+        else index.set(key, [word])
+      }
+    }
+    contexts.set(data, index)
+  }
+  return index.get(reading) ?? []
+}
+
+function fairOption(data: AppData, word: LessonWord, position: number, character: string, candidate: string) {
+  if (candidate === character) return false
+  return word.simplified.length === 1 || data.words.get(replaced(word.simplified, position, candidate))?.pinyin !== word.pinyin
+}
+
+/** The same test for planning, due counts and choosing the actual prompt. */
+function fairContext(state: LearnerState, data: AppData, word: LessonWord, character: string, pinyin: string) {
+  if (isSkipped(state, word)) return false
+  const position = positionsOf(word, character, pinyin)[0]
+  for (const key of state.introduced.keys()) {
+    if (fairOption(data, word, position, character, key.split('|')[0])) return true
+  }
+  return false
+}
+
+export function hasChoice(state: LearnerState, data: AppData, reading: string) {
+  const [character, pinyin] = reading.split('|')
+  return wordsFor(data, reading).some(word => fairContext(state, data, word, character, pinyin))
+}
+
 /**
  * The state, data, a character reading and a seed in; the word to show it
  * in and where. Words the learner has already met (they have a read card)
@@ -77,14 +116,13 @@ export function contextFor(
   pinyin: string,
   seed: number,
 ): { word: LessonWord; position: number } {
-  const words = [...data.words.values()].filter((word) => !isSkipped(state, word))
+  const words = wordsFor(data, readingKey(character, pinyin)).filter(word => fairContext(state, data, word, character, pinyin))
   const met = words
     .filter(
       (word) =>
         word.simplified.length >= 2 &&
         word.simplified.length <= 4 &&
-        state.cards.has(cardKey('read', word.simplified, word.pinyin)) &&
-        positionsOf(word, character, pinyin).length > 0,
+        state.cards.has(cardKey('read', word.simplified, word.pinyin)),
     )
     .sort((a, b) => (a.frequency_rank ?? Infinity) - (b.frequency_rank ?? Infinity))
   if (met.length > 0) {
@@ -94,10 +132,10 @@ export function contextFor(
   const lessonNumber = state.introduced.get(readingKey(character, pinyin))
   const lesson = lessonNumber === undefined ? undefined : data.lessonsByNumber.get(lessonNumber)
   const anchor = lesson && data.words.get(lesson.word)
-  if (anchor && !isSkipped(state, anchor) && positionsOf(anchor, character, pinyin).length > 0) {
+  if (anchor && words.includes(anchor)) {
     return { word: anchor, position: positionsOf(anchor, character, pinyin)[0] }
   }
-  const any = words.find((word) => positionsOf(word, character, pinyin).length > 0)
+  const any = words[0]
   if (!any) throw new Error(`no word uses ${character} ${pinyin}`)
   return { word: any, position: positionsOf(any, character, pinyin)[0] }
 }
@@ -134,11 +172,6 @@ export function distractors(
     lessonOf.set(each, Math.min(lessonOf.get(each) ?? Infinity, lesson))
   }
   const target = lessonOf.get(character) ?? 0
-  const ambiguous = (candidate: string) => {
-    if (context.simplified.length === 1) return false
-    const other = data.words.get(replaced(context.simplified, position, candidate))
-    return other !== undefined && other.pinyin === context.pinyin
-  }
   const similar = (data.characters.get(character)?.similar ?? []).filter((each) => lessonOf.has(each))
   const near = [...lessonOf.keys()].sort(
     (a, b) => Math.abs(lessonOf.get(a)! - target) - Math.abs(lessonOf.get(b)! - target) || lessonOf.get(a)! - lessonOf.get(b)!,
@@ -146,7 +179,7 @@ export function distractors(
   const result: string[] = []
   for (const candidate of [...similar, ...near]) {
     if (result.length >= count) break
-    if (candidate === character || result.includes(candidate) || ambiguous(candidate)) continue
+    if (result.includes(candidate) || !fairOption(data, context, position, character, candidate)) continue
     result.push(candidate)
   }
   return result

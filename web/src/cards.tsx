@@ -328,7 +328,9 @@ const CHOICE_ADVANCE_MS = 700
  * the character. Right: it fills the blank and the next card follows on its
  * own. Wrong: the right one is shown with the word, then Continue.
  */
-export function ChoiceCard({ question, onDone }: { question: ChoiceQuestion; onDone: Emit }) {
+export function ChoiceCard({ makeQuestion, onDone }: { makeQuestion: () => ChoiceQuestion; onDone: Emit }) {
+  // The parent keys this component by card and attempt, including across pauses.
+  const [question] = useState(makeQuestion)
   const { t, s } = useTextAvoiding(question.character)
   const [picked, setPicked] = useState<string | null>(null)
   const { helpOpen } = useContext(KeyboardContext)

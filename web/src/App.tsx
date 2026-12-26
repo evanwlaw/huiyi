@@ -119,7 +119,18 @@ export default function App() {
   useEffect(() => {
     if (!data) return
     const opened = appStore({ data, undo: !USE_NEW_STORAGE })
+    // A tab may be away or closed to this site when another tab imports or resets.
+    let historyKey: string | null = null
+    try { historyKey = sessionStorage.getItem('huiyi.preview-history') } catch { /* tab storage blocked */ }
     const saving = openJournal(opened, (next) => {
+      if (next.historyKey && historyKey !== next.historyKey) {
+        if (historyKey !== null) {
+          clearDraft()
+          clearPreviews()
+        }
+        historyKey = next.historyKey
+        try { sessionStorage.setItem('huiyi.preview-history', historyKey) } catch { /* compare in memory */ }
+      }
       setStorageError(null)
       setJournal(next)
     }, setStorageError)
@@ -252,7 +263,7 @@ export default function App() {
     const exposure = exposureAt(log, Date.now())
     setSession((current) => {
       if (!current) return null
-      const next = afterAnswer(current, nextState, data, item, result, exposure)
+      const next = afterAnswer(current, { ...nextState, skipped: current.skipped ?? nextState.skipped }, data, item, result, exposure)
       // A dictionary visit may have revealed a later scheduled check since
       // the plan was made. Recheck only after grading, never on navigation.
       const { reviews, held } = withoutRevealed(nextState, next.queue, data, exposure)
@@ -283,7 +294,11 @@ export default function App() {
       if (!saver.current) return false
       const next = await saver.current.recordNow(changes)
       const after = replay!(journalEvents(next), next.mode).state
-      setSession((current) => current && withoutSkipped(current, after, data))
+      if (skip) setSession((current) => {
+        if (!current) return null
+        const skipped = new Map([...(current.skipped ?? []), ...after.skipped])
+        return withoutSkipped({ ...current, skipped }, { ...after, skipped }, data)
+      })
       return true
     } catch {
       return false
@@ -299,7 +314,7 @@ export default function App() {
       if (plan.queue.length === 0) return false
       setTally(EMPTY_TALLY)
       setNotice(null)
-      setSession(plan)
+      setSession({ ...plan, skipped: state.skipped })
     }
     openPage({ page: 'practice' })
     return true
@@ -312,6 +327,7 @@ export default function App() {
   }
 
   if (open && sessionCount) {
+    const practiceState = { ...state, skipped: open.skipped ?? state.skipped }
     const item = open.queue[0]
     const key =
       item.type === 'lesson' || item.type === 'introduction'
@@ -323,10 +339,10 @@ export default function App() {
     practice = (
       <SessionPage key={key} saveError={saveError} onRetry={retrySave} onEnd={endSession}>
         {item.type === 'introduction' ? (
-          <IntroductionCard lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, state, data)} readings={item.readings} data={data} onDone={onDone} />
+          <IntroductionCard lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, practiceState, data)} readings={item.readings} data={data} onDone={onDone} />
         ) : item.type === 'lesson' ? (
           <LessonCard
-            lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, state, data)}
+            lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, practiceState, data)}
             data={data}
             onDone={onDone}
             checkPrimed={word => isExposed(word, includePreviews({ words: new Set(), readings: new Set() }, Date.now(), 'checks-only'))}
@@ -340,7 +356,7 @@ export default function App() {
             onDone={onDone}
           />
         ) : item.type === 'choose' ? (
-          <ChoiceCard question={choiceQuestion(state, data, item.character, item.pinyin)} onDone={onDone} />
+          <ChoiceCard makeQuestion={() => choiceQuestion(practiceState, data, item.character, item.pinyin)} onDone={onDone} />
         ) : (
           <MeaningCard word={data.words.get(item.word)!} onDone={onDone} />
         )}
@@ -388,11 +404,13 @@ export default function App() {
             await saver.current!.importFile(plan, how)
             setNotice(null)
             clearDraft()
+            clearPreviews()
             setSession(null)
           }} />
         )
       ) : (
         <PlacementPage
+          key={journal.historyKey}
           onSkip={onSkip && ((words) => onSkip(words, true))}
           paused={open?.mode}
           onPractice={() => {

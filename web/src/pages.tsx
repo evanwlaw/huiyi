@@ -164,8 +164,8 @@ export type SkipTarget = Pick<LessonWord, 'simplified' | 'pinyin'>
 /** Words and whether to skip or restore them in; whether it was saved. */
 export type OnSkip = (words: SkipTarget[], skip: boolean) => Promise<boolean>
 
-/** Skips or restores a word, or says that it could not be saved. `isNamed`: one of several on the page, so its name says which word. `ready`: useReady. */
-function SkipButton({ word, skipped, isNamed = false, ready, onSkip }: { word: SkipTarget; skipped: boolean; isNamed?: boolean; ready: boolean; onSkip: OnSkip }) {
+/** Skips or restores a word, or says that it could not be saved. `name` identifies the reading in a list. `ready`: useReady. */
+function SkipButton({ word, skipped, name, ready, onSkip }: { word: SkipTarget; skipped: boolean; name?: string; ready: boolean; onSkip: OnSkip }) {
   const { t, s } = useText()
   const [state, setState] = useState<'ready' | 'saving' | 'failed'>('ready')
   const change = async () => {
@@ -176,7 +176,7 @@ function SkipButton({ word, skipped, isNamed = false, ready, onSkip }: { word: S
   const label = skipped ? 'skip.restore' : 'skip.skip'
   return (
     <>
-      <button type="button" className="button" onClick={() => void change()} onKeyDown={(event) => event.repeat && event.key === 'Enter' && event.preventDefault() /* held down: once, not one word after another */} data-testid="skip-word" aria-disabled={!ready} aria-busy={state === 'saving'} aria-label={isNamed ? `${s(label)} ${word.simplified}` : undefined} aria-describedby={skipped ? undefined : 'skip-means'}>
+      <button type="button" className="button" onClick={() => void change()} onKeyDown={(event) => event.repeat && event.key === 'Enter' && event.preventDefault() /* held down: once, not one word after another */} data-testid="skip-word" aria-disabled={!ready} aria-busy={state === 'saving'} aria-label={name ? `${s(label)} ${name}` : undefined} aria-describedby={skipped ? undefined : 'skip-means'}>
         <Icon name={skipped ? 'reset' : 'skip'} size={16} />
         {t(label)}
       </button>
@@ -188,14 +188,21 @@ function SkipButton({ word, skipped, isNamed = false, ready, onSkip }: { word: S
 /** Every skipped word, to restore from (#/skipped). `onSkip` is null where this tab cannot change progress. */
 export function SkippedPage({ data, state, onSkip }: { data: AppData; state: LearnerState; onSkip: OnSkip | null }) {
   const { t } = useText()
-  const words = useMemo((): (LessonWord | SkipTarget)[] => {
+  const words = useMemo(() => {
     const known = [...data.words.values()].filter((word) => isSkipped(state, word))
     const names = new Set(known.map((word) => wordKey(word.simplified, word.pinyin)))
     const others = [...state.skipped.keys()].filter((key) => !names.has(key)).map((key): SkipTarget => {
       const [simplified, pinyin] = key.split('|')
       return { simplified, pinyin }
     })
-    return [...known, ...others]
+    const all: (LessonWord | SkipTarget)[] = [...known, ...others]
+    const counts = new Map<string, number>()
+    for (const word of all) counts.set(word.simplified, (counts.get(word.simplified) ?? 0) + 1)
+    return all.map(word => {
+      const { simplified, pinyin } = word
+      const display = data.words.get(simplified)?.entries.find(entry => entry.pinyin === pinyin)?.display ?? pinyin
+      return { word, name: counts.get(simplified)! > 1 ? simplified + ' ' + display : simplified }
+    })
   }, [data, state])
   const list = useRef<HTMLUListElement>(null)
   // The rows seen count as shown, as in Search, not a long list's rows below.
@@ -212,7 +219,7 @@ export function SkippedPage({ data, state, onSkip }: { data: AppData; state: Lea
   const [restored, setRestored] = useState<{ name: string; index: number } | null>(null)
   const focused = useRef(restored)
   useEffect(() => {
-    if (!restored || focused.current === restored || words.some((word) => word.simplified === restored.name)) return
+    if (!restored || focused.current === restored || words.some(row => row.name === restored.name)) return
     focused.current = restored
     const buttons = list.current?.querySelectorAll<HTMLElement>('[data-testid=skip-word]') ?? []
     ;(buttons[Math.min(restored.index, buttons.length - 1)] ?? document.getElementById('main'))?.focus({ preventScroll: true })
@@ -222,7 +229,7 @@ export function SkippedPage({ data, state, onSkip }: { data: AppData; state: Lea
       <p className="note">{t(words.length > 0 ? 'skipped.explain' : 'skipped.none')}</p>
       <p role="status" data-testid="restored">{restored && t('skipped.restored', { word: <span lang="zh-CN">{restored.name}</span> })}</p>
       <ul className="skipped-words" data-testid="skipped-words" ref={list}>
-        {words.map((word, index) => (
+        {words.map(({ word, name }, index) => (
           <li key={wordKey(word.simplified, word.pinyin)} data-word={'meaning' in word ? word.simplified : undefined}>
             {'meaning' in word ? (
               <>
@@ -231,13 +238,13 @@ export function SkippedPage({ data, state, onSkip }: { data: AppData; state: Lea
               </>
             ) : (
               <>
-                <span lang="zh-CN">{word.simplified}</span>
+                <span lang="zh-CN">{name}</span>
                 <span>{t('skipped.notTaught')}</span>
               </>
             )}
-            {onSkip && <SkipButton word={word} skipped isNamed ready={ready} onSkip={async (given, skip) => {
+            {onSkip && <SkipButton word={word} skipped name={name} ready={ready} onSkip={async (given, skip) => {
               const saved = await onSkip(given, skip)
-              if (saved) setRestored({ name: word.simplified, index })
+              if (saved) setRestored({ name, index })
               return saved
             }} />}
           </li>
