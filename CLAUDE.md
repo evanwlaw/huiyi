@@ -10,7 +10,7 @@ Free, open-source Hanzi trainer for heritage Mandarin speakers: people who under
 
 - `pipeline/`: local Python data preparation; never deployed as part of the app.
 - `api/`: planned TypeScript API for optional accounts and sync, replacing the earlier FastAPI plan. Hono, Better Auth and Cloudflare Workers are preferred candidates, reviewed when backend work begins. Not built yet.
-- `web/`: React + Vite + TypeScript browser app. Progress stays on the device (localStorage now, IndexedDB from roadmap Step 3B). Anonymous and offline learning remain fully supported.
+- `web/`: React + Vite + TypeScript browser app. Progress stays on the device, in IndexedDB. Earlier localStorage progress is moved there when the app opens. Anonymous and offline learning remain fully supported.
 - Database: Neon PostgreSQL planned for optional accounts and sync in the final stage of 1.0. Language data stays static; see `docs/roadmap.md#architecture-decisions`.
 - Keep language data, learning algorithms, learner progress and presentation separate. Do not couple the API to pipeline-only dependencies such as Pillow or Kokoro.
 

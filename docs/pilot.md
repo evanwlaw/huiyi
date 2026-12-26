@@ -31,8 +31,9 @@ the licensing questions block:
 Until these are settled, the app can still be tried locally: `npm run dev
 -- --host` serves it to phones on the same Wi-Fi network for a sitting,
 but not for a two-week pilot. Served that way (plain HTTP, not
-localhost), the browser offers no Web Locks, so HUIYI cannot stop two
-tabs from saving over each other: keep one tab open.
+localhost), the browser offers no Web Locks, so HUIYI keeps progress in the
+earlier format, cannot stop two tabs from saving over each other (keep one tab
+open) and offers neither skipping nor importing.
 
 ### Curriculum evidence
 
@@ -74,9 +75,10 @@ questions and withdrawal requests.
 
 1. Open HUIYI on the device they will keep using. Progress is stored in
    that browser only: a different browser, a private window or clearing
-   site data starts again from nothing.
+   site data starts again from nothing, unless they import a download.
 2. If they can read some words, use "Skip the words you know" before the
-   first session.
+   first session, and choose **Quick check first** rather than **Skip
+   selected words**, so that a word tapped by mistake comes back.
 3. Do one session a day for 14 days. The default is up to 10 new lessons
    and 10 new words a day. The scheduler simulation estimates 13–15
    minutes on a typical day once reviews build up; real sessions may
@@ -109,6 +111,8 @@ into a spreadsheet.
 | median min | Median time from a study session's first answer to its last. It leaves out the time spent on the first card, so it understates the time spent |
 | lessons | Lessons done in sessions |
 | placed | Lessons placed by the placement check |
+| reading only | Short lessons that taught only a character reading, because the learner skipped the word |
+| words skipped | Words skipped at any time, restored since or not. Their first tries are left out, since the learner chose them |
 | readings/day | Character readings introduced by lessons, per active day |
 | review acc. | Share of scheduled reviews answered "Got it", all card kinds. Reading checks looked up before the answer are left out |
 | read, choose, meaning | The same share by card: reading a word aloud (self-graded), picking the missing character (graded by the app), recalling the meaning (self-graded) |
