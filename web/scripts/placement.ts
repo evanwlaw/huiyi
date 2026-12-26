@@ -120,6 +120,8 @@ function recovery(placed: number[], known: Set<number>, start: number) {
         if (!state.vocabulary.has(`${word.simplified}|${word.pinyin}`)) newEvents.push({ kind: 'vocab', word: word.simplified, pinyin: word.pinyin, answer: 'known' })
       } else if (item.type === 'meaning') {
         newEvents = [{ kind: 'review', card: 'meaning', word: item.word, pinyin: data.words.get(item.word)!.pinyin, answer: 'got', first: false }]
+      } else if (item.type === 'introduction') {
+        throw new Error('nothing is skipped here')
       } else {
         const context = choiceQuestion(state, data, item.character, item.pinyin).context.simplified
         newEvents = [{ kind: 'review', card: 'choose', word: item.character, pinyin: item.pinyin, answer: 'got', first: false, chose: item.character, context }]

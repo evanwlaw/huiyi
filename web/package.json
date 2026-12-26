@@ -15,6 +15,10 @@
     "e2e:webkit": "playwright test --config playwright.webkit.config.ts",
     "e2e:store": "playwright test --config playwright.store.config.ts",
     "try-move": "node scripts/try-move.ts",
+    "try-app": "node scripts/try-app.ts",
+    "learners": "node scripts/learners.ts",
+    "phones": "node scripts/phones.ts",
+    "skips": "node scripts/skips.ts",
     "ui-pinyin": "node scripts/ui-pinyin.ts"
   },
   "dependencies": {

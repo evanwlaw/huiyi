@@ -6,6 +6,9 @@ declare module 'node:url' {
 }
 
 declare module 'node:fs' {
+  export function existsSync(path: string): boolean
+  export function mkdirSync(path: string, options: { recursive: true }): void
+  export function writeFileSync(path: string, text: string): void
   export function readFileSync(path: string, encoding: 'utf-8'): string
   export function readFileSync(path: string): Uint8Array
   export function readdirSync(path: string): string[]
@@ -29,3 +32,5 @@ declare const process: {
   env: Record<string, string | undefined>
   exit(code?: number): never
 }
+
+declare const Buffer: { from(text: string): never }
