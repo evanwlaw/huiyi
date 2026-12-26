@@ -29,6 +29,21 @@ Verify actual behavior in code and data. Flag material conflicts before acting.
   unverified items open. If edits are restricted, report the pending updates.
   Keep history in the case study and current behavior in design docs.
 
+## Delegation
+
+The primary agent delegates these checks to the project agents in
+`.codex/agents/`. Pass the current task, roadmap step and affected files.
+
+- Before every authorized commit, ask `code-reviewer` to review the uncommitted
+  changes, including staged, unstaged and untracked work, and run relevant tests.
+- After interface changes, ask `ui-tester` to compare the changed screens with
+  `docs/interface.md` and run the Chromium, WebKit and UI pinyin checks. Include
+  the affected screens and how to reach them.
+
+Both agents work read-only. Wait for their reports, verify findings and handle
+fixes within the approved scope. Report unavailable agents, blocked checks and
+coverage gaps. Delegation never authorizes a commit.
+
 ## What to preserve
 
 **HUIYI** (`huiyi` in technical identifiers) connects familiar spoken Mandarin
