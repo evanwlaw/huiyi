@@ -39,7 +39,7 @@ export function withoutPlacementVocabulary(events: readonly LearnerEvent[]): Lea
 /** The review log and the current data in; the events to replay: lesson events matched to the current curriculum, placement's vocabulary answers left out. */
 export function reconcile(events: readonly LearnerEvent[], data: AppData): LearnerEvent[] {
   return withoutPlacementVocabulary(events).map((event) =>
-    event.kind !== 'lesson'
+    event.kind !== 'lesson' && event.kind !== 'introduction'
       ? event
       : {
           ...event,

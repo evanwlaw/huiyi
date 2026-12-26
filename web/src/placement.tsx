@@ -29,13 +29,15 @@ interface PlacementProps {
   data: AppData
   state: LearnerState
   onPlace: (events: UnstampedEvent[]) => boolean
+  /** Skips the words; false if that could not be saved. Null while progress is saved the earlier way, which holds no skips: then the check is the only way. */
+  onSkip: ((words: LessonWord[]) => Promise<boolean>) | null
   checkPrimed: (word: LessonWord, seed: number) => boolean
 }
 
 export function PlacementPage(props: PlacementProps) {
   const { data, state } = props
   const pool = useMemo(() => poolKey(data, state), [data, state])
-  const [placed, setPlaced] = useState<number | null>(null)
+  const [placed, setPlaced] = useState<{ count: number; how: 'placed' | 'skipped' } | null>(null)
   const { t } = useText()
   return (
     <Page>
@@ -44,7 +46,8 @@ export function PlacementPage(props: PlacementProps) {
       ) : (
         <section data-testid="placement" data-stage="done">
           <h1 className="page-title">{t('placement.results')}</h1>
-          <p>{t('placement.done', { count: placed })}</p>
+          <p>{t(placed.how === 'placed' ? 'placement.done' : 'placement.skipped', { count: placed.count })}</p>
+          {placed.how === 'skipped' && <p><a className="button" href="#/skipped">{t('skipped.title')}</a></p>}
           <p><a className="button primary" href="#/">{t('nav.home')}</a></p>
         </section>
       )}
@@ -52,9 +55,9 @@ export function PlacementPage(props: PlacementProps) {
   )
 }
 
-function PlacementFlow({ data, state, pool, paused, onPractice, checkPrimed, onPlace, onDone }: PlacementProps & {
+function PlacementFlow({ data, state, pool, paused, onPractice, checkPrimed, onPlace, onSkip, onDone }: PlacementProps & {
   pool: number
-  onDone: (count: number) => void
+  onDone: (done: { count: number; how: 'placed' | 'skipped' }) => void
 }) {
   const { t } = useText()
   const [draft, setDraft] = useState(() => restoreDraft(pool, data, state) ?? newDraft(placementSeed(String(Date.now()))))
@@ -70,12 +73,13 @@ function PlacementFlow({ data, state, pool, paused, onPractice, checkPrimed, onP
     setUnsaved(!saveDraft(pool, next))
     setDraft(next)
   }
-  const finish = () => change({ stage: checks.length ? 'check' : 'result', cursor: 0 })
+  const finish = () => change({ stage: !checks.length ? 'result' : onSkip ? 'choose' : 'check', cursor: 0 })
   const edit = () => change({ stage: 'sweep', cursor: 0 })
   const back = () => {
     if (stage === 'sweep') change(page ? { page: page - 1 } : { stage: 'intro' })
     else if (stage === 'result' && checks.length) change({ stage: 'check', cursor: checks.length - 1 })
     else if (stage === 'check' && cursor) change({ cursor: cursor - 1 })
+    else if (stage === 'check' && onSkip) change({ stage: 'choose' })
     else if (grid) edit()
     else change({ stage: 'intro' })
   }
@@ -117,6 +121,20 @@ function PlacementFlow({ data, state, pool, paused, onPractice, checkPrimed, onP
           screens={page}
         />
       )}
+      {stage === 'choose' && (
+        <ChooseHow
+          data={data}
+          lessons={sweep.tapped}
+          paused={!!paused}
+          onCheck={() => change({ stage: 'check', cursor: 0 })}
+          onSkip={onSkip && (async (words) => {
+            if (!(await onSkip(words))) return false
+            clearDraft()
+            onDone({ count: words.length, how: 'skipped' })
+            return true
+          })}
+        />
+      )}
       {stage === 'check' && (
         <CheckQuestion
           key={lesson}
@@ -142,7 +160,7 @@ function PlacementFlow({ data, state, pool, paused, onPractice, checkPrimed, onP
           onPlace={lessons => {
             if (!onPlace(placementEvents(lessons, data))) return
             clearDraft()
-            onDone(lessons.length)
+            onDone({ count: lessons.length, how: 'placed' })
           }}
         />
       )}
@@ -166,6 +184,38 @@ function Intro({ onStart }: { onStart: () => void }) {
       <p>{t('placement.intro2')}</p>
       <p>{t('placement.rule')}</p>
       <Choices choices={[{ id: 'begin', label: t('placement.begin'), onClick: onStart, tone: 'primary', primary: true }]} />
+    </section>
+  )
+}
+
+/** The words are selected: skip them as they are, or have a few checked first. */
+function ChooseHow({ data, lessons, paused, onCheck, onSkip }: {
+  data: AppData
+  lessons: number[]
+  paused: boolean
+  onCheck: () => void
+  onSkip: ((words: LessonWord[]) => Promise<boolean>) | null
+}) {
+  const { t } = useText()
+  const [state, setState] = useState<'ready' | 'saving' | 'failed'>('ready')
+  const words = lessons.map((number) => data.words.get(data.lessonsByNumber.get(number)!.word)!)
+  const skip = async () => {
+    if (!onSkip || state === 'saving') return
+    setState('saving')
+    if (!(await onSkip(words))) setState('failed')
+  }
+  return (
+    <section className="prose">
+      <h2>{t('placement.choose', { count: words.length })}</h2>
+      <p className="placed-words" lang="zh-CN">{words.map((word) => word.simplified).join('、')}</p>
+      <p>{t('placement.skipMeans')}</p>
+      <p>{t('placement.checkMeans')}</p>
+      {paused && <p className="note">{t('placement.pausedSkip')}</p>}
+      {state === 'failed' && <p className="error" role="alert">{t('skip.failed')}</p>}
+      <Choices choices={[
+        { id: 'check', label: t('placement.checkFirst'), onClick: onCheck },
+        ...(onSkip ? [{ id: 'skip', label: t('placement.skipNow'), onClick: () => void skip(), tone: 'primary' as const, primary: true }] : []),
+      ]} />
     </section>
   )
 }

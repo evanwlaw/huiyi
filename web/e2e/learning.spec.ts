@@ -1,3 +1,4 @@
+import { failSaves, savedEvents } from './saved.ts'
 import { expect, test, type Page } from '@playwright/test'
 
 // One learner, three days, real data: the first 30 lessons, their unlocked
@@ -305,6 +306,7 @@ test('placement turns the common words a learner taps and reads into quick check
   // The next screen, rarer words: none known. Then stop.
   for (const key of ['ArrowUp', 'ArrowUp', 'Space', 'ArrowUp', 'Space']) await page.keyboard.press(key)
   // Answer every check with the right pinyin, taken from the lesson data.
+  await placement.getByRole('button', { name: 'Quick check first' }).click()
   const words: { simplified: string; display: string }[] = await page.evaluate(async () => (await fetch('/lesson_words.json')).json())
   const pinyin = new Map(words.map((word) => [word.simplified, word.display]))
   const check = page.getByTestId('placement-check')
@@ -455,8 +457,7 @@ test('only one tab saves: a second tab follows the progress and takes over when 
   await expect(second.getByRole('button', { name: /^Start/ })).toBeVisible()
   await expect(second.getByTestId('other-tab')).toHaveCount(0)
   await expect(second.getByTestId('progress')).toContainText('Lessons done1 of')
-  const stored = await second.evaluate(() => JSON.parse(localStorage.getItem('huiyi.events.v1') ?? '[]').length)
-  expect(stored).toBe(2) // the lesson and its vocabulary answer, written once
+  expect(await savedEvents(second)).toHaveLength(2) // the lesson and its vocabulary answer, written once
 })
 
 test('without Web Locks, a session open in one tab ends when another tab saves', async ({ context }) => {
@@ -476,49 +477,37 @@ test('without Web Locks, a session open in one tab ends when another tab saves',
   await expect(first.getByTestId('progress')).toContainText('Lessons done1 of')
 })
 
-/** Make the next write of the progress log fail once, as when storage is briefly full. */
-async function failNextSave(page: Page) {
-  await page.evaluate(() => {
-    const setItem = Storage.prototype.setItem
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (key === 'huiyi.events.v1') {
-        Storage.prototype.setItem = setItem
-        throw new DOMException('quota', 'QuotaExceededError')
-      }
-      return setItem.call(this, key, value)
-    }
-  })
-}
-
 test('a failed reset keeps progress and reports the failure until a successful retry', async ({ page }) => {
   await page.goto('/')
   await page.locator('.cta').click()
   await answerCard(page, { lesson: 'Show answer', vocabulary: 'known' })
   await page.locator('.session-end').click()
-  const log = () => page.evaluate(() => localStorage.getItem('huiyi.events.v1'))
+  const log = () => savedEvents(page)
+  await expect.poll(async () => (await log())[0]?.kind).toBe('lesson')
   const before = await log()
-  expect(before).toContain('"kind":"lesson"')
   const reset = page.getByRole('button', { name: 'Reset progress' })
   page.on('dialog', dialog => dialog.accept())
-  await failNextSave(page)
+  await failSaves(page, true)
   await reset.click()
   await expect(page.getByRole('alert')).toContainText('Could not reset progress')
-  expect(await log()).toBe(before)
+  expect(await log()).toEqual(before)
   expect(await progressValue(page, 'Lessons done')).toMatch(/^1 of /)
+  await failSaves(page, false)
   await reset.click()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  expect(await log()).toBe('[]')
+  expect(await log()).toEqual([])
 })
 
 test('an answer that could not be saved is saved with the next one', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: /^Start/ }).click()
-  await failNextSave(page)
+  await failSaves(page, true)
   await answerCard(page, { lesson: 'Not yet', vocabulary: 'known' }) // lesson 1: not saved
   await expect(page.getByRole('alert')).toContainText('could not be saved')
+  await failSaves(page, false)
   await answerCard(page, { lesson: 'Not yet', vocabulary: 'known' }) // the next card: both saved
   await expect(page.getByRole('alert')).toHaveCount(0)
-  const kinds = await page.evaluate(() => JSON.parse(localStorage.getItem('huiyi.events.v1') ?? '[]').map((event: { kind: string }) => event.kind))
+  const kinds = (await savedEvents(page)).map((event) => event.kind)
   expect(kinds.filter((kind: string) => kind === 'lesson').length + kinds.filter((kind: string) => kind === 'review').length).toBe(2)
   expect(kinds[0]).toBe('lesson') // lesson 1, saved late but in order
 })

@@ -2,7 +2,7 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Next — switch the app to the new storage ([3B](#3b-indexeddb-storage-migration-and-export), pull request 5 of 5).** The event model and replay (3A), the IndexedDB storage, the app's storage interface, the move and choosing a copy are built. The app still saves the v1 log. Editing and same-tab recovery are complete. Persistent skips and optional Quick Check remain open (3D).
+**Next — review and merge [Step 3](#step-3-make-quick-check-optional-and-add-back).** The new storage, imports, skips and the optional Quick Check are built and wait for a final review. Checks on real phones and real learners' saves used stand-ins and are repeated before public release. Step 4 has not started.
 
 ## Audit and scope
 
@@ -20,7 +20,7 @@ Approved 2026-12-20. These choices set the platform for the rest of 1.0; the [pe
 
 - [x] **Frontend.** React, TypeScript and Vite remain the web app. A static single-page app suits a learner who studies offline, and server rendering would add nothing the lessons need.
 - [x] **Language data.** The Python pipeline in `pipeline/` remains a build-time tool. It generates static lesson and dictionary files and is never deployed. No server or database serves language data.
-- [x] **Local progress.** IndexedDB will store learner progress from Step 3B, behind an asynchronous storage interface. localStorage holds the v1 log until then.
+- [x] **Local progress.** IndexedDB stores learner progress, behind an asynchronous storage interface. The earlier localStorage log is moved there when the app opens.
 - [x] **Anonymous and offline learning stay fully supported.** An account is never required to learn, and every feature that works today keeps working without a network connection.
 - [x] **Accounts and sync are optional and come last.** They arrive in the final stage of 1.0, after the local event log, import and export have proved themselves. Sync exchanges the same events that import merges, so the server adds transport, not new learning rules.
 - [x] **Backend.** A future TypeScript API replaces the planned FastAPI backend, so the app, the API and the replay rules share one language and one copy of the merge code. The `api/` FastAPI plan is superseded.
@@ -41,7 +41,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 **Home and navigation**
 
-- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — partial, Back and results verified, persistence architecture approved, 3A (event model and replay) complete, 3B in progress (4 of 5 pull requests built). Remaining: switching the app to the new storage, import and recovery, skips with optional Quick Check, release checks.
+- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — implemented, waiting for a final review. Real phones and real learners' saves remain to be checked before public release
 - [ ] [Step 4. Link Home progress headings to word lists](#step-4-link-home-progress-headings-to-word-lists)
 
 **Heritage learning**
@@ -136,7 +136,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 ## Step 3. Make Quick Check optional and add Back
 
-**Partial · navigation, recovery and results verified. Persistence architecture approved; 3A complete, 3B in progress.** The sampled diagnostic is still required for selected words. Placement still creates scheduled checks. Permanent skips are approved for later implementation.
+**Implemented, waiting for a final review.** Quick Check is optional, words can be skipped and restored, and progress is stored in IndexedDB and can be imported. 3A is complete. 3B to 3E are built and checked, on emulated phones and simulated learners where real ones were asked for.
 
 - [x] `web/src/placement.tsx` supports editing the current grid, finishing the sweep early, a sampled check, results and confirmation. Only an offer to apply eligible lessons warns about ending an open session. `placement.ts` samples unfinished lesson anchors in lesson-number bands 1–100, 101–300, 301–600, 601–1000 and 1001+. Up to 30 grids of 12 rotate across bands. Fewer than 25% tapped closes a band early.
 - [x] Up to 16 taps return as four-option pinyin questions. Known valid alternatives are excluded as distractors. Trust requires 75% per band, using overall accuracy for untested bands. Only tapped, trusted, non-failed lessons advance. Follow-up checks start on day three in groups of 20 lessons a day. **Superseded assumption** — no predictor promotes untapped words. With no checks the trust fallback is zero.
@@ -158,7 +158,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 - [x] **Prerequisite loss measured.** Skipping 不 must not strand 不是. In the current MVP, 1,071 of 1,646 anchors introduce at least one reading used by another word, including 1,037 used by a non-anchor. 223 anchors introduce multiple readings. Replaying one synthetic `not_yet` lesson per anchor leaves 3,146 eligible first reads before session limits. Omitting only lesson 7 leaves 3,081. Omitting only lesson 2 leaves 3,140. This measures prerequisite loss, not learner outcomes.
 
-**Verified current behavior (v1 storage, unchanged by 3A)** (paths under `web/src/`, see [learning design](learning-design.md#what-the-app-records))
+**Behavior of the v1 storage before 3B to 3D (historical)** (paths under `web/src/`, see [learning design](learning-design.md#what-the-app-records))
 
 - `model/storage.ts` validates the entire `huiyi.events.v1` localStorage array. Unknown kinds and object envelopes fail. `App.tsx` stamps batches. `model/journal.ts` rereads and rewrites the full log, combining stored and pending events for display and Home download. A non-null result from App's `record` can still mean an in-memory save with an error. Current placement can clear its draft and end practice in that case. Reload loses pending changes. Home resets by writing `[]` before clearing local state. There is no progress import UI. `web/scripts/pilot.ts` expects an event array.
 - `model/curriculum.ts` remaps lessons by anchor and lexical reading, filters obsolete introductions and suppresses legacy placement-generated vocabulary on replay. Preserve raw events and order. `model/learner.ts` derives cards, introductions, daily counts, vocabulary and first attempts. `model/scheduler.ts` applies the 1/3/7/16/35/80/180-day ladder. `placed` creates cards and introduces readings. It cannot represent a skip.
@@ -224,67 +224,58 @@ Illustrative recorded events from two devices:
 
 #### 3B. IndexedDB storage, migration and export
 
-**In progress · 4 of 5 pull requests built.** Replaces the v1 localStorage log with recorded events in IndexedDB. The app does not use the new storage yet.
+**Implemented, waiting for review.** The app saves recorded events in IndexedDB and moves an earlier version's v1 log there when it opens. [Learning design](learning-design.md#moving-progress-to-the-database) describes how the storage and the move work. PRs #17, #18, #20 and #21 built the storage, the app's storage interface, the move and its safety pieces. The switch itself is built together with 3C, 3D and 3E.
 
-Five pull requests. Only the last one touches a learner's progress.
+- [x] **The storage** (`model/eventStore.ts`): load, save, reset, import and raw reading, each in one transaction. Saving an ID again changes nothing if the content is the same and refuses the whole save if it differs. Tested in desktop Chromium and WebKit (`npm run e2e:store`) and on every pull request.
+- [x] **The move** (`move` in `model/moveProgress.ts`). It checks that replay matches (`model/migrationCheck.ts`), copies in one transaction, reads the copy back, and only then replaces the v1 log with a marker that holds the original byte for byte. An interrupted move starts over from the v1 log. Tests: `moveProgress.spec.ts`, `progress.spec.ts` “the first visit moves progress”.
+- [x] **A failed move.** The learner stays on the v1 log, is told so, and the move is tried again on the next visit. Test: `progress.spec.ts` “a move that cannot finish”.
+- [x] **After the move, the original is never used again.** If the database does not answer within 10 seconds, the app shows an error and **Try again**. Test: `progress.spec.ts` “after the move, storage that never answers”, with an answer given after the move.
+- [x] **Choosing between two copies.** Before the other copy is deleted, the page says how many answers exist only in it and offers its download. Test: `progress.spec.ts` “two copies that differ”.
+- [x] **Undoing the switch.** A build with `VITE_STORAGE=old` (`src/config.ts`) runs `moveBack`. After a skip or an import from another device it keeps using the database, because the v1 log cannot hold them. Tests: `progress.spec.ts` “the undo build” and “after a skip, the undo build”.
+- [x] **Background saving without losing an answer.** An answer reaches the database some milliseconds after the tap. Measured on emulated phones, a page closed right after the tap lost it (0 of 5 kept in Chromium, 1 of 5 in WebKit). Each answer is therefore also noted in local storage at the tap and saved from there when the app next opens (3 of 3 kept in every setup). Tests: `progress.spec.ts` “an answer survives a page closed right after the tap”, `journal.test.ts`.
+- [x] **Failed saves** keep the answers, offer **Try again** and a download that includes them, and survive a reload. Tests: `progress.spec.ts` “answers that cannot be saved can be tried again”.
+- [x] **Answers of a reset or replaced history** are offered as a download, never added to the new one. Tests: `journal.test.ts` “answers whose history another tab deleted”, `progressStore.spec.ts` “answers for progress that another tab reset”.
+- [x] **Several tabs.** One tab writes under the `huiyi.writer` Web Lock. Others follow, and read the log again when they take over, even if no notification arrived. Without Web Locks the v1 log stays in use and a session ends when another tab saves. Tests: `progress.spec.ts` “one tab saves” and “without locks both tabs save”, `journal.test.ts` “two tabs open at once”.
+- [x] **A missing event** is reported and practice goes on. Test: `progress.spec.ts` “a missing answer is said”.
+- [x] **Newer versions.** A newer database or newer rules are refused and left alone. Test: `progress.spec.ts` “progress saved by a newer version”.
+- [x] **`after`** is written on the first event after a move or an import, and a reset starts a new device ID. Tests: `progressStore.spec.ts` “two devices exchange files both ways”.
+- [x] **Downloads** hold the new format, or for damaged progress the raw stored data. The browser is asked to keep site data after the first finished session.
+- [x] **If the check of a move fails, the learner stays on the v1 log (decided 2026-12-24, confirmed when the switch was built).** The check stays strict. No real save has failed it. The one known cause is two tabs saving the same work in a browser without Web Locks. The v1 saving code can be removed only once no learner needs it.
+- [x] **Speed on phones, on stand-ins.** `npm run phones -- FILE` compares both storages with 13,435 events (180 simulated days) on emulated phones with the processor slowed. No real phone was used.
 
-1. **The new storage** (merged, PR #17), `model/eventStore.ts`, tested in real browsers and not connected to the app.
-2. **Prepare the app** (merged, PR #18). The app saves through one interface, `model/progressStore.ts`, still to the v1 log and byte for byte as before. The only visible change is a download button on the damaged-progress page.
-3. **Build the move, unconnected** (merged, PR #20). `model/moveProgress.ts` moves progress to the new storage and back, and `npm run try-move -- FILE` tries both on a downloaded copy in temporary browsers. The app does not load either (`model/unconnected.test.ts`).
-4. **Safety pieces, unconnected** (implemented). A time limit on every database request, reading progress without moving it (`look`), and choosing a copy (`compareCopies`, `chooseCopy`). Separate from the switch because choosing a copy deletes the other one.
-5. **The switch** (next). Connect the app, running `move` each time a tab becomes the writer, not only when it opens. Save with the `generation` that `move` returned. If a save is refused as `replaced`, run `move` again, and check whether the answer is already there before saving it again. Then add the messages, downloads, `pilot.ts` support for the new format and handling of several tabs. Open the database through `withTimeLimit`. When progress has moved but cannot be reached (`unreachable`), show an error with a way to try again, never the original kept in the marker. Add the page for choosing a copy (below). Include a tested one-line setting that runs `moveBack` instead of `move`, to undo the switch, and `npm run try-app -- FILE`, which opens the app on a copy of a learner's progress in a temporary browser. Nothing run from the switch's folder may use port 5173, where a learner's real progress may be. Measure how long a save takes on a real phone. If closing a tab could realistically lose an answer, propose the simplest fix. The phone checks must pass before public release but do not block the merge.
+| Emulated phone | Opening, v1 log | Opening, database | First opening, with the move | Next card after an answer, v1 log | Next card, database |
+|---|---|---|---|---|---|
+| Pixel 7, processor at 1/4 | 0.3 s | 1.6 s | 5.0 s | 140 ms | 31 ms |
+| Pixel 7, processor at 1/6 | 0.4 s | 1.8 s | 5.4 s | 223 ms | 36 ms |
+| iPhone 13 screen in Chromium, 1/6 | 0.4 s | 2.0 s | 5.3 s | 227 ms | 37 ms |
+| iPhone 13 in WebKit, full speed | 0.1 s | 0.3 s | 2.5 s | 33 ms | 27 ms |
 
-**Which copy is the real one.** Until the marker is written, the old progress is. After that, the new one is. If anything fails before the marker, the learner keeps practising on the old progress, is offered a download, and the move is tried again the next time the app opens.
+Openings and answers are medians (2–3 openings, 8–12 answers), the first opening a single time. The first answer after opening takes up to 0.4 s, as it replays everything once.
 
-- [x] **The storage** (`model/eventStore.ts`): load, save, reset and raw reading. A save is one transaction and reports success only once the browser has completed it. Saving an ID again changes nothing if the content is the same and refuses the whole save if it differs. When a newer version upgrades the database, a tab closes its connection and says it needs a reload. No new dependency, and no in-memory version unless the switch needs one. Tested in desktop Chromium and WebKit (`npm run e2e:store`) and on every pull request.
-- [ ] **Known limitations of the storage.** None loses a saved answer:
-  - If something outside the app lowers the last answer number while a tab is open, later saves can hide that damage from `load`.
-  - `openStore` needs HTTPS or localhost, so testing on a phone over a local network address needs HTTPS.
-  - A v1 log that is empty, or that starts with a different answer, looks like a reset, and a database copy holding only copied answers is dropped. A crash just after a move could cause this by bringing back an earlier empty log, or by losing the v1 entry if an old version of the app then saves an answer.
-  - The day that the copy is kept after moving back is measured by the device's clock.
-  - The message after the browser closes the database, as when site data is cleared, is tested in Chromium only.
-- [ ] **Background saving.** The journal saves in the background (done, `model/journal.ts`): `record` adds events to pending at once, and a failed save keeps them pending with the existing error and download. The v1 log is still written before `record` returns, so nothing changes yet. With IndexedDB, a tab killed in the milliseconds before a save commits can lose that answer, unlike today's synchronous write.
-- [x] **A database request that never finishes** (`withTimeLimit` in `model/eventStore.ts`). After 10 seconds it is refused as `slow`, and whatever asked stops there. A move that ran out of time therefore cannot write its marker later.
-  - Not moved yet: the learner stays on the old progress, and a copy that is written late is replaced by the next try.
-  - Already moved: `move` returns `unreachable`, never the original in the marker, which lacks every answer given since.
-  - A save may still complete after it was refused. Saving the answer again with the same ID stores it once.
-  - **Limitation:** the marker is what says that progress has moved. If a crash just after a move brings back the old log, or it is still unclear which copy is right, and the database then does not answer, the old progress is used. Answers given there and those in the database are both kept, and the learner is asked to choose.
-- [x] **If `checkMigration` fails, the learner stays on the old storage (decided 2026-12-24).** The check stays strict, nothing is changed, and a download is offered. Some learners may therefore stay on the v1 log for good: their history does not change, so it fails every time. The app must keep the v1 saving code for them, and they cannot use what the v1 log cannot hold, such as skips and imported histories.
-  - **Known cause:** two tabs saved the same work, possible only in a browser without Web Locks. If both saved the first read of 不是, even both right, today's app counts two new words that day and two first attempts, and replay counts one. The due date is the same unless the second read came within 30 minutes of seeing the pinyin (a `primed` answer): then replay also gives 不是 a different date. If both saved the lesson for 不, the day's lesson count differs, and a failed second time also changes the card, because replay counts a miss. Reproduced with small synthetic logs. No real save has failed.
-  - **Revisit the rule** when the first real save fails the check, or before 3C or 3D ships, whichever comes first. Decide then whether differences only in counts, with every due date the same, may pass. The old saving code can be removed only once no learner needs it.
-- [x] The first event after a migration names the last v1 event in `after`. A reset starts a new device ID.
-- [ ] Write `after` on the first event after an import (this device's last event and the last imported ones) (3C).
-- [ ] If saved progress is missing an event (`Replayed.missing`), open the app, warn the learner and offer a download.
-- [x] Sequence numbers are assigned and the store's generation is checked inside the save transaction. Each event is its own record, keyed by ID, so no save rewrites existing events and a retried save cannot duplicate a grade. A save planned under an older generation, after a reset or replacement, is refused.
-- [ ] Offer the answers of a refused save as a download, never reattached.
-- [ ] Keep the `huiyi.writer` Web Lock: one tab grades and places. Use BroadcastChannel only to tell other tabs to reload. Correctness must not depend on a notification arriving before another tab commits. Without Web Locks keep the existing fallback: every tab writes, and a session open in one tab ends when another saves. Test simultaneous grading of the same card in two tabs, with and without Web Locks, and with notifications delayed or lost.
-- [x] **The move** (`move` in `model/moveProgress.ts`). It converts the log in memory and verifies that replay matches (`model/migrationCheck.ts`, which allows only due dates changed by rejected times). It then writes the converted events in one transaction, reads them back, checks that the v1 log has not changed, and replaces it with a marker that holds the original byte for byte. Old builds refuse the marker and stop saving. The original stays outside the database, so damage there does not take it too. A reset deletes it.
-- [x] **Interrupted move (revised 2026-12-24).** A move cut short is not continued or merged: the next try copies the v1 log again. A copy is replaced or removed only if one of these holds, and only if its contents are still the ones checked (tested in the same transaction):
-  - every answer in it is in the v1 log, in order. This covers an unfinished move, also if the learner went on with the old log, and an unfinished move back, which therefore finishes by itself;
-  - it holds copied answers only, and the v1 log was reset since.
-- [x] **Two copies that differ.** If the marker is gone but the v1 log is exactly what was copied, the marker is written again. If a v1 log deleted by a reset reappears, it is not brought back. In every other case the move stops as `unclear` and changes nothing: for example, the database has answers recorded there and the v1 log has others.
-- [x] **Choosing a copy** (`compareCopies` and `chooseCopy` in `model/moveProgress.ts`). For each copy: the number of answers, the latest one, how many only it has (a lesson or answer and its "new word" mark count as one), and its exact text for a download. A copy that has every answer of the other is suggested. The choice is one step, so a closed tab leaves it done or both copies still there. It is refused if either copy changed since it was shown. If one copy is damaged, only the other can be chosen, and what would be lost cannot be counted. A database from a newer version, or one that does not answer, is never offered for deletion.
-- [ ] **The page for choosing (the switch).** Before deleting the other copy, say how many answers exist only in it, or that they cannot be counted, and offer its download there. After the choice, run `move` and go to Home.
-- [ ] Old and new versions: a newer database version asks older tabs to reload, and events from newer rules make a tab read-only. No automatic downgrade.
-- [x] **Moving back** (`moveBack`). To undo the switch, release a prepared version that calls it. It writes every answer in the v1 format, including those given after the switch. The database keeps a copy for a day, because a browser crash can undo the last seconds of local storage but not of the database (reproduced by killing Chromium; not tested in WebKit). Call it on every start, under the writer lock, so that it also removes that copy. Reverting the code is not enough: the old app shows an error at the marker. Two things the v1 log has no place for are lost: event IDs, and the recorded local date, which is worked out from the time again. If a wrong clock was corrected in the move, the old dates return. This stops being possible once skips or imports ship.
-- [ ] Download the new format and, on any read failure, the raw stored data. Never silently replace corrupt data or load an older copy. Ask the browser to keep site data after the first completed session.
-- [ ] **Verify.** Absent data, current and unknown schema and rules versions, failed reads, quota denial, interrupted migration before and after the commit (including an old tab that appends, resets or replaces), blocked locks, simultaneous tabs, takeover, suspended tabs, delayed notifications, reset with pending data, repeated confirmations and mixed app versions. Chromium and WebKit, then a real iPhone (Safari) and Android phone (Chrome). Measure save and replay on long logs on phones against v1.
-- [ ] **Check a longer real save** before the switch reaches learners. One real save has passed `scripts/migration.ts` twice on 2026-12-24, first at 38 events and then, after more practice, at 67. No differences and no rejected times. This is still one short history: one device, used on two dates (December 19 and 24). Run the check on a save from weeks of use, and on consented downloads from other learners.
+- [x] **Longer saves, on stand-ins.** `npm run learners` runs 11 simulated learners over 180 days through the app's own planning, replay, export and import, and compares every due date with a separate calculation. They stand in for saves from weeks of real use and from other learners. The move is part of two of them. `scripts/migration.ts` passes on both v1 saves (7,098 and 4,890 events) and on the one real save (67 events).
+- [ ] **Known limitations.** None loses an answer that was reported as saved:
+  - If a crash just after a move brings back the old log and the database then does not answer, the old progress is used. Answers given there and those in the database are both kept, and the learner is asked to choose.
+  - A v1 log that comes back empty after a crash looks like a reset, and a copy holding only moved answers is dropped.
+  - The day that a copy is kept after moving back is measured by the device's clock.
+  - Crash behavior and the message after the browser closes the database are tested in Chromium only.
 
 #### 3C. Import, export and recovery
 
-**Open.**
+**Implemented, waiting for review.** See [downloads and imports](learning-design.md#downloads-and-imports).
 
-- [ ] Implement the generation table above with a preview: new and duplicate events, date range, lessons and words. Validate the whole file before writing anything.
-- [ ] **Make replay of unsynced histories fast before import ships.** Two devices that never synced, with 31,233 events, took 16 s to replay on an Apple M4, and three with 46,918 took 31 s: `history.ts` (`knownOrder`) searches back through the history for each early answer. Stopping at the oldest event looked for cut this to 4 s and 7 s in a trial, which is not enough. One device's history (15,626 events) takes 0.2 s.
-- [ ] `pilot.ts` reads both formats and takes first attempts from replay, not the raw `first` flag. Two devices can record a first attempt at the same word.
-- [ ] When the same device and sequence arrive with a different event ID (copied browser storage), keep both and switch this store to a new device ID for future events.
-- [ ] `exposure.ts` (`recentExposure`) stops at the first event older than 30 minutes, which assumes time order. Make it hold for merged logs whose times are out of order.
-- [ ] **Verify** every row of both tables, importing the same file twice, a v1 download of a migrated log, a pre-reset backup, an unrelated file, explicit recovery from a backup, truncated JSON, invalid fields, duplicate targets and orphaned readings.
+- [x] The generation table above, with a preview of the answers, dates, lessons and words in the file, how many are new and how many exist only here. The whole file is validated before anything is written. Tests: `transfer.test.ts`, `progress.spec.ts` “a download imports into another browser” and “a file of separate progress”.
+- [x] A v1 backup is recognized after the move, with every answer and date. Tests: `transfer.test.ts` “of a backup from before the move”, `npm run try-app`.
+- [x] Replacing states what is deleted and offers a backup first, and that backup can be imported again. Tests: `progress.spec.ts` “a file of separate progress”, `progressStore.spec.ts` “replacing puts the file in place”.
+- [x] **Fast replay of devices that never met.** 20,000 events took over 16 s and must now take under 3 s. Test: `skips.test.ts` “two devices that never met”.
+- [x] After an answer, only that answer is replayed. Test: `skips.test.ts` “adding answers one at a time”, compared with a full replay, also while a clock is wrong.
+- [x] `pilot.ts` reads both formats and counts a lesson and a first attempt once per word, also when two devices recorded it. Test: `pilot.test.ts` “after two devices were combined”.
+- [x] A file with this device's numbers that are gone here gives this browser a new device ID. Test: `progressStore.spec.ts` “importing a file with answers of this device”.
+- [x] `exposure.ts` looks at the whole log, whatever its time order. Test: `skips.test.ts` “though an older answer follows it in the log”.
+- [x] Damaged, truncated, incomplete and newer files are refused whole. Tests: `transfer.test.ts` “is refused whole”, `progress.spec.ts` “a damaged file”.
 
 #### 3D. Reversible skips and optional Quick Check
 
-**Open · product decisions pending.** Decide reading-only teaching and its daily accounting, and how learners select already-studied words outside the sweep (proposed: a dictionary action with a restore list).
+**Implemented, waiting for review.** Decided: a dictionary action skips or restores any lesson word, with a list to restore from. If other words need a reading of a skipped word, only that reading is taught, as one of the day's lessons. Quick Check is optional. See [skipped words](learning-design.md#skipped-words). The table gives the approved behavior.
 
 | Situation | Result |
 |---|---|
@@ -301,15 +292,18 @@ A reading-only introduction needs explicit v2 replay semantics. For example, a l
 
 Skip targets use the existing `wordKey`. Unmatched skips stay inactive and restorable. Never transfer a skip by lesson number, gloss, redirect, visual similarity or changed reading. Use the lexical word reading (一个 `yi1 ge5`), separate from mapped character readings (`一|yi1`, `个|ge4`). Build the skipped set once per committed change for constant-time checks. The UI records a skip only for a word that is not already skipped on that device. A restore names that device's active skip IDs. A skip that fails to save is shown as failed and is never saved silently with the next answer.
 
-- [ ] **Prove eligibility and recovery in model tests.** Test the behavior matrix with all anchors, shared and unused readings, mixed anchors, polyphony, changed curricula, overdue and retired cards, exposure before and after reveal, active sessions, empty queues and draft recovery. Bind drafts to the current generation and effective eligible pool, preserving compatible edits. Include concurrent skip and restore from two devices. Verify export round trips, reset and pilot compatibility.
-- [ ] **Only after compatibility and model gates pass**, connect reversible exclusions and the restore list to the interface. Then make “Skip selected words” primary and “Quick check” optional with separate explanations and confirmations. Keep revision controls. Verify keyboard, translations, accessibility, both themes, mobile and desktop, reminders and counts. Rerun [Phase 5](#5-placement) simulations with and without the diagnostic. Separate false claims, later recovery and manual restores. A permanent exclusion cannot recover through a scheduled check.
+- [x] **Model.** Every lesson word skipped in turn, and five shares of them at once, on the full lesson data: each reading another word needs is still taught and nothing skipped is offered (`npm run skips`). `skips.test.ts` covers shared and unused readings, polyphony, words no longer taught, overdue cards, exposure, open sessions, restores of studied and unstudied words, and skips and restores on two devices.
+- [x] **Interface.** Skip and restore in the dictionary, the list, “Skip selected words” as the main action and “Quick check first” as the optional one. Tests: `progress.spec.ts` “a skipped word is not asked”, “skipping the words selected” and “a skip that cannot be saved”, `design.spec.ts`.
+- [x] **Placement simulations.** With the quick check, false claims come back: all 111 words placed wrongly over five seeds were asked again within seven days. A skipped word does not come back by itself. Only restoring it does, which the simulated learners do at random.
 
 #### 3E. Release verification
 
-**Open.** Each stage has its own checks. This is the final pass before the pilot uses the new storage.
+**Checked on stand-ins, waiting for review.**
 
-- [ ] Run `scripts/migration.ts` on consented pre-upgrade exports and compare raw events, card keys, steps, due dates, daily counts, vocabulary, independent evidence, pilot metrics and pending exports. Never check in private files.
-- [ ] Repeat the 3B device checks on the release build. Rerun the full applicable suite, simulations and `compat.ts`, and confirm a rollback build reads the new store.
+- [x] **The 180-day learners.** No answer lost, no wrong due date, all copies agree, in 11 simulated learners: steady, moved from v1, moved and then skipping, skipping a lot, travelling, two devices with and without skips, two devices that never met until the end, a clock a week ahead, a clock a year back, and three devices of which one had a wrong clock. Where a clock was wrong by days, some dates differ from what a right clock would give, as [designed](learning-design.md#recorded-events-and-combined-logs), but none is later than its recorded times say. `npm run learners`.
+- [x] **The one real save**, a 67-event copy, through the whole app in Chromium and WebKit: move, failed move, choosing a copy, undo, skip and restore, export and import. `npm run try-app`.
+- [x] **The full suite** on the final version: 305 unit tests, 105 app tests in Chromium and 166 in WebKit passed, as did 235 storage tests across both browsers. One storage test runs only in Chromium, because Playwright cannot clear site data in WebKit the same way. The type check and build passed, with the app at 142 KB gzipped of a 150 KB budget.
+- [ ] **Before public release**, repeat on a real iPhone and Android phone, and on consented saves from other learners when there are any. Stand-ins were used here: emulated phones and simulated learners cannot show Safari's own storage behavior or habits nobody thought to simulate.
 
 **Superseded proposal (historical, reviewed before approval).** The review first compared four storage options:
 

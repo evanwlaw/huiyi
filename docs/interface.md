@@ -81,7 +81,10 @@ choice requires suppressing the phrase. Keep the English text in place.
 | Home | Shanghai skyline, a short first-visit explanation, daily lesson availability, reviews due and the two session actions, optional placement, progress, data controls and a link to Sources. |
 | Practice | One centred card, with the end action, keyboard help and progress above it. The collapsed dictionary follows the answer controls. |
 | Search, word, character | Rows show the word, pinyin and meaning. The link back to Search keeps the query while browsing entries. |
-| Placement | Tapped words have a dot and a tinted background. Back and Edit selection preserve choices. Revisited pinyin buttons show the saved answer with a border and pressed state. Discard and exit clears the tab draft. A paused session has a resume link without its counter. Only Apply placement warns that it ends that session. |
+| Placement | Tapped words have a dot and a tinted background. After tapping, Skip selected words is the main action and Quick check first the optional one. Back and Edit selection preserve choices. Revisited pinyin buttons show the saved answer with a border and pressed state. Discard and exit clears the tab draft. A paused session has a resume link without its counter. Only Apply placement warns that it ends that session. |
+| Skipped words (`#/skipped`) | One row per word with its pinyin, meaning and Restore. Home links to it, with the number, once a word is skipped. A word's dictionary page has Skip this word or Restore. |
+| Import (`#/import`) | Choose a file, then a preview of its answers, dates, lessons and words, how many are new and how many exist only here. Replacing asks again, says what is deleted and offers a backup. |
+| Progress problems | One page in place of Home, for progress that does not answer (Try again), is damaged (download), or exists in two copies (choose, after seeing what is deleted). Practice is not offered on it. |
 | About | Audience, philosophy, method, local progress, keyboard reference and a link to Sources. |
 | Sources (`#/sources`) | Visible editorial sections with prominent questions, warm source links, descriptions and muted attribution. Preserve original links, usage, notices and unresolved distribution questions. Keep these aligned with the export LICENSE and provenance records. |
 | Settings | Language, pinyin above or below, appearance, keyboard controls and single-key shortcuts, with each affected key and its action listed. |
@@ -96,7 +99,8 @@ selection.
 
 Loading, missing-data, damaged-progress and save-failure messages use the
 same layout and tokens as everything else. The damaged-progress page has a
-Download progress button, unless the browser blocks reading its storage.
+download button, unless the browser blocks reading its storage. A failed save
+keeps the answers and offers Try again.
 
 ### Study sessions
 
@@ -530,9 +534,10 @@ and exercise the real lesson data.
 | Check | Coverage |
 |---|---|
 | `npm test` and `npm run ui-pinyin` | Templates, alternatives for single-character collisions, dictionary readings, preferences, shortcut matching and learning logic |
-| `npm run e2e` | Chromium learning flows, placement, replay, focus, rapid keys and aliases, opt-out, composition events, menu and help, resume state, search history, credits, theme assets and responsive layout |
+| `npm run e2e` | Chromium learning flows, moving, skipping and importing progress, several tabs, placement, replay, focus, rapid keys and aliases, opt-out, composition events, menu and help, resume state, search history, credits, theme assets and responsive layout |
 | `npm run e2e:webkit` | iPhone 13 emulation and the design suite in desktop WebKit |
-| `npm run e2e:store` | The IndexedDB progress storage and moving progress to it and back, not yet used by the app, in desktop Chromium and WebKit. Needs no lesson data. |
+| `npm run e2e:store` | The IndexedDB progress storage, moving progress to it and back, and imports, in desktop Chromium and WebKit. Needs no lesson data. |
+| `npm run phones -- FILE` | Opening and answering on emulated phones with a slowed processor and a long history |
 | Visual checks | Inspect all card types and compare Hanzi positions before and after reveal. Check 320, 390, 519, 520, 767, 768, 900, 1,179, 1,180, 1,440 and 1,920 px in both themes, all three languages and both pinyin positions. |
 | Accessibility | Check heading structure, visible keyboard focus, contrast, reduced motion, screen reader names and isolation of the active assessment, including the philosophy panel and help. |
 

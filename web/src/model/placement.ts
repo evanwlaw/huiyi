@@ -23,6 +23,7 @@ import { hash, random, shuffle } from './choices.ts'
 import { LADDER_DAYS, QUICK_CHECK_STEP } from './scheduler.ts'
 import { lessonRecord, type LearnerState, type UnstampedEvent } from './learner.ts'
 import { isLessonDone } from './session.ts'
+import { isSkipped } from './skips.ts'
 import type { AppData, Lesson, LessonWord } from './types.ts'
 
 /** Lesson-number ranges sampled separately: first by frequency, then rarer. */
@@ -59,12 +60,12 @@ export function bandOf(lesson: number): number {
   return BANDS.findIndex(([low, high]) => lesson >= low && lesson <= high)
 }
 
-/** The data, the learner's state and a seed in; a sweep over the lessons not yet done. */
+/** The data, the learner's state and a seed in; a sweep over the lessons not yet done whose word is not skipped. */
 export function startSweep(data: AppData, state: LearnerState, seed: number): Sweep {
   const chance = random(seed)
   const remaining = BANDS.map(([low, high]) =>
     shuffle(
-      data.lessons.filter((lesson) => lesson.number >= low && lesson.number <= high && !isLessonDone(state, lesson)).map((lesson) => lesson.number),
+      data.lessons.filter((lesson) => lesson.number >= low && lesson.number <= high && !isLessonDone(state, lesson) && !isSkipped(state, { simplified: lesson.word, pinyin: lesson.pinyin })).map((lesson) => lesson.number),
       chance,
     ),
   )

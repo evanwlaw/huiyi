@@ -1,6 +1,5 @@
 // Moving a learner's progress from the v1 log (storage.ts) to the browser's
-// database (eventStore.ts), and back. Not yet used by the app; see
-// docs/roadmap.md, Step 3B.
+// database (eventStore.ts), and back.
 //
 // The v1 entry in local storage says which copy is real. While it holds the
 // log, the log is. Once it holds a marker, the database is:
@@ -87,7 +86,7 @@ function writeEntry(storage: Storage, text: string): void {
 
 const RECORD_FIELDS = new Set(['id', 'device', 'sequence', 'after', 'localDate', 'rulesVersion'])
 /** An event from either copy in; what the v1 log holds of it. */
-const answerIn = (event: LearnerEvent | ProgressEvent) => Object.fromEntries(Object.entries(event).filter(([field]) => !RECORD_FIELDS.has(field))) as unknown as LearnerEvent | ProgressEvent
+export const answerIn = (event: LearnerEvent | ProgressEvent) => Object.fromEntries(Object.entries(event).filter(([field]) => !RECORD_FIELDS.has(field))) as unknown as LearnerEvent | ProgressEvent
 
 /**
  * What the database holds in; the same answers as a v1 log, in the order this
@@ -104,10 +103,11 @@ export function asLog({ about, events }: Saved): LearnerEvent[] {
     if (place < 0) throw new Error('It holds answers from another device, which the old format cannot.')
     return place
   }
+  if (new Set(events.map((event) => `${event.device} ${event.sequence}`)).size < events.length) throw new Error('It holds two copies of a log that went on separately, which the old format cannot.')
   return [...events]
     .sort((a, b) => rank(a) - rank(b) || a.sequence - b.sequence)
     .map((event) => {
-      if (event.kind === 'skip' || event.kind === 'restore' || (event.rulesVersion ?? 1) > 1) throw new Error('It holds something the old format cannot, such as a skipped word.')
+      if (event.kind === 'skip' || event.kind === 'restore' || event.kind === 'introduction' || (event.rulesVersion ?? 1) > 1) throw new Error('It holds something the old format cannot, such as a skipped word.')
       return answerIn(event) as LearnerEvent
     })
 }
@@ -137,7 +137,7 @@ type Real = { real: 'old' } | { real: 'new'; original: string }
 async function whichIsReal(old: OldEntry, saved: Saved): Promise<{ real: 'unclear' } | Real> {
   const { about, events } = saved
   if (old.kind === 'marker') {
-    if (old.generation === about.generation || about.was.includes(old.generation)) return { real: 'new', original: old.text }
+    if ([about.generation, ...about.was, ...about.merged].includes(old.generation)) return { real: 'new', original: old.text }
     // Reset, but closed before the marker dropped the original.
     if (about.replaced.includes(old.generation)) return { real: 'new', original: EMPTY }
     return { real: 'unclear' } // the database was lost or replaced
@@ -152,6 +152,8 @@ async function whichIsReal(old: OldEntry, saved: Saved): Promise<{ real: 'unclea
   if (old.kind === 'log' && line !== about.copied?.line && isOnlyCopied(saved)) return { real: 'old' }
   // Moved, but the marker is gone: the entry is what was copied, and the database has gone on from there.
   if (isCopied) return { real: 'new', original: old.text }
+  // The same log was imported since, and the marker is gone.
+  if (line !== null && about.merged.includes(line) && (await legacyEvents(old.log)).every((event) => events.some(({ id }) => id === event.id))) return { real: 'new', original: old.text }
   if (old.kind === 'none' && about.copied === null && events.length > 0) return { real: 'new', original: EMPTY }
   return { real: 'unclear' }
 }
@@ -371,10 +373,10 @@ export interface Copies {
   seen: { entry: string | null; database: string } // both as they were, so that nothing else is deleted
 }
 
-type AnyEvent = LearnerEvent | ProgressEvent
+export type AnyEvent = LearnerEvent | ProgressEvent
 
 /** Two copies' events in; those of the first that the second lacks. An event recorded twice in one must be there twice in the other. */
-function lacking(events: readonly AnyEvent[], other: readonly AnyEvent[]): AnyEvent[] {
+export function lacking(events: readonly AnyEvent[], other: readonly AnyEvent[]): AnyEvent[] {
   const key = (event: AnyEvent) => canonicalJson(answerIn(event))
   const count = new Map<string, number>()
   for (const event of other) count.set(key(event), (count.get(key(event)) ?? 0) + 1)
@@ -389,6 +391,7 @@ function lacking(events: readonly AnyEvent[], other: readonly AnyEvent[]): AnyEv
 function describe(events: readonly AnyEvent[] | null, other: readonly AnyEvent[] | null, text: string | null): Copy {
   if (events === null) return { answers: null, last: null, onlyHere: null, usable: false, text }
   // Whether a word was new is saved beside the lesson or answer it was asked with: one answer, two events.
+  // A skip counts too: deleting the copy deletes it.
   const answers = (all: readonly AnyEvent[]) => all.filter((event) => event.kind !== 'vocab')
   const last = answers(events).reduce<AnyEvent | null>((latest, event) => (latest === null || Date.parse(event.at) >= Date.parse(latest.at) ? event : latest), null)
   return {

@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'node:fs'
 import { pilotMetrics } from '../src/model/pilot.ts'
-import { parseLog } from '../src/model/storage.ts'
+import { readFile } from '../src/model/transfer.ts'
 
 const files = process.argv.slice(2)
 if (files.length === 0) {
@@ -15,10 +15,10 @@ if (files.length === 0) {
   process.exit(1)
 }
 const percent = (got: number, answered: number) => (answered ? `${((100 * got) / answered).toFixed(0)}%` : '-')
-const columns = ['learner', 'first day', 'last day', 'active days', 'activity clusters', 'study sessions', 'median min', 'lessons', 'placed', 'readings/day', 'review acc.', 'read', 'choose', 'meaning', 'first tries', 'primed first tries', 'looked-up reviews', 'marked new']
+const columns = ['learner', 'first day', 'last day', 'active days', 'activity clusters', 'study sessions', 'median min', 'lessons', 'placed', 'reading only', 'words skipped', 'readings/day', 'review acc.', 'read', 'choose', 'meaning', 'first tries', 'primed first tries', 'looked-up reviews', 'marked new']
 console.log(columns.join('\t'))
 for (const file of files) {
-  const figures = pilotMetrics(parseLog(readFileSync(file, 'utf-8')))
+  const figures = pilotMetrics((await readFile(readFileSync(file, 'utf-8'))).events)
   const { read, choose, meaning } = figures.byCard
   console.log(
     [
@@ -31,6 +31,8 @@ for (const file of files) {
       figures.medianSessionMinutes.toFixed(0),
       figures.lessonsTaught,
       figures.lessonsPlaced,
+      figures.readingLessons,
+      figures.wordsSkipped,
       figures.readingsPerActiveDay.toFixed(1),
       percent(read.got + choose.got + meaning.got, read.answered + choose.answered + meaning.answered), // '-' with no reviews, as per card
       percent(read.got, read.answered),

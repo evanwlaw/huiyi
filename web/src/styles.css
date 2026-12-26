@@ -778,6 +778,9 @@ section {
 .button.danger {
   color: var(--error);
 }
+.button[aria-busy='true'] {
+  opacity: 0.6;
+}
 @media (hover: hover) {
   .button:hover {
     background: var(--surface-highlight);
@@ -2585,4 +2588,61 @@ html[data-pinyin] .navigation nav a {
 @media (max-width: 359px) {
   .studying .choice { min-width: 0; padding-inline: 3px; }
   .studying .choice-label { overflow-wrap: anywhere; }
+}
+
+/* Skipped words, importing and choosing between copies of the progress */
+.skip-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-block: 1rem;
+}
+.skip-action .note {
+  margin: 0;
+}
+.skipped-words {
+  list-style: none;
+  padding: 0;
+}
+.skipped-words li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--border);
+}
+.skipped-words li > .button {
+  margin-inline-start: auto;
+}
+.copy {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.copy h2 {
+  margin-block-start: 0;
+}
+.file-button {
+  cursor: pointer;
+}
+.file-button:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.import-figures {
+  border-collapse: collapse;
+}
+.import-figures th,
+.import-figures td {
+  padding: 0.35rem 1rem 0.35rem 0;
+  text-align: start;
+}
+.save-error {
+  margin-block-end: 1rem;
+}
+.save-error .button {
+  margin-block-start: 0.5rem;
 }

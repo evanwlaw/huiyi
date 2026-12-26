@@ -158,7 +158,7 @@ export function simulate(
   }
 }
 
-function answerItem(
+export function answerItem(
   item: Item,
   primed: boolean,
   state: LearnerState,
@@ -169,6 +169,11 @@ function answerItem(
   newMemory: (key: string, now: number, stability: number) => Memory,
   memories: Map<string, Memory>,
 ): { events: UnstampedEvent[]; result: Grade | 'lesson'; seconds: number } {
+  if (item.type === 'introduction') {
+    const lesson = data.lessonsByNumber.get(item.lesson)!
+    for (const reading of item.readings) newMemory(`choose|${reading}`, now, profile.stability)
+    return { events: [{ kind: 'introduction', word: lesson.word, pinyin: lesson.pinyin, readings: item.readings }], result: 'lesson', seconds: SECONDS.lesson }
+  }
   if (item.type === 'lesson') {
     const lesson = data.lessonsByNumber.get(item.lesson)!
     const word = data.words.get(lesson.word)!

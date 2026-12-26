@@ -1,6 +1,6 @@
 // Pages by the URL's hash, so the app stays a set of static files:
 // #/ home, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行, #/about, #/sources,
-// #/placement, #/settings.
+// #/placement, #/skipped, #/import, #/settings.
 
 import { useEffect, useState } from 'react'
 
@@ -13,6 +13,8 @@ export type Route =
   | { page: 'about' }
   | { page: 'sources' }
   | { page: 'placement' }
+  | { page: 'skipped' }
+  | { page: 'import' }
   | { page: 'settings' }
 
 /** A location hash in ('#/word/%E9%93%B6%E8%A1%8C'); the page it names out. Anything unknown is home. */
@@ -34,6 +36,8 @@ export function parseRoute(hash: string): Route {
   if (name === 'sources') return { page: 'sources' }
   if (name === 'about') return { page: 'about' }
   if (name === 'placement') return { page: 'placement' }
+  if (name === 'skipped') return { page: 'skipped' }
+  if (name === 'import') return { page: 'import' }
   if (name === 'settings') return { page: 'settings' }
   return { page: 'home' }
 }
@@ -64,6 +68,7 @@ export function useRoute(): [Route, (route: Route) => void] {
   useEffect(() => {
     const update = () => setRoute(parseRoute(window.location.hash))
     window.addEventListener('hashchange', update)
+    update() // the address may have changed since the first render
     return () => window.removeEventListener('hashchange', update)
   }, [])
   // Commit the new URL and the card together. Waiting for hashchange

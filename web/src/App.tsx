@@ -1,6 +1,7 @@
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clearPreviews, includePreviews } from './previewExposure.ts'
-import { ChoiceCard, LessonCard, MeaningCard, ReadCard } from './cards.tsx'
+import { ChoiceCard, IntroductionCard, LessonCard, MeaningCard, ReadCard } from './cards.tsx'
+import { USE_NEW_STORAGE } from './config.ts'
 import { choiceQuestion } from './model/choices.ts'
 import { Keycap } from './keycaps.tsx'
 import { GuardContext, mergeGuards, NO_GUARD, TextContext, useText, type Guard } from './i18n.tsx'
@@ -12,7 +13,7 @@ import { usePreferences } from './prefs.ts'
 import { SettingsPage } from './settings.tsx'
 import { Shell } from './shell.tsx'
 import { KeyboardContext, type Layout, CharacterShortcuts, ESCAPE, useKeyboardHints, useShortcut } from './keys.ts'
-import { emptyState, replay, type LearnerEvent, type LearnerState, type UnstampedEvent } from './model/learner.ts'
+import { emptyState, wordKey, type LearnerEvent, type LearnerState, type UnstampedEvent } from './model/learner.ts'
 import type { Grade } from './model/scheduler.ts'
 import { isExposed, recentExposure, type Exposure } from './model/exposure.ts'
 import { claimWriter, journalEvents, openJournal, type Journal, type OpenJournal, type Role } from './model/journal.ts'
@@ -25,15 +26,19 @@ import {
   sessionProgress,
   startSession,
   withoutRevealed,
+  withoutSkipped,
   type SessionMode,
   type Item,
   type Session,
 } from './model/session.ts'
-import { localStore } from './model/progressStore.ts'
-import { STORAGE_KEY } from './model/storage.ts'
-import { indexData, type AppData } from './model/types.ts'
-import { AboutPage, SourcesPage, CharacterPage, SearchPage, SearchQuery, WordPage } from './pages.tsx'
-import { reconcile } from './model/curriculum.ts'
+import type { UnrecordedEvent } from './model/events.ts'
+import { appStore, type ProgressStore } from './model/progressStore.ts'
+import { replayer } from './model/replayer.ts'
+import type { ImportPlan } from './model/transfer.ts'
+import { indexData, type AppData, type Lesson } from './model/types.ts'
+import { isSkipped } from './model/skips.ts'
+import { AboutPage, SourcesPage, CharacterPage, SearchPage, SearchQuery, SkippedPage, WordPage, type OnSkip } from './pages.tsx'
+import { GoneAnswers, ImportPage, ProgressProblem } from './progressPages.tsx'
 import { clearDraft } from './placementDraft.ts'
 import { PlacementPage } from './placement.tsx'
 import { href, useRoute } from './route.ts'
@@ -60,8 +65,6 @@ async function loadRedirects(): Promise<Map<string, string>> {
   }
 }
 
-const store = localStore()
-
 const HOME = { page: 'home' } as const
 const EMPTY_TALLY: Tally = { learning: 0, cards: 0, lessons: 0, reads: 0, readsGot: 0, firstTries: 0, firstTriesGot: 0 }
 
@@ -78,7 +81,10 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [journal, setJournal] = useState<Journal | null>(null)
   const saver = useRef<OpenJournal | null>(null)
-  const [storageError, setStorageError] = useState<string | null>(null)
+  const [store, setStore] = useState<ProgressStore | null>(null)
+  const [storageError, setStorageError] = useState<Error | null>(null)
+  /** This tab's role, known before the progress is read. */
+  const [claimed, setClaimed] = useState<Role>('waiting')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const open = session && session.queue.length > 0 ? session : null
@@ -109,58 +115,78 @@ export default function App() {
   useEffect(() => {
     loadData().then(setData, (error: Error) => setLoadError(error.message))
     loadRedirects().then(setRedirects)
-    let closed = false
-    let release = () => {}
-    let stopWatching = () => {}
-    const connect = async () => {
-      const opened = await openJournal(store, setJournal, (error) => setStorageError(error.message))
-      if (!opened) return
-      if (closed) return opened.close()
-      saver.current = opened
-      // One tab saves at a time; another becomes the writer when it closes, with the log as saved.
-      release = claimWriter(navigator.locks, (role) => {
-        if (role !== 'writer') setSession(null)
-        void opened.setRole(role)
+  }, [])
+  useEffect(() => {
+    if (!data) return
+    const opened = appStore({ data, undo: !USE_NEW_STORAGE })
+    const saving = openJournal(opened, (next) => {
+      setStorageError(null)
+      setJournal(next)
+    }, setStorageError)
+    setStore(opened)
+    saver.current = saving
+    // One tab saves at a time; another becomes the writer when it closes, with the log as saved.
+    // The role comes first: only the writer may move progress to where it belongs.
+    const release = claimWriter(navigator.locks, (role) => {
+      if (role !== 'writer') setSession(null)
+      setClaimed(role)
+      void saving.setRole(role)
+    })
+    // Another tab changed the log. A session open here was planned from the old
+    // log and could grade a card twice, so it ends (only possible where every
+    // tab writes: browsers without Web Locks).
+    const stopWatching = opened.watch(() => {
+      void saving.refresh()
+      setSession((current) => {
+        if (current) setNotice('app.sessionEnded')
+        return null
       })
-      // Another tab changed the log. A session open here was planned from the old
-      // log and could grade a card twice, so it ends (only possible where every
-      // tab writes: browsers without Web Locks).
-      stopWatching = store.watch(() => {
-        void opened.refresh()
-        setSession((current) => {
-          if (current) setNotice('app.sessionEnded')
-          return null
-        })
-      })
-    }
-    void connect()
+    })
     return () => {
-      closed = true
-      saver.current?.close()
+      saving.close()
       saver.current = null
       release()
       stopWatching()
     }
-  }, [])
+  }, [data])
 
   const events = useMemo(() => (journal ? journalEvents(journal) : []), [journal])
+  const mode = journal?.mode ?? 'new'
   const role: Role = journal?.role ?? 'waiting'
   const saveError = journal?.error ?? null
+  const retrySave = () => void saver.current?.retry()
+
+  // Answers that could not be saved are only on this page: ask before it closes.
+  const isUnsaved = saveError !== null && journal!.pending.length > 0
+  useEffect(() => {
+    if (!isUnsaved) return
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [isUnsaved])
 
   // The log is replayed against the current curriculum (model/curriculum.ts).
-  // Validation (storage.ts) should make replay safe; if it still fails, the
-  // log is reported as damaged rather than crashing the page.
-  const replayed = useMemo((): { state: LearnerState; log: LearnerEvent[]; error: string | null } => {
+  // Validation (events.ts, storage.ts) should make replay safe; if it still
+  // fails, the log is reported as damaged rather than crashing the page.
+  const replay = useMemo(() => (data ? replayer(data) : null), [data])
+  const replayed = useMemo((): { state: LearnerState; log: LearnerEvent[]; missing: string[]; error: Error | null } => {
+    if (!replay) return { state: emptyState(), log: [], missing: [], error: null }
     try {
-      const log = data ? reconcile(events, data) : events
-      return { state: replay(log), log, error: null }
+      return { ...replay(events, mode), error: null }
     } catch (error) {
-      return { state: emptyState(), log: [], error: `The saved progress could not be read (${(error as Error).message}).` }
+      return { state: emptyState(), log: [], missing: [], error: error as Error }
     }
-  }, [events, data])
+  }, [events, mode, replay])
   const state = replayed.state
   /** Pronunciations shown in the current sitting (model/exposure.ts); used once the data is loaded. */
   const exposureAt = (log: LearnerEvent[], now: number, draft?: number): Exposure => includePreviews(recentExposure(log, data!, now), now, draft)
+
+  // After a finished session, ask the browser not to clear progress to free
+  // space. Some browsers ask the learner, so not before there is something to keep.
+  const isFinished = session !== null && session.queue.length === 0 && tally.cards > 0
+  useEffect(() => {
+    if (isFinished) void navigator.storage?.persist?.().catch(() => {})
+  }, [isFinished])
 
   // Interface pinyin stays on throughout; the card under test withholds what
   // would give its answer away (i18n.tsx), on other pages too while its
@@ -193,38 +219,37 @@ export default function App() {
 
   if (loadError) return frame(<LoadError error={loadError} />)
   if (!data) return frame(<Loading />)
-  if (storageError || replayed.error) return frame(<StorageError message={(storageError ?? replayed.error)!} />)
+  if (!store) return frame(<Loading />)
+  if (journal?.isGone) return frame(<GoneAnswers journal={journal} onContinue={() => void saver.current?.discard()} />)
+  const progressError = storageError ?? replayed.error
+  if (progressError) return frame(<ProgressProblem key={progressError.message} error={progressError} store={store} role={claimed} pending={journal?.pending.length ?? 0} onRetry={() => void saver.current?.refresh()} />)
   if (!journal) return frame(<Loading />)
 
   /**
    * New events in; stamped with the time, applied, and saved in the
-   * background with any answers an earlier save failed to keep. Returns the stamped events and the
-   * whole log after them; null if this tab may not save (another tab is the
+   * background with any answers an earlier save failed to keep. Returns the
+   * journal with them; null if this tab may not save (another tab is the
    * writer), in which case the session ends. If saving fails, the answers
    * stay pending on this page and the learner is told.
    */
-  const record = (newEvents: UnstampedEvent[]): { stamped: LearnerEvent[]; log: LearnerEvent[] } | null => {
+  const record = (newEvents: UnstampedEvent[]): Journal | null => {
     if (!saver.current) return null
-    const at = new Date().toISOString()
-    const stamped = newEvents.map((event) => ({ ...event, at }) as LearnerEvent)
     let next: Journal
     try {
-      next = saver.current.record(stamped)
+      next = saver.current.record(newEvents)
     } catch (error) {
       setNotice({ message: (error as Error).message })
       setSession(null)
       return null
     }
-    return { stamped, log: journalEvents(next) }
+    return next
   }
 
   const answer = (item: Item, newEvents: UnstampedEvent[], result: Grade | 'lesson') => {
     const recorded = record(newEvents)
     if (!recorded) return
-    const { stamped, log } = recorded
-    const reconciled = reconcile(log, data)
-    const nextState = replay(reconciled)
-    const exposure = exposureAt(reconciled, Date.now())
+    const { state: nextState, log } = replay!(journalEvents(recorded), recorded.mode)
+    const exposure = exposureAt(log, Date.now())
     setSession((current) => {
       if (!current) return null
       const next = afterAnswer(current, nextState, data, item, result, exposure)
@@ -233,17 +258,38 @@ export default function App() {
       const { reviews, held } = withoutRevealed(nextState, next.queue, data, exposure)
       return held ? { ...next, queue: reviews, held: (next.held ?? 0) + held } : next
     })
-    const review = stamped.find((event) => event.kind === 'review')
+    const review = newEvents.find((event) => event.kind === 'review')
     setTally((current) => ({
       learning: current.learning + (activityOf(item) === 'learning' ? 1 : 0),
       cards: current.cards + 1,
-      lessons: current.lessons + (item.type === 'lesson' ? 1 : 0),
+      lessons: current.lessons + (item.type === 'lesson' || item.type === 'introduction' ? 1 : 0),
       reads: current.reads + (review?.kind === 'review' && review.card === 'read' ? 1 : 0),
       readsGot: current.readsGot + (review?.kind === 'review' && review.card === 'read' && review.answer === 'got' ? 1 : 0),
       firstTries: current.firstTries + (review?.kind === 'review' && review.first ? 1 : 0),
       firstTriesGot: current.firstTriesGot + (review?.kind === 'review' && review.first && review.answer === 'got' ? 1 : 0),
     }))
   }
+
+  /** Skips or restores words, once that is saved; an open session goes on without the skipped ones. */
+  const changeSkips: OnSkip = async (words, skip) => {
+    const changes: UnrecordedEvent[] = words.flatMap((word): UnrecordedEvent[] => {
+      const target = { word: word.simplified, pinyin: word.pinyin }
+      const skips = state.skipped.get(wordKey(word.simplified, word.pinyin))
+      if (skip) return skips ? [] : [{ kind: 'skip', ...target }]
+      return skips ? [{ kind: 'restore', ...target, skips }] : []
+    })
+    if (changes.length === 0) return true
+    try {
+      if (!saver.current) return false
+      const next = await saver.current.recordNow(changes)
+      const after = replay!(journalEvents(next), next.mode).state
+      setSession((current) => current && withoutSkipped(current, after, data))
+      return true
+    } catch {
+      return false
+    }
+  }
+  const onSkip = role === 'writer' && mode === 'new' ? changeSkips : null
 
   const start = (mode: SessionMode) => {
     if (role !== 'writer' || (open && open.mode !== mode)) return
@@ -268,17 +314,19 @@ export default function App() {
   if (open && sessionCount) {
     const item = open.queue[0]
     const key =
-      item.type === 'lesson'
-        ? `lesson-${item.lesson}`
+      item.type === 'lesson' || item.type === 'introduction'
+        ? `${item.type}-${item.lesson}`
         : item.type === 'choose'
           ? `choose-${item.character}-${item.pinyin}-${tally.cards}`
           : `${item.type}-${item.word}-${tally.cards}`
     const onDone = (newEvents: UnstampedEvent[], result: Grade | 'lesson') => answer(item, newEvents, result)
     practice = (
-      <SessionPage key={key} saveError={saveError} onEnd={endSession}>
-        {item.type === 'lesson' ? (
+      <SessionPage key={key} saveError={saveError} onRetry={retrySave} onEnd={endSession}>
+        {item.type === 'introduction' ? (
+          <IntroductionCard lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, state, data)} readings={item.readings} data={data} onDone={onDone} />
+        ) : item.type === 'lesson' ? (
           <LessonCard
-            lesson={data.lessonsByNumber.get(item.lesson)!}
+            lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, state, data)}
             data={data}
             onDone={onDone}
             checkPrimed={word => isExposed(word, includePreviews({ words: new Set(), readings: new Set() }, Date.now(), 'checks-only'))}
@@ -317,21 +365,35 @@ export default function App() {
       route.page === 'search' ? (
         <SearchPage data={data} redirects={redirects} query={route.query} />
       ) : route.page === 'word' ? (
-        <WordPage key={route.word} data={data} state={state} word={route.word} />
+        <WordPage key={route.word} data={data} state={state} word={route.word} onSkip={onSkip} />
       ) : route.page === 'character' ? (
         <CharacterPage key={route.character} data={data} character={route.character} />
       ) : route.page === 'about' ? (
         <AboutPage />
       ) : route.page === 'sources' ? (
         <SourcesPage />
+      ) : route.page === 'skipped' ? (
+        <SkippedPage data={data} state={state} onSkip={onSkip} />
       ) : route.page === 'settings' ? (
         <SettingsPage preferences={preferences} onPreferences={setPreferences} />
       ) : role !== 'writer' ? (
         <div className="page">
           <OtherTab role={role} />
         </div>
+      ) : route.page === 'import' ? (
+        mode === 'old' ? (
+          <NotMoved problem={journal.problem ?? ''} />
+        ) : (
+          <ImportPage data={data} state={state} store={store} onImport={async (plan: ImportPlan, how) => {
+            await saver.current!.importFile(plan, how)
+            setNotice(null)
+            clearDraft()
+            setSession(null)
+          }} />
+        )
       ) : (
         <PlacementPage
+          onSkip={onSkip && ((words) => onSkip(words, true))}
           paused={open?.mode}
           onPractice={() => {
             if (!start(open?.mode ?? 'guided')) openPage(HOME)
@@ -354,14 +416,18 @@ export default function App() {
     <Home
       data={data}
       state={state}
-      events={events}
       log={replayed.log}
+      mode={mode}
+      problem={journal.problem}
+      missing={replayed.missing.length}
       role={role}
       notice={notice}
       paused={open}
       tally={session && !open ? tally : null}
       saveError={saveError}
+      onRetry={retrySave}
       onStart={start}
+      onDownload={() => downloadText(store.exportText(journal.pending), 'huiyi-progress.json', 'application/json')}
       onReset={async () => {
         if (role !== 'writer' || !saver.current) return
         try {
@@ -377,6 +443,22 @@ export default function App() {
       }}
     />,
   )
+}
+
+/** A lesson in; it without the example words the learner skipped. */
+function withoutSkippedExamples(lesson: Lesson, state: LearnerState, data: AppData): Lesson {
+  if (state.skipped.size === 0) return lesson
+  const keep = (name: string) => {
+    const word = data.words.get(name)
+    return !word || !isSkipped(state, word)
+  }
+  return { ...lesson, say_it_in: lesson.say_it_in.map((group) => ({ ...group, words: group.words.filter(keep) })) }
+}
+
+/** Importing needs the newer storage. */
+function NotMoved({ problem }: { problem: string }) {
+  const { t } = useText()
+  return <div className="page"><h1 className="page-title">{t('tools.import')}</h1><p className="note">{t('app.notMoved', { message: problem })}</p></div>
 }
 
 function Loading() {
@@ -397,30 +479,8 @@ function LoadError({ error }: { error: string }) {
   )
 }
 
-function StorageError({ message }: { message: string }) {
-  const { t } = useText()
-  const [raw, setRaw] = useState<string | null>(null)
-  useEffect(() => {
-    void store.raw().then(setRaw)
-  }, [message])
-  return (
-    <div className="storage-error">
-      <p className="error" role="alert">
-        {t('app.storageError', { message, key: <code>{STORAGE_KEY}</code> })}
-      </p>
-      {/* Exactly what is stored. It may not be valid JSON, so it is not named as a progress file. */}
-      {raw !== null && (
-        <button type="button" className="button" onClick={() => downloadText(raw, 'huiyi-progress-unreadable.txt', 'text/plain')}>
-          <Icon name="download" size={16} />
-          {t('tools.download')}
-        </button>
-      )}
-    </div>
-  )
-}
-
 /** The session's workspace: any save error above the card; Esc ends the session. */
-function SessionPage({ saveError, onEnd, children }: { saveError: string | null; onEnd: () => void; children: ReactNode }) {
+function SessionPage({ saveError, onRetry, onEnd, children }: { saveError: string | null; onRetry: () => void; onEnd: () => void; children: ReactNode }) {
   useShortcut(ESCAPE, onEnd)
   useLayoutEffect(() => {
     // A long answer or an expanded dictionary may have scrolled the prompt offscreen.
@@ -429,7 +489,7 @@ function SessionPage({ saveError, onEnd, children }: { saveError: string | null;
   }, [])
   return (
     <div className="page session">
-      {saveError && <SaveError message={saveError} />}
+      {saveError && <SaveError message={saveError} onRetry={onRetry} />}
       {children}
     </div>
   )

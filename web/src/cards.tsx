@@ -19,7 +19,7 @@ import { Controls } from './controls.tsx'
 import { maskedMeaning, type ChoiceQuestion } from './model/choices.ts'
 import { lessonRecord, type UnstampedEvent } from './model/learner.ts'
 import type { Grade } from './model/scheduler.ts'
-import type { AppData, Lesson, LessonWord } from './model/types.ts'
+import { readingKey, type AppData, type Lesson, type LessonWord } from './model/types.ts'
 
 type Emit = (events: UnstampedEvent[], result: Grade | 'lesson') => void
 
@@ -132,6 +132,35 @@ export function LessonCard({ lesson, data, onDone, checkPrimed }: {
           <Entries word={word} />
         </>
       )}
+    </article>
+  )
+}
+
+/**
+ * A lesson whose word is skipped: teaches only the readings other words need.
+ * Nothing is asked, so nothing is graded; the readings come back as choice
+ * cards from the next day.
+ */
+export function IntroductionCard({ lesson, readings, data, onDone }: { lesson: Lesson; readings: string[]; data: AppData; onDone: Emit }) {
+  const { t } = useText()
+  const taught = { ...lesson, new: lesson.new.filter((each) => readings.includes(readingKey(each.character, each.pinyin))), say_it_in: lesson.say_it_in.filter((group) => readings.includes(readingKey(group.character, group.pinyin))) }
+  const finish = () => onDone([{ kind: 'introduction', word: lesson.word, pinyin: lesson.pinyin, readings }], 'lesson')
+  return (
+    <article className="card lesson-card" data-testid="introduction-card" data-family={cardFamily('new-character')}>
+      <CardHeader kind="new-character" label={taught.new.length > 1 ? t('kind.newCharacters') : undefined} />
+      {taught.new.map((each) => {
+        const record = data.characters.get(each.character)?.readings.find((reading) => reading.pinyin === each.pinyin)
+        return (
+          <div key={each.character}>
+            <WordHanzi word={each.character} syllables={record ? [record.display] : null} />
+            <p className="meaning" lang="en">{record?.meaning}</p>
+          </div>
+        )
+      })}
+      <p className="note">{t('lesson.introduction', { word: <span lang="zh-CN">{lesson.word}</span> })}</p>
+      <SoundClues lesson={taught} data={data} />
+      <Examples lesson={taught} data={data} />
+      <Choices choices={[{ id: 'continue', label: t('lesson.continue'), onClick: finish, tone: 'primary', primary: true }]} />
     </article>
   )
 }

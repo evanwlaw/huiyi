@@ -427,45 +427,58 @@ reviewed again: the character and the word keep being met on reading
 cards, which stay on the schedule for good.
 
 **The review log** is the only source of truth. It is a list of events in
-the browser's local storage (`huiyi.events.v1`):
+the browser's database (IndexedDB, `huiyi`), one record per event:
 
 ```json
-{"at": "2026-12-18T09:14:03Z", "kind": "lesson", "lesson": 7, "word": "不", "pinyin": "bu4", "readings": ["不|bu4"], "recognition": "not_yet"}
-{"at": "2026-12-18T09:14:03Z", "kind": "vocab", "word": "不", "pinyin": "bu4", "answer": "known"}
-{"at": "2026-12-18T09:14:20Z", "kind": "review", "card": "read", "word": "不是", "pinyin": "bu4 shi4", "answer": "got", "first": true}
-{"at": "2026-12-19T08:02:11Z", "kind": "review", "card": "choose", "word": "不", "pinyin": "bu4", "answer": "missed", "first": false, "chose": "在", "context": "不是"}
+{"id": "6f1c…", "device": "9f2a…", "sequence": 1, "at": "2027-03-28T04:00:00.000Z", "localDate": "2027-03-28", "rulesVersion": 1, "kind": "lesson", "lesson": 7, "word": "不", "pinyin": "bu4", "readings": ["不|bu4"], "recognition": "not_yet"}
+{"id": "0b7e…", "device": "9f2a…", "sequence": 2, "at": "2027-03-28T04:00:00.000Z", "localDate": "2027-03-28", "rulesVersion": 1, "kind": "vocab", "word": "不", "pinyin": "bu4", "answer": "known"}
+{"id": "c41d…", "device": "9f2a…", "sequence": 3, "at": "2027-03-28T04:00:17.000Z", "localDate": "2027-03-28", "rulesVersion": 1, "kind": "review", "card": "read", "word": "不是", "pinyin": "bu4 shi4", "answer": "got", "first": true}
 ```
 
 All state is rebuilt by replaying the log, so the scheduler can change
-without losing history, and the log can be uploaded to a server later.
+without losing history, and two devices' logs can be combined.
+[Recorded events](#recorded-events-and-combined-logs) explains the fields.
+
+Earlier versions kept an array of events, without IDs, in local storage
+(`huiyi.events.v1`, the *v1 log*). The app [moves it](#moving-progress-to-the-database)
+when it opens. It keeps using the v1 log only where the database cannot be
+used: a page without HTTPS (the `--host` Wi-Fi setup), a browser without Web
+Locks, or a move that failed, until a later try succeeds. Skipping words and importing
+files need the database.
 
 - **One interface to storage** (`model/progressStore.ts`). The app loads,
-  adds to and resets progress only through it, one request at a time, so
-  that the storage underneath can change ([roadmap Step 3B](roadmap.md#3b-indexeddb-storage-migration-and-export)).
+  adds to, resets, exports and imports progress only through it, one
+  request at a time.
 - **Validation.** Before replay, every event is checked: its kind and
   fields, a lesson number that is a positive whole number, words and
   pinyin of the right form, and character readings written as `行|hang2`.
-  A damaged log is reported and left untouched, never replaced; if replay
-  still fails, the page reports that too rather than crashing. Either page
-  offers a download of the stored text exactly as it is
-  (`huiyi-progress-unreadable.txt`).
-- **One tab saves** (`model/journal.ts`). Local storage cannot be updated
-  atomically: two tabs that each read the log, add an answer and write it
-  back can drop each other's answers, and two tabs could grade the same
-  due card. So one tab holds a Web Lock (`navigator.locks`) and is the
-  only one that can start sessions, place words or reset. Other tabs show
-  "HUIYI is open in another tab", follow the saved log, and take over
+  Damaged progress is reported and left untouched, never replaced. The page
+  offers a download of what is stored, exactly as it is, except for a
+  database from a newer version of the app, which only that version can open. If an event is
+  missing, the app opens, says so and offers a download.
+- **One tab saves** (`model/journal.ts`). Two tabs could grade the same due
+  card, so one tab holds a Web Lock (`navigator.locks`) and is the only one
+  that can start sessions, place words, skip, import or reset. Other tabs
+  show "HUIYI is open in another tab", follow the saved log, and take over
   when the writing tab closes (the browser releases its lock, even after a
-  crash). Web Locks need a page served over HTTPS or from localhost; where
-  they are missing (the `--host` Wi-Fi setup, or an old browser), every
-  tab writes, a session open in one tab ends when another saves, and
+  crash). A tab taking over reads the log again first, so it does not
+  depend on having been told of a change. On the v1 log without Web Locks,
+  every tab writes, a session open in one tab ends when another saves, and
   saves made at the same moment can still overwrite each other.
-- **Failed saves.** An answer counts at once. The interface allows
-  slower storage to save it in the background; the v1 log is still
-  written immediately. If the browser refuses to save (storage full or
-  blocked), the page says so and keeps the answers pending; the next
-  answer saves them together with itself, in order. Until then they can be
-  downloaded. Closing the page loses pending answers.
+- **An answer is never only in memory.** It counts at once and is written to
+  the database in the background, which takes some milliseconds. Closing the
+  page in that time would lose it, so at the tap it is also noted in local
+  storage (`huiyi.unsaved.v1`). The note is deleted once the answer is
+  stored. An answer still noted when the app next opens is saved then, also
+  if that version moves progress back. It is never counted twice.
+- **Failed saves.** If the browser refuses to save (storage full or
+  blocked), the page says so and keeps the answers. They are saved with the
+  next answer, with **Try again**, or when the app next opens, and are
+  included in a download. If local storage is full as well, closing the page
+  loses them, and the browser asks before it closes.
+- **Progress deleted elsewhere.** Answers that belong to progress another tab
+  reset or replaced are never added to the new progress. The page offers
+  them as a file, which can be imported.
 - **Curriculum revisions.** A rebuilt curriculum can renumber lessons or
   correct a reading: fixing 结果 from *jiē* to *jié* shifted 277 lesson
   numbers between two builds. The log is never rewritten. Before replay,
@@ -477,17 +490,43 @@ without losing history, and the log can be uploaded to a server later.
   NEW` (in `web/`) replays a learner who did every lesson of an earlier
   export. Against the pre-correction export, all 1,646 lessons replay without repeats and every due choice can be shown.
 
-The home screen can download the log or reset it.
+### Downloads and imports
+
+Home downloads the log as one file (`model/transfer.ts`), with skips,
+answers not yet saved and the names of the histories in it. **Import
+progress** (`#/import`) reads such a file, or one downloaded by an earlier
+version. Nothing is written before the learner has seen what the file holds
+and chosen.
+
+Suppose a phone and a laptop each have 不 and have since been used apart.
+Importing the phone's file on the laptop shows how many answers are new,
+then adds only those. Importing it a second time reports nothing new.
+
+| The file, compared with this browser | What the learner is offered |
+|---|---|
+| This browser has no progress | Import |
+| The same history, or one combined with it before | Add the new answers. If there are none, the page says so. |
+| Progress that was reset or replaced here | Combine both or replace, no default |
+| Another history | Combine both or replace, no default |
+| The same answers under other IDs, as after moving progress back and forth | Replace only: combining would count them twice |
+| From a newer version, damaged, or with answers missing | Refused as a whole. Nothing is written. |
+
+Replacing says how many answers exist only in this browser and offers a
+backup first. Importing the backup brings them back. An import is refused if an
+answer was saved since the preview, and is one database transaction, so a closed
+tab leaves it done or not done.
+
+Every history has a random name, its *generation*. The file carries it and the
+names combined into it, which is how a file is recognized. If a file has an event
+with this device's number that this browser does not have, as after site data
+was restored, the browser takes a new device ID for later answers.
 
 ### Recorded events and combined logs
 
-**Status: implemented in `model/events.ts`, `model/history.ts` and
-`model/merge.ts`, not yet used by the app.** The app still saves the v1 log above. From
-[roadmap Step 3B](roadmap.md#3b-indexeddb-storage-migration-and-export)
-progress moves to IndexedDB in this form, so that a learner can later
-combine the history of a phone and a laptop without losing or doubling
-answers. The database code, `model/eventStore.ts`, and the move to it,
-`model/moveProgress.ts`, exist and are not yet connected to the app either.
+A learner can combine the history of a phone and a laptop without losing or
+doubling answers. `model/events.ts` defines the events, `model/history.ts`
+their order, `model/merge.ts` the replay and `model/eventStore.ts` the
+database.
 
 **Recorded events.** Each event keeps its v1 fields and gains:
 
@@ -509,14 +548,14 @@ different moment on each device.
 **What came before.** Normally an event follows its device's previous
 sequence number, and `after` is absent. Three kinds of event need it:
 
-- the first answer after a v1 log is migrated, which names the log's last
+- the first answer after a v1 log is moved, which names the log's last
   event;
 - the first answer after an import or sync, which names this device's
   last event and the last imported ones;
 - every migrated v1 event, which names the one before it, because copies
   of one log share a device ID and sequence numbers.
 
-For example, the first answer after a migration:
+For example, the first answer after a move:
 
 ```json
 {"id": "6f1c…", "device": "9f2a…", "sequence": 1, "after": ["v1-83be…"],
@@ -687,14 +726,20 @@ after a sync names what it followed, so its order no longer depends on
 clocks.
 
 **Speed.** Replay of one device's history, or of devices that sync daily,
-takes 0.1–0.2 seconds for about 15,600 events on an Apple M4. Long histories
-of devices that never synced are much slower, because rule 4 searches back
-through them for each early answer: 16 seconds for two devices and 31,000
-events. This must be fixed before import ships (roadmap Step 3C).
+takes 0.1–0.2 seconds for about 15,600 events on an Apple M4, and two
+devices that never exchanged files, with 20,000 events between them, are
+tested to stay under 3 seconds. Each event knows how far along every
+device's history it had seen, so rule 4 does not search back.
+
+After an answer the app does not replay everything. If the answer simply
+follows the last one, on the same device and no earlier by its clock, only it
+is added (`Replayed.extend`), with the same result. While the device's clock
+contradicts earlier times, every answer needs a full replay.
 
 **Skips and restores** are events too. A restore names the skip IDs it
 undoes for that word, and a word stays skipped while any of its skips is
 unrestored, so the outcome does not depend on clocks or arrival order.
+[Skipped words](#skipped-words) describes what a skip does.
 
 `node scripts/migration.ts FILES` (in `web/`) converts downloaded v1
 logs and checks that the converted log replays to the same state. Where
@@ -703,8 +748,7 @@ any difference they do not explain.
 
 ### Moving progress to the database
 
-**Status: implemented in `model/moveProgress.ts`, not yet used by the app.**
-The v1 entry in local storage says which copy is real: the log until the
+`model/moveProgress.ts` moves a v1 log when the app opens. The v1 entry in local storage says which copy is real: the log until the
 move is complete, then a marker that names the database's history and keeps
 the original log inside it.
 
@@ -730,20 +774,29 @@ save there. After a crash the answers are in the database, but in rare cases
 the app stops because it cannot tell which copy is right.
 
 When both copies have answers the other lacks, the move changes nothing and
-says it is unclear which is right. The learner then chooses. If the database
+the app shows both, with the number of answers in each and the latest one. The
+learner chooses, after seeing how many answers exist only in the other copy, and
+can download it there. If the database
 has 不是 from day 10 and the old log has 他 and 她 from later days, choosing the
 database deletes two answers that exist nowhere else, so `compareCopies` counts
 them first. `chooseCopy` keeps the chosen copy and deletes the other in one
 step, and refuses if either has changed since the learner saw it.
 
 A database request that takes over 10 seconds is refused. If the progress has
-not moved, the learner stays on the old log. If it has, the outcome is
-`unreachable`, to be tried again: the original kept in the marker is never used
+not moved, the learner stays on the old log. If it has, the app shows an
+error and **Try again**: the original kept in the marker is never used
 instead, because it lacks every answer given since the move.
 
 `npm run try-move -- FILE` (in `web/`)
 tries the move and the way back on a downloaded v1 log in temporary
-browsers.
+browsers. `npm run try-app -- FILE` does the same with the whole app: the move,
+a move that cannot finish, a database that stops answering, choosing a copy,
+moving back, skipping, a download and an import.
+
+**Undoing the move.** A build with `VITE_STORAGE=old` (`src/config.ts`) moves
+progress back instead. It cannot do so once a word was skipped or another
+device's answers were imported, because the v1 log has no place for them.
+Then it goes on using the database.
 
 ## Scheduler
 
@@ -878,7 +931,9 @@ been checked by a person.
 Heritage knowledge is uneven: a learner may read 饺子 but not 的确, so
 placement never assigns a level or infers one word from another. Home
 offers it as "Skip the words you know" before the first lesson, and later
-as a link at the bottom.
+as a link at the bottom. After tapping, the learner chooses: **Skip selected
+words** leaves them out until restored ([skipped words](#skipped-words)), and the
+optional **Quick check first** tests them and schedules a later check.
 
 1. **Tap.** Screens of 12 lesson words, each screen from one frequency band
    (lessons 1–100, 101–300, 301–600, 601–1,000, beyond), the bands in
@@ -886,7 +941,7 @@ as a link at the bottom.
    the words they can read aloud. A band closes when fewer than a quarter
    of a screen's words are tapped; tapping ends when every band is
    closed, after 30 screens, or when the learner stops.
-2. **Check.** Up to 16 tapped words, spread over the bands, come back as
+2. **Check** (optional). Up to 16 tapped words, spread over the bands, come back as
    "How do you read it?" with four pinyin options, graded by the app.
    Wrong options have as many syllables and differ only in tone where
    possible. The alternatives in dictionary entries, character records and
@@ -930,7 +985,8 @@ The tab keeps a separate `huiyi.placement.v1` draft in session storage.
 A reload or visit to another page preserves it when storage works. A
 changed lesson pool or invalid draft starts over. Discarding clears the
 draft but keeps recent exposure. Only explicit application writes placement
-events and ends a paused session. There is no permanent exclusion here.
+events and ends a paused session. The quick check never skips a word: a skip
+is always the learner's own choice, never the result of a score.
 
 A placed word is not skipped for good. Missing its quick check sends it
 back to learning like any other card. Answering **Got it** to "Did you read
@@ -970,6 +1026,43 @@ Placement covers only what it shows, at most 360 words; a strong
 learner's remaining known words are found the same way, one lesson at a
 time. **Awaiting a try-out** by a person (roadmap Phase 5).
 
+## Skipped words
+
+A learner who already reads 不 should not have to practice it. **Skip this
+word** on a lesson word's dictionary page, or **Skip selected words** after tapping words in
+placement, leaves a word out until it is restored. **Skipped words** on Home lists
+them, each with **Restore**.
+
+| Situation | What happens |
+|---|---|
+| A word not taught yet | No lesson, first try, review or example uses it. Nothing counts as learned. |
+| A word already practiced | Its cards are not asked or counted as due. Its answers, steps and dates stay. |
+| 不 is skipped, but 不是 needs the reading *bù* | At its place in the order, a short lesson teaches only that reading and starts its choice card. It counts as one of the day's lessons. Readings no other word needs are left out. |
+| 银行 is skipped | 进行 is not affected: 行 is *háng* in one and *xíng* in the other. |
+| Restored | Its cards are due when they were, so overdue ones come back at once. A word never taught gets its lesson, or, if its readings were taught on their own, a first try. |
+| Skipped during a session | The session goes on without it. |
+| Skipped on two devices, restored on one | It stays skipped until the other skip is restored too. |
+
+Skips and restores are [recorded events](#recorded-events-and-combined-logs), so
+they are in downloads and survive an import. They name a word with its
+reading (`不|bu4`). A skip whose word or reading is no longer taught does
+nothing and can still be restored. `model/skips.ts` decides what remains to be
+taught.
+
+A reading-only lesson is an event of its own,
+`{"kind": "introduction", "word": "不", "pinyin": "bu4", "readings": ["不|bu4"]}`.
+It makes no claim that the learner read 不, and the pilot report counts it
+apart from lessons.
+
+`npm run skips` checks this on the full lesson data. Skipping each of the 1,646
+lesson words on its own leaves 1,071 with a reading still to teach and
+575 with nothing. In every case each reading another word needs is still taught.
+
+A skip is trusted. Someone who skips a word they cannot read will not be asked it
+again, unlike a word passed in the quick check, whose later check brings a mistake
+back. Only the learner can bring it back, from the list or the word's
+dictionary page.
+
 ## Pages
 
 Besides sessions, the app has pages reached by their address, so it stays
@@ -987,6 +1080,8 @@ the HUIYI philosophy.
 | About | `#/about` | Audience, philosophy, learning approach, progress, keyboard shortcuts and link to Sources |
 | Sources | `#/sources` | Sources, authors, usage, licenses, reference materials, build tools and distribution caveats |
 | Placement | `#/placement` | See [Placement](#placement) |
+| Skipped words | `#/skipped` | Words the learner skipped, each with Restore |
+| Import | `#/import` | See [Downloads and imports](#downloads-and-imports) |
 | Settings | `#/settings` | Interface language, pinyin placement, appearance, keyboard controls and optional shortcuts (see [interface](interface.md)) |
 
 ## Data for the app

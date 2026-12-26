@@ -40,7 +40,7 @@ function DestinationLabel({ label }: { label: MessageKey }) {
 
 /** The destination a page belongs to: word and character pages sit under Search. */
 function section(route: Route): Destination['page'] {
-  if (route.page === 'practice') return 'home'
+  if (route.page === 'practice' || route.page === 'import' || route.page === 'skipped') return 'home'
   if (route.page === 'word' || route.page === 'character') return 'search'
   return route.page
 }

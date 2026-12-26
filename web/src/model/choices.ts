@@ -11,6 +11,7 @@
 // which are of similar frequency.
 
 import { cardKey, type LearnerState } from './learner.ts'
+import { isSkipped } from './skips.ts'
 import { readingKey, type AppData, type LessonWord } from './types.ts'
 
 export const OPTION_COUNT = 4
@@ -67,7 +68,7 @@ export function positionsOf(word: LessonWord, character: string, pinyin: string)
  * in and where. Words the learner has already met (they have a read card)
  * come first, most frequent first, two to four characters long; the seed
  * rotates among the top three so the card varies. Otherwise the word of the
- * lesson that taught it (行 hang2: 银行).
+ * lesson that taught it (行 hang2: 银行). Never a word the learner skipped.
  */
 export function contextFor(
   state: LearnerState,
@@ -76,7 +77,8 @@ export function contextFor(
   pinyin: string,
   seed: number,
 ): { word: LessonWord; position: number } {
-  const met = [...data.words.values()]
+  const words = [...data.words.values()].filter((word) => !isSkipped(state, word))
+  const met = words
     .filter(
       (word) =>
         word.simplified.length >= 2 &&
@@ -92,10 +94,10 @@ export function contextFor(
   const lessonNumber = state.introduced.get(readingKey(character, pinyin))
   const lesson = lessonNumber === undefined ? undefined : data.lessonsByNumber.get(lessonNumber)
   const anchor = lesson && data.words.get(lesson.word)
-  if (anchor && positionsOf(anchor, character, pinyin).length > 0) {
+  if (anchor && !isSkipped(state, anchor) && positionsOf(anchor, character, pinyin).length > 0) {
     return { word: anchor, position: positionsOf(anchor, character, pinyin)[0] }
   }
-  const any = [...data.words.values()].find((word) => positionsOf(word, character, pinyin).length > 0)
+  const any = words.find((word) => positionsOf(word, character, pinyin).length > 0)
   if (!any) throw new Error(`no word uses ${character} ${pinyin}`)
   return { word: any, position: positionsOf(any, character, pinyin)[0] }
 }

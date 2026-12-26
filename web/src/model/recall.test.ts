@@ -26,6 +26,7 @@ const MINUTE = 60_000
 /** The events the app records for an item answered "got" (as App.tsx and the cards do). */
 function answerEvents(item: Item, log: LearnerEvent[]): UnstampedEvent[] {
   const state = replay(log)
+  if (item.type === 'introduction') throw new Error('nothing is skipped here')
   if (item.type === 'lesson') {
     const lesson = lessonNumbered(item.lesson)
     return [

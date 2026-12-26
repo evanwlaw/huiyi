@@ -37,8 +37,8 @@ Tests: `pytest` for the pipeline. In `web/`, `npm test` runs the learning
 logic tests and `npm run e2e` runs the browser tests; the first time, run
 `npx playwright install chromium`. `npm run e2e:webkit` runs them in
 WebKit, Safari's engine (first run `npx playwright install webkit`),
-`npm run e2e:store` tests the new progress storage, and moving
-progress to it, in both, and
+`npm run e2e:store` tests the progress storage, moving earlier
+progress to it and imports, in both, and
 `npm run ui-pinyin` checks the interface's pinyin against the dictionary.
 
 GitHub Actions runs `pytest`, `npm test`, the TypeScript check and the storage
@@ -57,6 +57,10 @@ design](docs/learning-design.md):
 | `node scripts/placement.ts` (in `web/`) | Placement for simulated learners with uneven knowledge |
 | `npm run size` (in `web/`, after `npm run build`) | Download size against its budget |
 | `npm run pilot -- FILES` (in `web/`) | Pilot figures from learners' progress files ([pilot guide](docs/pilot.md)) |
+| `npm run learners` (in `web/`) | Whether simulated learners over 180 days lose an answer or get a wrong due date, with two devices, wrong clocks and skips |
+| `npm run skips` (in `web/`) | Whether every character reading is still taught whichever words are skipped |
+| `npm run phones -- FILE` (in `web/`) | Speed on emulated phones with a progress file |
+| `npm run try-app -- FILE` (in `web/`) | The whole app on a copy of a progress file, in temporary browsers |
 | `node scripts/compat.ts OLD_MVP` (in `web/`) | Whether progress from an earlier export replays against the current one |
 
 ## Documentation
