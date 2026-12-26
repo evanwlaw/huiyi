@@ -370,3 +370,23 @@ test('an undo cut short takes noted answers along the next time, once', async ({
   const done = ['old', '的 不是', false, false]
   expect(result).toEqual({ closed: done, slow: done, full: ['old', '的', true, true], fullAgain: done, twice: 2 })
 })
+
+test('failed reopen retains the complete backup', async ({ context }) => {
+  const page = await tab(context)
+  const result = await page.evaluate(async () => {
+    let db: any
+    const store = lib.store({ open: async () => {
+      if (db) throw new Error('unavailable')
+      return db = await lib.open()
+    } })
+    await store.load('writer')
+    const first = lib.answers(['的', 1])
+    await store.append(first)
+    db.close()
+    const pending = lib.answers(['不是', 2])
+    const failure = await lib.refused(store.append(pending))
+    const file = JSON.parse(store.exportText(pending))
+    return [!!failure, file.events?.map((e: any) => e.word)]
+  })
+  expect(result).toEqual([true, ['的', '不是']])
+})

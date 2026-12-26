@@ -26,6 +26,7 @@ const TABLES = ['events', 'about']
 
 /** What the database knows about the history it holds. */
 export interface About {
+  previewKey?: string // follows a repeated migration, changes on every import and reset
   generation: string // identifies this history; a reset starts a new one
   device: string // the device ID of events saved here
   lastSequence: number // the number of this device's last event
@@ -91,16 +92,33 @@ function result<T>(request: IDBRequest<T>): Promise<T> {
  * transaction fails, nothing is stored. The work may wait only for requests
  * of its own transaction: the browser ends a transaction left idle.
  */
-function inTransaction<T>(database: IDBDatabase, mode: IDBTransactionMode, work: (transaction: IDBTransaction) => Promise<T>): Promise<T> {
+function inTransaction<T>(database: IDBDatabase, mode: IDBTransactionMode, work: (transaction: IDBTransaction) => Promise<T>, timeout?: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(TABLES, mode, { durability: 'strict' }) // complete means on disk
     let value: T
     let problem: unknown
-    transaction.oncomplete = () => resolve(value)
-    transaction.onabort = () => reject(problem instanceof StoreError ? problem : (transaction.error ?? problem))
+    // A timed-out decision must not commit later. Once commit has started,
+    // abort throws and only the actual completion event can tell us the outcome.
+    const timer = timeout === undefined ? undefined : setTimeout(() => {
+      try {
+        transaction.abort()
+        problem = new StoreError('slow', 'The browser did not answer in time.')
+      } catch {
+        // Already committing or finished.
+      }
+    }, timeout)
+    transaction.oncomplete = () => {
+      clearTimeout(timer)
+      resolve(value)
+    }
+    transaction.onabort = () => {
+      clearTimeout(timer)
+      reject(problem instanceof StoreError ? problem : (transaction.error ?? problem))
+    }
     work(transaction).then(
       (done) => void (value = done),
       (error) => {
+        if (problem) return // already aborted by the deadline
         problem = error
         try {
           transaction.abort() // then onabort rejects
@@ -113,13 +131,13 @@ function inTransaction<T>(database: IDBDatabase, mode: IDBTransactionMode, work:
 }
 
 /** A new, empty history. */
-export const newHistory = (replaced: string[], known: Partial<Pick<About, 'copied' | 'was' | 'merged' | 'next'>> = {}): About => ({ generation: crypto.randomUUID(), device: crypto.randomUUID(), lastSequence: 0, replaced, was: [], merged: [], next: [], copied: null, ...known })
+export const newHistory = (replaced: string[], known: Partial<Pick<About, 'copied' | 'was' | 'merged' | 'next' | 'previewKey'>> = {}): About => ({ generation: crypto.randomUUID(), device: crypto.randomUUID(), lastSequence: 0, replaced, was: [], merged: [], next: [], copied: null, ...known })
 
 /** The `about` table's contents in; the record about the history. Raises an Error unless there is exactly one, and it is whole. */
 function readAbout(records: unknown[]): About {
   const about = records[0] as Partial<About> | undefined
   const whole =
-    records.length === 1 && typeof about?.generation === 'string' && typeof about.device === 'string' &&
+    records.length === 1 && typeof about?.generation === 'string' && typeof about.device === 'string' && (about.previewKey === undefined || typeof about.previewKey === 'string') &&
     Number.isSafeInteger(about.lastSequence) && about.lastSequence! >= 0 && Array.isArray(about.replaced) && Array.isArray(about.was) &&
     Array.isArray(about.merged) && Array.isArray(about.next) &&
     (about.copied === null || (typeof about.copied?.line === 'string' && typeof about.copied.last === 'string' && typeof about.copied.at === 'number'))
@@ -174,7 +192,8 @@ export function notIn(here: readonly ProgressEvent[], others: readonly ProgressE
   return others.filter((event) => {
     const same = known.get(event.id)
     if (!same) return true
-    if (contentOf(same) !== contentOf(event)) throw new StoreError('conflict', `Two different answers have the ID ${event.id}.`)
+    const provisional = isUnsaved(same) || isUnsaved(event)
+    if (provisional ? contentOf(same) !== contentOf(event) : canonicalJson(same) !== canonicalJson(event)) throw new StoreError('conflict', `Two different answers have the ID ${event.id}.`)
     return isUnsaved(same) && !isUnsaved(event)
   })
 }
@@ -191,6 +210,7 @@ export function afterImport({ about, events: here }: Saved, events: readonly Pro
   const replaced = new Set(added.map((event) => event.id))
   const next = {
     ...about,
+    previewKey: crypto.randomUUID(),
     replaced: about.replaced.filter((each) => !isNamed(each)),
     merged: [...new Set([...about.merged, ...names])].filter((each) => each !== about.generation && !about.was.includes(each)),
     next: headsOf([...here.filter((event) => !replaced.has(event.id)), ...added]),
@@ -228,9 +248,9 @@ export interface EventStore {
    * events as stored, numbered, once they are safely stored. Events already
    * stored are not stored again.
    */
-  save(events: readonly StampedEvent[], generation: string): Promise<ProgressEvent[]>
+  save(events: readonly StampedEvent[], generation: string, timeout?: number): Promise<ProgressEvent[]>
   /** The generation to clear in; what is known of the new, empty history that replaced it. */
-  reset(generation: string): Promise<About>
+  reset(generation: string, timeout?: number): Promise<About>
   /**
    * Everything stored, as the caller read it, a v1 log's converted events and
    * identity (none for an empty history), and whether they continue the same
@@ -248,7 +268,7 @@ export interface EventStore {
    * here yet; `replace` puts the file's history in place of this one, which
    * then counts as deleted. Refused as replaceAll is.
    */
-  importEvents(known: Saved, events: readonly ProgressEvent[], names: readonly string[], how: 'combine' | 'replace'): Promise<void>
+  importEvents(known: Saved, events: readonly ProgressEvent[], names: readonly string[], how: 'combine' | 'replace', timeout?: number): Promise<void>
   /** Everything stored, as the caller read it, in; the copied log's date set to now. Refused as replaceAll is. */
   renewCopy(known: Saved): Promise<void>
   /**
@@ -257,7 +277,7 @@ export interface EventStore {
    * as replaced, besides those that can still be read here, and `copied` a
    * v1 log deleted with them.
    */
-  startOver(retired: readonly string[], copied: Copied | null): Promise<About>
+  startOver(retired: readonly string[], copied: Copied | null, timeout?: number): Promise<About>
   /**
    * Puts a v1 log the learner chose (moveProgress.ts, chooseCopy) in place of
    * everything stored, damaged or not: its converted events and identity in,
@@ -300,10 +320,10 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
       reject(request.error?.name === 'VersionError' ? new StoreError('newer', 'The saved progress is from a newer version of HUIYI. Reload to update.') : asStoreError(request.error))
   })
 
-  async function run<T>(mode: IDBTransactionMode, work: (transaction: IDBTransaction) => Promise<T>): Promise<T> {
+  async function run<T>(mode: IDBTransactionMode, work: (transaction: IDBTransaction) => Promise<T>, timeout?: number): Promise<T> {
     if (!open) throw closed ?? new StoreError('closed', 'The saved progress was closed. Reload this page to continue.')
     try {
-      return await inTransaction(database, mode, work)
+      return await inTransaction(database, mode, work, timeout)
     } catch (error) {
       throw asStoreError(error)
     }
@@ -330,7 +350,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
     load: async () => readSaved(await run('readonly', rawIn)),
     raw: () => run('readonly', rawIn),
 
-    async save(added, generation) {
+    async save(added, generation, timeout) {
       const events = [...added] // the caller may change its array while this waits
       return run('readwrite', async (transaction) => {
         const about = await current(transaction, generation)
@@ -353,17 +373,17 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         }
         if (last > about.lastSequence) await result(transaction.objectStore('about').put({ ...about, lastSequence: last, next: [] }, ABOUT_KEY))
         return saved
-      })
+      }, timeout)
     },
 
-    reset: (generation) =>
+    reset: (generation, timeout) =>
       run('readwrite', async (transaction) => {
         const about = await current(transaction, generation)
         const fresh = newHistory(retiredWith(about), { copied: about.copied })
         await result(transaction.objectStore('events').clear())
         await result(transaction.objectStore('about').put(fresh, ABOUT_KEY))
         return fresh
-      }),
+      }, timeout),
 
     replaceAll: (known, events, line, continues) =>
       run('readwrite', async (transaction) => {
@@ -374,7 +394,12 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         const fresh = newHistory(about.replaced, {
           copied: line && last ? { line, last: last.id, at: Date.now() } : null,
           next: last ? [last.id] : [],
-          ...(continues ? { was: [...about.was, about.generation], merged: about.merged } : {}),
+          // Recopying the same v1 log changes the writer generation only.
+          ...(continues ? {
+            was: [...about.was, about.generation],
+            merged: about.merged,
+            previewKey: about.previewKey ?? about.generation,
+          } : {}),
         })
         await result(table.clear())
         await Promise.all(events.map((event) => result(table.add(event))))
@@ -382,7 +407,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         return fresh
       }),
 
-    importEvents: (known, events, names, how) =>
+    importEvents: (known, events, names, how, timeout) =>
       run('readwrite', async (transaction) => {
         const about = await unchanged(transaction, known)
         requireValid(events)
@@ -391,7 +416,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         if (how === 'replace') await result(table.clear())
         await Promise.all(next.added.map((event) => result(table.put(event))))
         await result(transaction.objectStore('about').put(next.about, ABOUT_KEY))
-      }),
+      }, timeout),
 
     renewCopy: (known) =>
       run('readwrite', async (transaction) => {
@@ -399,7 +424,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         if (about.copied) await result(transaction.objectStore('about').put({ ...about, copied: { ...about.copied, at: Date.now() } }, ABOUT_KEY))
       }),
 
-    startOver: (retired, copied) =>
+    startOver: (retired, copied, timeout) =>
       run('readwrite', async (transaction) => {
         const table = transaction.objectStore('about')
         const { replaced: earlier, own, line } = generationsIn(await result(table.getAll()))
@@ -409,7 +434,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         await result(table.clear())
         await result(table.put(fresh, ABOUT_KEY))
         return fresh
-      }),
+      }, timeout),
 
     adopt: (seen, events, line, marker) =>
       run('readwrite', async (transaction) => {
@@ -452,21 +477,23 @@ function inTime<T>(request: Promise<T>, ms: number, late: (value: T) => void = (
 }
 
 /**
- * How to open the store in; how to open it so that every request ends: one
- * the browser leaves unanswered is refused as `slow`. Whoever asked then stops
- * there, so a move that ran out of time cannot finish later by itself.
+ * Bound waits for reads and retryable operations. For learner decisions the
+ * transaction itself handles the deadline, including a commit already in flight.
  */
 export const withTimeLimit = (open: () => Promise<EventStore>, ms = TIME_LIMIT_MS) => async (): Promise<EventStore> => {
   const store = await inTime(open(), ms, (late) => late.close())
   return {
     load: () => inTime(store.load(), ms),
     raw: () => inTime(store.raw(), ms),
-    save: (...given) => inTime(store.save(...given), ms),
-    reset: (...given) => inTime(store.reset(...given), ms),
+    // Background answers can be retried by ID. Decisions require a definite outcome.
+    save: (events, generation) => events.some(event => event.kind === 'skip' || event.kind === 'restore')
+      ? store.save(events, generation, ms)
+      : inTime(store.save(events, generation), ms),
+    reset: generation => store.reset(generation, ms),
     replaceAll: (...given) => inTime(store.replaceAll(...given), ms),
-    importEvents: (...given) => inTime(store.importEvents(...given), ms),
+    importEvents: (known, events, names, how) => store.importEvents(known, events, names, how, ms),
     renewCopy: (...given) => inTime(store.renewCopy(...given), ms),
-    startOver: (...given) => inTime(store.startOver(...given), ms),
+    startOver: (retired, copied) => store.startOver(retired, copied, ms),
     adopt: (...given) => inTime(store.adopt(...given), ms),
     close: () => store.close(),
   }

@@ -98,14 +98,10 @@ export const answerIn = (event: LearnerEvent | ProgressEvent) => Object.fromEntr
  */
 export function asLog({ about, events }: Saved): LearnerEvent[] {
   const lines = [about.copied?.line, about.device]
-  const rank = (event: ProgressEvent) => {
-    const place = lines.indexOf(event.device)
-    if (place < 0) throw new Error('It holds answers from another device, which the old format cannot.')
-    return place
-  }
+  if (events.some(event => !lines.includes(event.device))) throw new Error('It holds answers from another device, which the old format cannot.')
   if (new Set(events.map((event) => `${event.device} ${event.sequence}`)).size < events.length) throw new Error('It holds two copies of a log that went on separately, which the old format cannot.')
   return [...events]
-    .sort((a, b) => rank(a) - rank(b) || a.sequence - b.sequence)
+    .sort((a, b) => lines.indexOf(a.device) - lines.indexOf(b.device) || a.sequence - b.sequence)
     .map((event) => {
       if (event.kind === 'skip' || event.kind === 'restore' || event.kind === 'introduction' || (event.rulesVersion ?? 1) > 1) throw new Error('It holds something the old format cannot, such as a skipped word.')
       return answerIn(event) as LearnerEvent

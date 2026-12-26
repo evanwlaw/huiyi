@@ -92,3 +92,27 @@ describe('the preview', () => {
     expect(planImport(await moved(), file)).toMatchObject({ relation: 'other', added: 1, canCombine: true })
   })
 })
+
+it.each([{ after: ['prior'] }, { device: 'B' }, { sequence: 2 }])('refuses conflicting durable ordering %j', (change) => {
+  const events = numberEvents(stamped('的', 1, 'same'), 'A', 0)
+  expect(() => planImport({ ...empty(), events }, { names: ['G'], replaced: [], events: [{ ...events[0], ...change }] })).toThrow(/different/)
+})
+
+it('refuses a sequence gap even with an explicit predecessor', async () => {
+  const events = await legacyEvents(LOG)
+  const text = fileText({ ...empty(), events: [events[0], { ...events[2], after: [events[0].id] }] }, [], START)
+  expect(await reasonOf(text)).toBe('incomplete')
+})
+
+it('refuses rollback of one foreign answer', async () => {
+  const { asLog } = await import('./moveProgress.ts')
+  expect(() => asLog({ ...empty(), events: numberEvents(stamped('的', 1, 'foreign'), 'B', 0) })).toThrow(/another device/)
+})
+
+it('downloads a late commit and a still-pending answer once each after a failed retry', async () => {
+  const saved = await moved(...(await later()))
+  const pending = [...stamped('不是', 9, 'new-1'), ...stamped('的', 10, 'new-2')]
+  const file = await readFile(fileText(saved, pending, START))
+  expect(file.events.slice(0, -1)).toEqual(saved.events)
+  expect(file.events.at(-1)).toMatchObject({ id: 'new-2', after: ['new-1'] })
+})

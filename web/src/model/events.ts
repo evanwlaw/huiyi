@@ -154,7 +154,7 @@ export function numberEvents(events: readonly StampedEvent[], device: string, la
 
 const UNSAVED = 'unsaved-'
 /** An event in; whether it was downloaded before it was saved (unsavedEvents). */
-export const isUnsaved = (event: ProgressEvent): boolean => event.device.startsWith(UNSAVED)
+export const isUnsaved = (event: ProgressEvent): boolean => event.device === UNSAVED + event.id && event.sequence === 1
 
 /**
  * Answers not saved yet and the IDs of what came before them in; the answers

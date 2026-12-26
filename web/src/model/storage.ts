@@ -75,8 +75,8 @@ export function saveEvents(events: LearnerEvent[], storage: Storage = localStora
  * Raises an Error if the log cannot be read or saved (storage full or
  * blocked), so the app can say so rather than lose answers silently.
  */
-export function appendEvents(events: LearnerEvent[], storage: Storage = localStorage): LearnerEvent[] {
-  const combined = [...loadEvents(storage), ...events]
+export function appendEvents(events: LearnerEvent[], storage: Storage = localStorage, log = loadEvents(storage)): LearnerEvent[] {
+  const combined = [...log, ...events]
   try {
     saveEvents(combined, storage)
   } catch (error) {
