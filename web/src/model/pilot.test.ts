@@ -3,6 +3,7 @@ import { DAY_MS } from './scheduler.ts'
 import { pilotMetrics, SESSION_GAP_MINUTES } from './pilot.ts'
 import { lessonEvent, readEvent, START, vocabEvent } from './testing.ts'
 import type { LearnerEvent } from './learner.ts'
+import type { ProgressEvent } from './events.ts'
 
 const MINUTE = 60_000
 
@@ -45,6 +46,16 @@ describe('pilot metrics', () => {
     const placed = { ...lessonEvent(3), recognition: 'placed', check_in_days: 3 } as LearnerEvent
     const figures = pilotMetrics([placed, { ...placed, lesson: 4, at: new Date(START + MINUTE).toISOString() } as LearnerEvent])
     expect(figures).toMatchObject({ activityClusters: 1, studySessions: 0, lessonsTaught: 0, lessonsPlaced: 2, medianSessionMinutes: 0 })
+  })
+
+  it('count a lesson and a first try once after two devices were combined, and leave out skipped words', () => {
+    const recorded = (device: string, events: object[]) => events.map((event, index) => ({ ...event, id: `${device}-${index + 1}`, device, sequence: index + 1, localDate: '2026-12-18', rulesVersion: 1 }) as unknown as ProgressEvent)
+    const skip = { kind: 'skip', word: '了', pinyin: 'le5', at: new Date(START).toISOString() }
+    const figures = pilotMetrics([
+      ...recorded('A', [skip, lessonEvent(7), readEvent('不是', 'got', START + MINUTE, true), readEvent('了', 'got', START + 2 * MINUTE, true)]),
+      ...recorded('B', [lessonEvent(7), readEvent('不是', 'missed', START + 3 * MINUTE, true), { kind: 'introduction', word: '了', pinyin: 'le5', readings: ['了|le5'], at: new Date(START + 4 * MINUTE).toISOString() }]),
+    ])
+    expect(figures).toMatchObject({ lessonsTaught: 1, readingLessons: 1, wordsSkipped: 1, readingsTaught: 2, firstTries: { answered: 1, got: 1 } })
   })
 
   it('report first attempts primed by the lesson separately', () => {

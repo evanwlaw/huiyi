@@ -1,6 +1,5 @@
 // Progress in the browser's database (IndexedDB): one learner history as
-// recorded events (events.ts). Not yet used by the app, which still saves the
-// v1 log (storage.ts); see docs/roadmap.md, Step 3B.
+// recorded events (events.ts).
 //
 // Two tables: `events`, one record per event, and `about`, a single record
 // about the history. Every change is one transaction: all of it is stored or
@@ -18,7 +17,8 @@
 // a download. Only startOver and adopt, which the learner must confirm,
 // remove it.
 
-import { canonicalJson, numberEvents, parseEvents, requireKnownRules, type ProgressEvent, type StampedEvent } from './events.ts'
+import { canonicalJson, isUnsaved, numberEvents, parseEvents, requireKnownRules, type ProgressEvent, type StampedEvent } from './events.ts'
+import { headsOf } from './history.ts'
 
 const DATABASE = 'huiyi'
 const VERSION = 1 // of the database's tables; events carry their own rulesVersion
@@ -31,6 +31,8 @@ export interface About {
   lastSequence: number // the number of this device's last event
   replaced: string[] // generations that were reset here, oldest first
   was: string[] // earlier generations that now mean this history: its own before it was copied again, or those of a copy the learner did not choose (moveProgress.ts)
+  merged: string[] // generations and v1 log identities of imported histories that are now part of this one
+  next: string[] // the IDs the next event saved here must name in `after`: what its number cannot show came before
   copied: Copied | null // the v1 log copied here, if any (moveProgress.ts); kept after a reset
 }
 
@@ -110,7 +112,8 @@ function inTransaction<T>(database: IDBDatabase, mode: IDBTransactionMode, work:
   })
 }
 
-const newHistory = (replaced: string[], copied: Copied | null = null, was: string[] = []): About => ({ generation: crypto.randomUUID(), device: crypto.randomUUID(), lastSequence: 0, replaced, was, copied })
+/** A new, empty history. */
+export const newHistory = (replaced: string[], known: Partial<Pick<About, 'copied' | 'was' | 'merged' | 'next'>> = {}): About => ({ generation: crypto.randomUUID(), device: crypto.randomUUID(), lastSequence: 0, replaced, was: [], merged: [], next: [], copied: null, ...known })
 
 /** The `about` table's contents in; the record about the history. Raises an Error unless there is exactly one, and it is whole. */
 function readAbout(records: unknown[]): About {
@@ -118,19 +121,23 @@ function readAbout(records: unknown[]): About {
   const whole =
     records.length === 1 && typeof about?.generation === 'string' && typeof about.device === 'string' &&
     Number.isSafeInteger(about.lastSequence) && about.lastSequence! >= 0 && Array.isArray(about.replaced) && Array.isArray(about.was) &&
+    Array.isArray(about.merged) && Array.isArray(about.next) &&
     (about.copied === null || (typeof about.copied?.line === 'string' && typeof about.copied.last === 'string' && typeof about.copied.at === 'number'))
   if (!whole) throw new StoreError('damaged', 'The record about the saved progress is missing or damaged.')
   return about as About
 }
 
 /** What is known of a history in; every generation to refuse once it is deleted, the copied v1 log's identity included. */
-const retiredWith = (about: About): string[] => [...new Set([...about.replaced, ...about.was, about.generation, ...(about.copied ? [about.copied.line] : [])])]
+const retiredWith = (about: About): string[] => [...new Set([...about.replaced, ...namesOf(about)])]
+
+/** What is known of a history in; every name an export of it can carry: its generations, those imported into it and the copied v1 log's identity. */
+export const namesOf = (about: About): string[] => [...new Set([about.generation, ...about.was, ...about.merged, ...(about.copied && !about.replaced.includes(about.copied.line) ? [about.copied.line] : [])])]
 
 /** The `about` table's contents, damaged or not, in; the generations it names: deleted ones, with the copied v1 log's identity, and those of the history itself. */
 function generationsIn(records: unknown[]): { replaced: string[]; own: string[]; line: string[] } {
   const found = records.map((record) => (record ?? {}) as Partial<About>)
   const texts = (values: unknown[]) => values.flatMap((value) => (Array.isArray(value) ? value : [value])).filter((value): value is string => typeof value === 'string')
-  return { replaced: texts(found.map((about) => about.replaced)), own: texts(found.flatMap((about) => [about.was, about.generation])), line: texts(found.map((about) => about.copied?.line)) }
+  return { replaced: texts(found.map((about) => about.replaced)), own: texts(found.flatMap((about) => [about.was, about.merged, about.generation])), line: texts(found.map((about) => about.copied?.line)) }
 }
 
 /** Everything stored, unchecked: the two tables. */
@@ -156,9 +163,41 @@ const rawIn = async (transaction: IDBTransaction): Promise<Raw> => {
 const aboutIn = async (transaction: IDBTransaction) => readAbout(await result(transaction.objectStore('about').getAll()))
 
 /** An event, stored or not, in; what the learner did and when, without what the store added: equal text means the same answer. */
-function contentOf(event: StampedEvent | ProgressEvent): string {
+export function contentOf(event: StampedEvent | ProgressEvent): string {
   const { device: _device, sequence: _sequence, after: _after, ...content } = event as ProgressEvent
   return canonicalJson(content)
+}
+
+/** The events here and others in; the others to add: those not here, or here only as downloaded before they were saved. Raises a StoreError if one ID has two contents. */
+export function notIn(here: readonly ProgressEvent[], others: readonly ProgressEvent[]): ProgressEvent[] {
+  const known = new Map(here.map((event) => [event.id, event]))
+  return others.filter((event) => {
+    const same = known.get(event.id)
+    if (!same) return true
+    if (contentOf(same) !== contentOf(event)) throw new StoreError('conflict', `Two different answers have the ID ${event.id}.`)
+    return isUnsaved(same) && !isUnsaved(event)
+  })
+}
+
+/** What is stored, a checked file's events, the names of its history and what to do with them in; what is known of the history afterwards, and the events to store (importEvents). */
+export function afterImport({ about, events: here }: Saved, events: readonly ProgressEvent[], names: readonly string[], how: 'combine' | 'replace'): { about: About; added: readonly ProgressEvent[] } {
+  const isNamed = (each: string) => names.includes(each)
+  if (how === 'replace') {
+    const retired = retiredWith(about)
+    const known = { copied: about.copied, was: retired.filter(isNamed), merged: names.filter((each) => !retired.includes(each)), next: headsOf(events) }
+    return { about: newHistory(retired.filter((each) => !isNamed(each)), known), added: events }
+  }
+  const added = notIn(here, events)
+  const replaced = new Set(added.map((event) => event.id))
+  const next = {
+    ...about,
+    replaced: about.replaced.filter((each) => !isNamed(each)),
+    merged: [...new Set([...about.merged, ...names])].filter((each) => each !== about.generation && !about.was.includes(each)),
+    next: headsOf([...here.filter((event) => !replaced.has(event.id)), ...added]),
+  }
+  // The file knows answers of this device that are gone from here: number new ones as another device, or two answers could share a number.
+  const isGone = added.some((event) => event.device === about.device)
+  return { about: isGone ? { ...next, device: crypto.randomUUID(), lastSequence: 0 } : next, added }
 }
 
 /** Events to store in; raises a StoreError if any is malformed. */
@@ -202,6 +241,14 @@ export interface EventStore {
    * it read whether that may go.
    */
   replaceAll(known: Saved, events: readonly ProgressEvent[], line: string | null, continues: boolean): Promise<About>
+  /**
+   * Everything stored, as the caller read it, a checked file's events and
+   * the names of its history (transfer.ts), and what to do with them in;
+   * nothing, once done in one step. `combine` adds the events that are not
+   * here yet; `replace` puts the file's history in place of this one, which
+   * then counts as deleted. Refused as replaceAll is.
+   */
+  importEvents(known: Saved, events: readonly ProgressEvent[], names: readonly string[], how: 'combine' | 'replace'): Promise<void>
   /** Everything stored, as the caller read it, in; the copied log's date set to now. Refused as replaceAll is. */
   renewCopy(known: Saved): Promise<void>
   /**
@@ -290,8 +337,6 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         const table = transaction.objectStore('events')
         const saved: ProgressEvent[] = []
         let last = about.lastSequence
-        // The first answer after a copied v1 log names the log's last one: the numbering cannot show that it came later.
-        const after = about.copied && !about.replaced.includes(about.copied.line) ? [about.copied.last] : undefined
         for (const event of events) {
           if (typeof event?.id !== 'string') throw new StoreError('invalid', 'An answer to save has no ID.')
           const known = (await result(table.get(event.id))) as ProgressEvent | undefined
@@ -300,13 +345,13 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
             saved.push(known)
             continue
           }
-          const [numbered] = numberEvents([event], about.device, last, last === 0 ? after : undefined)
+          const [numbered] = numberEvents([event], about.device, last, last === about.lastSequence && about.next.length > 0 ? about.next : undefined)
           requireValid([numbered])
           await result(table.add(numbered))
           saved.push(numbered)
           last++
         }
-        if (last > about.lastSequence) await result(transaction.objectStore('about').put({ ...about, lastSequence: last }, ABOUT_KEY))
+        if (last > about.lastSequence) await result(transaction.objectStore('about').put({ ...about, lastSequence: last, next: [] }, ABOUT_KEY))
         return saved
       })
     },
@@ -314,7 +359,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
     reset: (generation) =>
       run('readwrite', async (transaction) => {
         const about = await current(transaction, generation)
-        const fresh = newHistory(retiredWith(about), about.copied)
+        const fresh = newHistory(retiredWith(about), { copied: about.copied })
         await result(transaction.objectStore('events').clear())
         await result(transaction.objectStore('about').put(fresh, ABOUT_KEY))
         return fresh
@@ -326,11 +371,26 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         const table = transaction.objectStore('events')
         requireValid(events)
         const last = events.at(-1)
-        const fresh = newHistory(about.replaced, line && last ? { line, last: last.id, at: Date.now() } : null, continues ? [...about.was, about.generation] : [])
+        const fresh = newHistory(about.replaced, {
+          copied: line && last ? { line, last: last.id, at: Date.now() } : null,
+          next: last ? [last.id] : [],
+          ...(continues ? { was: [...about.was, about.generation], merged: about.merged } : {}),
+        })
         await result(table.clear())
         await Promise.all(events.map((event) => result(table.add(event))))
         await result(transaction.objectStore('about').put(fresh, ABOUT_KEY))
         return fresh
+      }),
+
+    importEvents: (known, events, names, how) =>
+      run('readwrite', async (transaction) => {
+        const about = await unchanged(transaction, known)
+        requireValid(events)
+        const next = afterImport({ about, events: known.events }, events, names, how)
+        const table = transaction.objectStore('events')
+        if (how === 'replace') await result(table.clear())
+        await Promise.all(next.added.map((event) => result(table.put(event))))
+        await result(transaction.objectStore('about').put(next.about, ABOUT_KEY))
       }),
 
     renewCopy: (known) =>
@@ -344,7 +404,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         const table = transaction.objectStore('about')
         const { replaced: earlier, own, line } = generationsIn(await result(table.getAll()))
         const replaced = [...new Set([...earlier, ...own, ...line, ...retired])]
-        const fresh = newHistory(replaced, copied)
+        const fresh = newHistory(replaced, { copied })
         await result(transaction.objectStore('events').clear())
         await result(table.clear())
         await result(table.put(fresh, ABOUT_KEY))
@@ -359,7 +419,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         const { replaced, own } = generationsIn(raw.about)
         const copied = { line, last: events.at(-1)!.id, at: Date.now() }
         // Chosen, so no longer deleted, even if a reset had deleted it before.
-        const fresh = newHistory(replaced.filter((each) => each !== line && each !== marker), copied, [...new Set([...own, ...(marker ? [marker] : [])])])
+        const fresh = newHistory(replaced.filter((each) => each !== line && each !== marker), { copied, was: [...new Set([...own, ...(marker ? [marker] : [])])], next: [copied.last] })
         const [table, about] = [transaction.objectStore('events'), transaction.objectStore('about')]
         await Promise.all([result(table.clear()), result(about.clear())])
         await Promise.all(events.map((event) => result(table.add(event))))
@@ -404,6 +464,7 @@ export const withTimeLimit = (open: () => Promise<EventStore>, ms = TIME_LIMIT_M
     save: (...given) => inTime(store.save(...given), ms),
     reset: (...given) => inTime(store.reset(...given), ms),
     replaceAll: (...given) => inTime(store.replaceAll(...given), ms),
+    importEvents: (...given) => inTime(store.importEvents(...given), ms),
     renewCopy: (...given) => inTime(store.renewCopy(...given), ms),
     startOver: (...given) => inTime(store.startOver(...given), ms),
     adopt: (...given) => inTime(store.adopt(...given), ms),

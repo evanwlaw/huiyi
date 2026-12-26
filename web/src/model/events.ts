@@ -24,7 +24,7 @@
 // a retried sync) adds nothing, because they share an ID.
 
 import { localDay, type LearnerEvent, type UnstampedEvent } from './learner.ts'
-import { isEvent, isWord, isWordPinyin } from './storage.ts'
+import { isEvent, isReadings, isWord, isWordPinyin } from './storage.ts'
 
 /**
  * The learning rules new events are recorded under. Replay applies each
@@ -75,7 +75,7 @@ export function isLocalDate(value: unknown): value is string {
 
 /** An event in; true for the kinds replayed into learner state (not skips and restores). */
 export const isLearning = (event: ProgressEvent): event is LearningEvent =>
-  event.kind === 'lesson' || event.kind === 'vocab' || event.kind === 'review'
+  event.kind === 'lesson' || event.kind === 'introduction' || event.kind === 'vocab' || event.kind === 'review'
 
 /** Anything in; true if it is a time exactly as the app writes it, in UTC: "2027-03-01T10:00:00.000Z". Without a zone, it would be a different moment on each device. */
 function isUtcTime(value: unknown): value is string {
@@ -115,12 +115,16 @@ export function isProgressEvent(value: unknown): value is ProgressEvent {
   if (event.localDate !== undefined && !isLocalDate(event.localDate)) return false
   if (event.rulesVersion !== undefined && (!Number.isSafeInteger(event.rulesVersion) || (event.rulesVersion as number) < 1 || (event.rulesVersion as number) > RULES_VERSION)) return false
   if (!isUtcTime(event.at)) return false
+  if (event.kind === 'introduction') return isWord(event.word) && isWordPinyin(event.pinyin) && isReadings(event.readings) && event.readings.length > 0
   if (event.kind === 'skip' || event.kind === 'restore') {
     if (!isWord(event.word) || !isWordPinyin(event.pinyin)) return false
     return event.kind === 'skip' || (Array.isArray(event.skips) && event.skips.length > 0 && event.skips.every(isId))
   }
   return isEvent(value)
 }
+
+/** A new ID. A page not served over HTTPS has no randomUUID. */
+const randomId = (): string => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 /** An event with its ID and time, before the store gives it a device and a number (eventStore.ts). */
 export type StampedEvent = UnrecordedEvent & { id: string; at: string; localDate: string; rulesVersion: number }
@@ -131,7 +135,7 @@ export type StampedEvent = UnrecordedEvent & { id: string; at: string; localDate
  * is the device's clock as it is, even if earlier than events it already
  * holds: order comes from the sequence (history.ts). `newId` is for tests.
  */
-export function stampEvents(events: readonly UnrecordedEvent[], now: number, newId: () => string = () => crypto.randomUUID()): StampedEvent[] {
+export function stampEvents(events: readonly UnrecordedEvent[], now: number, newId: () => string = randomId): StampedEvent[] {
   const at = new Date(now).toISOString()
   const localDate = localDay(now)
   return events.map((event) => ({ id: newId(), at, localDate, rulesVersion: RULES_VERSION, ...event }))
@@ -146,6 +150,22 @@ export function numberEvents(events: readonly StampedEvent[], device: string, la
   return events.map(
     (event, index) => ({ ...event, device, sequence: lastSequence + index + 1, ...(after && index === 0 ? { after: [...after] } : {}) }) as ProgressEvent,
   )
+}
+
+const UNSAVED = 'unsaved-'
+/** An event in; whether it was downloaded before it was saved (unsavedEvents). */
+export const isUnsaved = (event: ProgressEvent): boolean => event.device.startsWith(UNSAVED)
+
+/**
+ * Answers not saved yet and the IDs of what came before them in; the answers
+ * as events for a download. Each counts as a device of its own: the browser
+ * has not numbered them, and may still save some of them itself.
+ */
+export function unsavedEvents(events: readonly StampedEvent[], after: readonly string[]): ProgressEvent[] {
+  return events.map((event, index) => {
+    const before = index > 0 ? [events[index - 1].id] : after
+    return { ...event, device: `${UNSAVED}${event.id}`, sequence: 1, ...(before.length > 0 ? { after: [...before] } : {}) } as ProgressEvent
+  })
 }
 
 /** stampEvents and numberEvents in one step. */

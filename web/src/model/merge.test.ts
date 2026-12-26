@@ -81,7 +81,8 @@ describe('combining events', () => {
 
   it('adds nothing for an event delivered again, as after a retried sync or a repeated import', () => {
     expect(combine(events, events, events.slice(1))).toHaveLength(3)
-    expect(replayEvents([...events, ...events], DATA)).toEqual(replayEvents(events, DATA))
+    const result = (all: ProgressEvent[]) => ({ ...replayEvents(all, DATA), extend: null })
+    expect(result([...events, ...events])).toEqual(result(events))
   })
 
   it('treats one event with its keys in another order as the same event', () => {
@@ -848,9 +849,9 @@ describe('skips and restores', () => {
     expect(activeSkips(replayOrder(events)).get(wordKey('他', 'ta1'))).toEqual(['B-1', 'A-3'])
   })
 
-  it('skips and restores do not change learner state: they are history, and 3D decides what they hide', () => {
+  it('skips and restores change only which words are skipped, not cards or dates', () => {
     const learning = [on('A', 1, 0, lesson(13))]
-    expect(stateOf([...learning, skipOn('A', 2, 1)])).toEqual(stateOf(learning))
+    expect({ ...stateOf([...learning, skipOn('A', 2, 1)]), skipped: new Map() }).toEqual(stateOf(learning))
   })
 })
 

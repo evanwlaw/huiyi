@@ -5,6 +5,7 @@ import { canAsk } from './choices.ts'
 import { addWords, isExposed, NO_EXPOSURE, type Exposure } from './exposure.ts'
 import { cardKey, localDay, wordKey, type LearnerState } from './learner.ts'
 import { isMastered, type CardState, type Grade } from './scheduler.ts'
+import { isReadingUsed, isSkipped, toTeach } from './skips.ts'
 import { readingKey, wordReadingKeys, type AppData, type Lesson } from './types.ts'
 
 export interface Settings {
@@ -32,6 +33,7 @@ export type ActivityKind = 'learning' | 'review'
 
 type CardItem =
   | { type: 'lesson'; lesson: number }
+  | { type: 'introduction'; lesson: number; readings: string[] } // the lesson's word is skipped: teaches only these readings
   | { type: 'read'; word: string; first: boolean; primed?: boolean } // primed: its pronunciation was shown earlier in the sitting
   | { type: 'meaning'; word: string }
   | { type: 'choose'; character: string; pinyin: string }
@@ -39,7 +41,7 @@ type CardItem =
 export type Item = CardItem & { reinforcement?: true }
 
 export function activityOf(item: Item): ActivityKind {
-  return item.type === 'lesson' || item.reinforcement || (item.type === 'read' && item.first) ? 'learning' : 'review'
+  return item.type === 'lesson' || item.type === 'introduction' || item.reinforcement || (item.type === 'read' && item.first) ? 'learning' : 'review'
 }
 
 export interface Session {
@@ -104,9 +106,15 @@ export function isLessonDone(state: LearnerState, lesson: Lesson): boolean {
   return state.lessons.has(lesson.number) || lesson.new.every((reading) => state.introduced.has(readingKey(reading.character, reading.pinyin)))
 }
 
-/** Among current cards, count only reviews the session can actually ask. */
-function isScheduled(key: string, card: CardState, canChoose: boolean): boolean {
-  return isActive(key, card) && (canChoose || !key.startsWith('choose|'))
+/**
+ * Among current cards, count only reviews the session can actually ask: no
+ * card of a skipped word, and no choice card whose reading only skipped words
+ * use. They keep their dates.
+ */
+function isScheduled(state: LearnerState, data: AppData, key: string, card: CardState, canChoose: boolean): boolean {
+  if (!isActive(key, card)) return false
+  const target = key.slice(key.indexOf('|') + 1)
+  return key.startsWith('choose|') ? canChoose && isReadingUsed(state, data, target) : !state.skipped.has(target)
 }
 
 /** The state, the data and a time in; due cards out, most overdue first. */
@@ -114,7 +122,7 @@ export function dueItems(state: LearnerState, data: AppData, now: number): Item[
   const due: Array<[number, Item]> = []
   const askable = canAsk(state)
   for (const [key, card] of state.cards) {
-    if (card.due > now || !isScheduled(key, card, askable) || !isCurrentCard(key, data)) continue
+    if (card.due > now || !isScheduled(state, data, key, card, askable) || !isCurrentCard(key, data)) continue
     const [kind, word, pinyin] = key.split('|')
     if (kind === 'choose') {
       due.push([card.due, { type: 'choose', character: word, pinyin }])
@@ -125,7 +133,7 @@ export function dueItems(state: LearnerState, data: AppData, now: number): Item[
   return due.sort((a, b) => a[0] - b[0]).map(([, item]) => item)
 }
 
-const ASSESSMENT_ORDER: Record<Item['type'], number> = { read: 0, meaning: 1, choose: 2, lesson: 3 }
+const ASSESSMENT_ORDER: Record<Item['type'], number> = { read: 0, meaning: 1, choose: 2, lesson: 3, introduction: 3 }
 
 /** A reading item: single characters (0) before longer words (1), which show the characters' readings. */
 const readRank = (item: Item) => (item.type === 'read' && Array.from(item.word).length > 1 ? 1 : 0)
@@ -222,13 +230,14 @@ export function asksVocabulary(state: LearnerState, data: AppData, item: Item): 
 /**
  * The state and data in; words the learner can now try for the first time,
  * most frequent first: every character reading the word uses has been
- * introduced, and the word has no read card yet. Readings are specific:
+ * introduced, the word has no read card yet and it is not skipped. Readings are specific:
  * 不了 needs 了 le5, 了解 needs 了 liao3.
  */
 export function unlockedWords(state: LearnerState, data: AppData): string[] {
   const words = [...data.words.values()].filter(
     (word) =>
       !state.cards.has(cardKey('read', word.simplified, word.pinyin)) &&
+      !isSkipped(state, word) &&
       wordReadingKeys(word).every((key) => state.introduced.has(key)),
   )
   return words.sort((a, b) => (a.frequency_rank ?? Infinity) - (b.frequency_rank ?? Infinity)).map((word) => word.simplified)
@@ -264,13 +273,20 @@ export function startSession(
   const lessonsLeft = Math.max(0, newLessonLimit(due.length, settings) - (state.lessonsByDay.get(today) ?? 0))
   const wordsLeft = Math.max(0, allowance(due.length, settings.newWordsPerDay, settings) - (state.newWordsByDay.get(today) ?? 0))
   const pending = wordsLeft ? unlockedWords(state, data).slice(0, wordsLeft) : []
-  const lessons = data.lessons.filter((lesson) => !isLessonDone(state, lesson)).slice(0, lessonsLeft)
+  const lessons: Item[] = []
+  for (const lesson of data.lessons) {
+    if (lessons.length >= lessonsLeft) break
+    if (isLessonDone(state, lesson)) continue
+    const teach = toTeach(state, data, lesson)
+    if (teach === 'lesson') lessons.push({ type: 'lesson', lesson: lesson.number })
+    else if (teach.length > 0) lessons.push({ type: 'introduction', lesson: lesson.number, readings: teach })
+  }
   return {
     mode,
     queue: [
       ...reviews,
       ...pending.map((word): Item => ({ type: 'read', word, first: true, primed: isPrimed({ type: 'read', word, first: true }, data, exposure) })),
-      ...lessons.map((lesson): Item => ({ type: 'lesson', lesson: lesson.number })),
+      ...lessons,
     ],
     wordsLeft: wordsLeft - pending.length,
     held,
@@ -279,7 +295,7 @@ export function startSession(
 
 export function sameItem(a: Item, b: Item): boolean {
   if (a.type !== b.type) return false
-  if (a.type === 'lesson' && b.type === 'lesson') return a.lesson === b.lesson
+  if ('lesson' in a && 'lesson' in b) return a.lesson === b.lesson
   if (a.type === 'choose' && b.type === 'choose') return a.character === b.character && a.pinyin === b.pinyin
   return 'word' in a && 'word' in b && a.word === b.word
 }
@@ -309,7 +325,7 @@ export function afterAnswer(
   // still updates the ladder, including immediate eligibility after a miss.
   if (session.mode === 'review') return { ...session, queue }
   let wordsLeft = session.wordsLeft
-  if (item.type === 'lesson') {
+  if (item.type === 'lesson' || item.type === 'introduction') {
     const lesson = data.lessonsByNumber.get(item.lesson)
     const queued = new Set(queue.flatMap((queuedItem) => (queuedItem.type === 'read' ? [queuedItem.word] : [])))
     const unlocked = wordsLeft
@@ -323,7 +339,7 @@ export function afterAnswer(
       0,
       unlocked.map((word): Item => ({ type: 'read', word, first: true, primed: shown.has(word) || isPrimed({ type: 'read', word, first: true }, data, exposure) })),
     )
-    const anchor = lesson && state.cards.get(cardKey('read', lesson.word, lesson.pinyin))
+    const anchor = item.type === 'lesson' && lesson && state.cards.get(cardKey('read', lesson.word, lesson.pinyin))
     if (lesson && anchor && anchor.step < 0) {
       queue = insertAt(queue, unlocked.length + RELEARN_GAP, [{ type: 'read', word: lesson.word, first: false, reinforcement: true }])
     }
@@ -332,6 +348,25 @@ export function afterAnswer(
     queue = insertAt(queue, RELEARN_GAP, [{ ...retry, reinforcement: true }])
   }
   return { ...session, queue, wordsLeft }
+}
+
+/**
+ * An open session, the state after words were skipped and the data in; the
+ * session without them, so it can go on: their cards are left out, and a
+ * lesson for one becomes reading-only if other words need its readings.
+ */
+export function withoutSkipped(session: Session, state: LearnerState, data: AppData): Session {
+  const queue = session.queue.flatMap((item): Item[] => {
+    if (item.type === 'choose') return isReadingUsed(state, data, readingKey(item.character, item.pinyin)) ? [item] : []
+    if (item.type === 'read' || item.type === 'meaning') {
+      const word = data.words.get(item.word)
+      return word && isSkipped(state, word) ? [] : [item]
+    }
+    const teach = toTeach(state, data, data.lessonsByNumber.get(item.lesson)!)
+    if (teach === 'lesson') return [{ type: 'lesson', lesson: item.lesson }] // or restored since
+    return teach.length > 0 ? [{ type: 'introduction', lesson: item.lesson, readings: teach }] : []
+  })
+  return { ...session, queue }
 }
 
 export interface Progress {
@@ -354,7 +389,7 @@ export function progress(state: LearnerState, data: AppData, now: number): Progr
   let dueNow = 0
   let nextDueAt: number | null = null
   for (const [key, card] of cards) {
-    if (!isScheduled(key, card, canChoose)) continue
+    if (!isScheduled(state, data, key, card, canChoose)) continue
     if (card.due <= now) dueNow++
     else if (nextDueAt === null || card.due < nextDueAt) nextDueAt = card.due
   }
@@ -368,6 +403,7 @@ export function progress(state: LearnerState, data: AppData, now: number): Progr
     dueNow,
     nextDueAt,
     lessonsDone: data.lessons.filter((lesson) => isLessonDone(state, lesson)).length,
-    lessonsTotal: data.lessons.length,
+    // Without lessons that have nothing left to teach because their word is skipped.
+    lessonsTotal: state.skipped.size === 0 ? data.lessons.length : data.lessons.filter((lesson) => isLessonDone(state, lesson) || toTeach(state, data, lesson).length > 0).length,
   }
 }

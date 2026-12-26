@@ -14,6 +14,8 @@ const READING_KEY = /^[^|\s]+\|[a-zü]+[1-5]$/
 export const isWord = (value: unknown) => typeof value === 'string' && value.length > 0 && !value.includes('|')
 export const isWordPinyin = (value: unknown) => typeof value === 'string' && WORD_PINYIN.test(value)
 
+export const isReadings = (value: unknown): value is string[] => Array.isArray(value) && value.every((reading) => typeof reading === 'string' && READING_KEY.test(reading))
+
 /**
  * Anything in; true if it is a logged event that replay can apply: the right
  * shape, and words, readings and lesson numbers that could exist. A damaged
@@ -28,8 +30,7 @@ export function isEvent(value: unknown): value is LearnerEvent {
     return (
       Number.isInteger(event.lesson) &&
       (event.lesson as number) >= 1 &&
-      Array.isArray(event.readings) &&
-      event.readings.every((reading) => typeof reading === 'string' && READING_KEY.test(reading)) &&
+      isReadings(event.readings) &&
       ['read_correct', 'read_wrong', 'not_yet', 'placed'].includes(event.recognition as string) &&
       (event.check_in_days === undefined ||
         (typeof event.check_in_days === 'number' && Number.isSafeInteger(event.check_in_days) && event.check_in_days >= 0))

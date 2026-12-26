@@ -5,6 +5,7 @@
 // answer may only be short-term memory. Every card shows some words with
 // their pinyin once answered:
 //
+//   reading-only lesson    its readings and their examples
 //   lesson    its word and the "You say 不 in" examples (不是 bú shì ...);
 //             a lesson placed by placement showed nothing (no pinyin)
 //   read      the word
@@ -63,6 +64,11 @@ export function shownBy(event: LearnerEvent, data: AppData): Exposure {
     ].filter((word) => word !== undefined)
     addWords(exposure, words)
     for (const reading of event.readings) exposure.readings.add(reading)
+  } else if (event.kind === 'introduction') {
+    // Every example it may have shown: which were skipped at the time does not matter.
+    const groups = data.lessonsByNumber.get(event.lesson ?? 0)?.say_it_in ?? []
+    addWords(exposure, groups.filter((group) => event.readings.includes(readingKey(group.character, group.pinyin))).flatMap((group) => group.words.flatMap((word) => data.words.get(word) ?? [])))
+    for (const reading of event.readings) exposure.readings.add(reading)
   } else if (event.kind === 'review') {
     if (event.card === 'choose') {
       exposure.readings.add(readingKey(event.word, event.pinyin))
@@ -78,17 +84,17 @@ export function shownBy(event: LearnerEvent, data: AppData): Exposure {
 
 /**
  * The log (matched to the current curriculum), the data and a time in; the
- * pronunciations shown in the window before that time. The log is read from
- * its end and only as far back as the window: it is appended to as answers
- * are given, so it is in time order.
+ * pronunciations shown in the window before that time. The whole log is
+ * looked at: where devices were combined or a clock was wrong, it is not in
+ * time order.
  */
 export function recentExposure(events: readonly LearnerEvent[], data: AppData, now: number, window = EXPOSURE_WINDOW_MS): Exposure {
   const exposure: Exposure = { words: new Set(), readings: new Set() }
-  for (let index = events.length - 1; index >= 0; index--) {
-    const event = events[index]
+  const from = Number.isFinite(window) ? new Date(now - window).toISOString() : ''
+  for (const event of events) {
+    if (event.at < from && event.at.length === from.length && event.at.endsWith('Z')) continue // quick, for a long log: times written alike sort as text
     const time = Date.parse(event.at)
-    if (now - time >= window) break
-    if (time > now) continue
+    if (now - time >= window || time > now) continue
     const shown = shownBy(event, data)
     for (const key of shown.words) exposure.words.add(key)
     for (const key of shown.readings) exposure.readings.add(key)

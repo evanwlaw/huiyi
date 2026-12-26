@@ -57,17 +57,11 @@ import type { AppData } from './types.ts'
  */
 export function combine(...collections: readonly (readonly ProgressEvent[])[]): ProgressEvent[] {
   const byId = new Map<string, ProgressEvent>()
-  const content = new Map<string, string>()
   for (const events of collections) {
     for (const event of events) {
-      const text = canonicalJson(event)
-      const known = content.get(event.id)
-      if (known === undefined) {
-        byId.set(event.id, event)
-        content.set(event.id, text)
-      } else if (known !== text) {
-        throw new Error(`Two different events share the ID ${event.id}.`)
-      }
+      const known = byId.get(event.id)
+      if (known === undefined) byId.set(event.id, event)
+      else if (known !== event && canonicalJson(known) !== canonicalJson(event)) throw new Error(`Two different events share the ID ${event.id}.`)
     }
   }
   return [...byId.values()]
@@ -98,6 +92,7 @@ export function activeSkips(events: readonly ProgressEvent[]): Map<string, strin
 export function cardsOf(event: ProgressEvent): string[] {
   if (event.kind === 'skip' || event.kind === 'restore') return []
   if (event.kind === 'vocab') return [cardKey('meaning', event.word, event.pinyin)]
+  if (event.kind === 'introduction') return event.readings.map((reading) => `choose|${reading}`)
   if (event.kind === 'review') return [cardKey(event.card, event.word, event.pinyin)]
   const readings = event.readings.map((reading) => {
     const [character, pinyin] = reading.split('|')
@@ -197,6 +192,8 @@ export interface Replayed {
   skipped: Map<string, string[]> // see activeSkips
   rejected: RejectedTime[] // events whose time was not trusted
   missing: string[] // events known to be missing: the app should say so and offer a download
+  /** The result with more events, or null if they need a full replay. */
+  extend(added: readonly ProgressEvent[]): Replayed | null
 }
 
 /**
@@ -210,7 +207,7 @@ export interface Replayed {
  */
 export function replayEvents(events: readonly ProgressEvent[], data: AppData, scheduler: Scheduler = LADDER, trustClocks = false): Replayed {
   events.forEach(requireKnownRules)
-  const { ordered, rejected, missing, isKnownAfter } = historyOf(combine(events), trustClocks)
+  const { ordered, rejected, missing, isSettled, isKnownAfter } = historyOf(combine(events), trustClocks)
   const recorded = new Map(ordered.map((event) => [event.id, event])) // reconcile copies events
   const known = (event: LearningEvent, others: ProgressEvent[]) => isKnownAfter(recorded.get(event.id)!, others.map((other) => recorded.get(other.id)!))
   const bounds = new Map(rejected.map((each) => [each.event.id, each]))
@@ -219,5 +216,57 @@ export function replayEvents(events: readonly ProgressEvent[], data: AppData, sc
   const state = emptyState()
   const seen: Seen = { lessons: new Map(), changed: new Map(), movedBy: new Map() }
   for (const event of log) applyRecorded(state, event, bounds.get(event.id), seen, known, scheduler)
-  return { state, log, skipped: activeSkips(ordered), rejected, missing }
+  const skipped = activeSkips(ordered)
+  state.skipped = skipped
+  const last = ordered.at(-1)
+  // Can the next event of the device that recorded the last one only come last, whatever else is known?
+  const isOneLine = isSettled && last !== undefined && isKnownAfter(last, ordered.slice(0, -1))
+  const extend = isOneLine ? (added: readonly ProgressEvent[]) => extended(replayed, seen.lessons, last, added, data, scheduler) : () => null
+  const replayed: Replayed = { state, log, skipped, rejected, missing, extend }
+  return replayed
+}
+
+/**
+ * A result, the lessons it had, its last event and events recorded since in;
+ * the new result, the old one left as it was. Replaying months of answers for
+ * each new one would make a phone wait. Each event must simply follow the last
+ * one: the same device, the next number and no earlier a time. Then every other
+ * event is known to have come before it, and rules 4 and 5 do not arise.
+ * Null otherwise.
+ */
+function extended(before: Replayed, lessons: Seen['lessons'], last: ProgressEvent, added: readonly ProgressEvent[], data: AppData, scheduler: Scheduler): Replayed | null {
+  let previous = last
+  for (const event of added) {
+    if (event.device !== previous.device || event.sequence !== previous.sequence + 1 || event.after || Date.parse(event.at) < Date.parse(previous.at)) return null
+    requireKnownRules(event)
+    previous = event
+  }
+  const { state: old } = before
+  const state: LearnerState = {
+    ...old,
+    cards: new Map(old.cards),
+    introduced: new Map(old.introduced),
+    lessons: new Map(old.lessons),
+    vocabulary: new Map(old.vocabulary),
+    firstAttempts: [...old.firstAttempts],
+    lessonsByDay: new Map(old.lessonsByDay),
+    newWordsByDay: new Map(old.newWordsByDay),
+  }
+  const seen: Seen = { lessons: new Map(lessons), changed: new Map(), movedBy: new Map() }
+  const log = reconcile(added.filter(isLearning), data) as LearningEvent[]
+  for (const event of log) applyRules(state, event, seen, () => true, scheduler)
+  let { skipped } = before
+  if (added.some((event) => !isLearning(event))) {
+    skipped = new Map(skipped)
+    for (const event of added) {
+      if (event.kind !== 'skip' && event.kind !== 'restore') continue
+      const key = wordKey(event.word, event.pinyin)
+      const left = event.kind === 'skip' ? [...(skipped.get(key) ?? []), event.id] : (skipped.get(key) ?? []).filter((id) => !event.skips.includes(id))
+      if (left.length > 0) skipped.set(key, left)
+      else skipped.delete(key)
+    }
+    state.skipped = skipped
+  }
+  const after: Replayed = { ...before, state, log: [...before.log, ...log], skipped, extend: (more) => extended(after, seen.lessons, previous, more, data, scheduler) }
+  return after
 }

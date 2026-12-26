@@ -40,6 +40,13 @@ export interface History {
   ordered: ProgressEvent[]
   rejected: RejectedTime[] // in the same order
   missing: string[] // events that others say came before them, but that are not here
+  /**
+   * Whether an answer added after the last event, by the same device and no
+   * earlier by its clock, leaves the order and every time judged as they are.
+   * Not so after an answer whose own time is in doubt: 不 answered on a clock
+   * set back a year is only rejected once a later answer contradicts it.
+   */
+  isSettled: boolean
   /** An event and others placed before it in; whether all of them are known to have come first, without relying on clocks. */
   isKnownAfter(event: ProgressEvent, others: readonly ProgressEvent[]): boolean
 }
@@ -127,9 +134,12 @@ interface Placing {
  * Events in an order that respects what came before, and each one's direct
  * predecessors, in; where each goes in time. Copies of one history that
  * diverged share the start of their chains: a shared event is judged by the
- * longest chain it is in. Copied events are in no chain.
+ * longest chain it is in. Copied events are in no chain. Also returns
+ * whether an event ends its chain so that adding to it changes nothing
+ * (History.isSettled): its time is trusted, and its chain is already the
+ * one each event before it is judged by.
  */
-function placings(sorted: readonly ProgressEvent[], { before, copied }: Links): Map<ProgressEvent, Placing> {
+function placings(sorted: readonly ProgressEvent[], { before, copied }: Links): { placed: Map<ProgressEvent, Placing>; isSettled: (last: ProgressEvent) => boolean } {
   const parent = (event: ProgressEvent): ProgressEvent | undefined => {
     const previous = before.get(event)![0]
     return previous && !copied.has(previous) ? previous : undefined
@@ -174,7 +184,13 @@ function placings(sorted: readonly ProgressEvent[], { before, copied }: Links): 
       else placed.set(event, { time: end, rejected: { event, from: from !== null && from <= times[index] ? from : null, until: end } })
     })
   }
-  return placed
+  const isSettled = (last: ProgressEvent) => {
+    const { time, rejected } = placed.get(last)!
+    if (copied.has(last) || rejected || time !== Date.parse(last.at)) return false
+    for (let event = last, previous = parent(event); previous; event = previous, previous = parent(event)) if (next.get(previous) !== event) return false
+    return true
+  }
+  return { placed, isSettled }
 }
 
 /** Items added in any order come out smallest first, each in time proportional to the logarithm of how many wait. */
@@ -261,30 +277,68 @@ export function historyOf(events: readonly ProgressEvent[], trustClocks = false)
   const { before, missing } = links
   const recorded = new Map(events.map((event) => [event, Date.parse(event.at)]))
   const sorted = sortEvents(events, before, (event) => recorded.get(event)!)
-  const isKnownAfter = knownOrder(before)
-  if (trustClocks) return { ordered: sorted, rejected: [], missing, isKnownAfter }
-  const placed = placings(sorted, links)
+  const isKnownAfter = knownOrder(sorted, before)
+  if (trustClocks) return { ordered: sorted, rejected: [], missing, isSettled: false, isKnownAfter }
+  const { placed, isSettled } = placings(sorted, links)
   const ordered = sortEvents(events, before, (event) => placed.get(event)!.time)
-  return { ordered, rejected: ordered.flatMap((event) => placed.get(event)!.rejected ?? []), missing, isKnownAfter }
+  return { ordered, rejected: ordered.flatMap((event) => placed.get(event)!.rejected ?? []), missing, isSettled: ordered.length > 0 && isSettled(ordered.at(-1)!), isKnownAfter }
 }
 
-/** What came directly before each event in; History.isKnownAfter. */
-function knownOrder(before: Map<ProgressEvent, ProgressEvent[]>): History['isKnownAfter'] {
-  return (event, others) => {
-    const wanted = new Set(others)
-    const visited = new Set<ProgressEvent>()
-    const waiting = [event]
-    for (let next = waiting.pop(); next && wanted.size > 0; next = waiting.pop()) {
-      for (const previous of before.get(next)!) {
-        if (visited.has(previous)) continue
-        visited.add(previous)
-        wanted.delete(previous)
-        waiting.push(previous)
+/** Where an event is among the events known to come before each other: its place on one chain, and how far along every other chain is known to come before it. */
+interface Known {
+  chain: number
+  index: number
+  outside: ReadonlyMap<number, number> // chain -> the last index on it known to come first; shared by events that follow each other
+}
+
+/**
+ * Events in an order that respects what came before, and what came directly
+ * before each, in; History.isKnownAfter. Events that follow each other form
+ * chains: usually one per device, and another where copies of a history
+ * diverged. An event then knows, for each chain, how far it had seen, so a
+ * question takes the same time however long the history is.
+ */
+function knownOrder(sorted: readonly ProgressEvent[], before: Map<ProgressEvent, ProgressEvent[]>): History['isKnownAfter'] {
+  const known = new Map<ProgressEvent, Known>()
+  const ends: number[] = [] // chain -> the index of its last event so far
+  for (const event of sorted) {
+    const previous = before.get(event)!.map((each) => known.get(each)!)
+    const direct = previous.find(({ chain, index }) => ends[chain] === index)
+    const chain = direct ? direct.chain : ends.push(-1) - 1
+    const others = previous.filter((each) => each !== direct)
+    let outside = direct ? direct.outside : NOTHING
+    if (others.length > 0) {
+      const reach = new Map(outside)
+      const add = (from: number, index: number) => {
+        if (from !== chain && index > (reach.get(from) ?? -1)) reach.set(from, index)
       }
+      for (const other of others) {
+        other.outside.forEach((index, from) => add(from, index))
+        add(other.chain, other.index)
+      }
+      outside = reach
     }
-    return wanted.size === 0
+    known.set(event, { chain, index: ++ends[chain], outside })
+  }
+  return (event, others) => {
+    const own = known.get(event)!
+    return others.every((other) => {
+      const { chain, index } = known.get(other)!
+      return chain === own.chain ? index < own.index : index <= (own.outside.get(chain) ?? -1)
+    })
   }
 }
+
+const NOTHING: ReadonlyMap<number, number> = new Map()
+
+/** Events with distinct IDs in; those that nothing here is known to follow: what an event recorded now comes after. */
+export function headsOf(events: readonly ProgressEvent[]): string[] {
+  const followed = new Set([...linksOf(events).before.values()].flat())
+  return events.filter((event) => !followed.has(event)).map((event) => event.id)
+}
+
+/** Events in; what is known to be missing from them (History.missing). Raises an Error if events follow each other in a circle. */
+export const missingFrom = (events: readonly ProgressEvent[]): string[] => historyOf(events, true).missing
 
 /**
  * An imported history in; raises an Error if any event is missing or events
@@ -292,6 +346,6 @@ function knownOrder(before: Map<ProgressEvent, ProgressEvent[]>): History['isKno
  * without the missing events, and the app says so (Replayed.missing).
  */
 export function requireComplete(events: readonly ProgressEvent[]): void {
-  const { missing } = historyOf(events, true)
+  const missing = missingFrom(events)
   if (missing.length > 0) throw new Error(`The progress is incomplete: ${missing.length} ${missing.length === 1 ? 'event is' : 'events are'} missing.`)
 }
