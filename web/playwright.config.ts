@@ -10,7 +10,8 @@ export default defineConfig({
   timeout: 180_000,
   use: { baseURL: `http://localhost:${PORT}` },
   webServer: {
-    command: `npx vite build --outDir dist-e2e --emptyOutDir && npx vite preview --outDir dist-e2e --port ${PORT} --strictPort`,
+    // The second build undoes the move (src/config.ts); progress.spec.ts serves it in place of the first.
+    command: `VITE_STORAGE=old npx vite build --outDir dist-e2e-old --emptyOutDir && npx vite build --outDir dist-e2e --emptyOutDir && npx vite preview --outDir dist-e2e --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     env: { HUIYI_DATA: process.env.HUIYI_DATA ?? '../data/build/mvp' },

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { OtherTab, SaveError } from './components.tsx'
-import { downloadText } from './download.ts'
 import { useText } from './i18n.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { Keycap } from './keycaps.tsx'
@@ -88,26 +87,34 @@ function NextReview({ remaining }: { remaining: number }) {
 export function Home({
   data,
   state,
-  events,
   log,
+  mode,
+  problem,
+  missing,
   role,
   notice,
   tally,
   paused,
   saveError,
+  onRetry,
   onStart,
+  onDownload,
   onReset,
 }: {
   data: AppData
   state: LearnerState
-  events: LearnerEvent[]
   log: LearnerEvent[]
+  mode: 'old' | 'new'
+  problem: string | null // why progress is not saved where it should be
+  missing: number // events known to be missing
   role: Role
   notice: Notice | null
   paused: Session | null
   tally: Tally | null
   saveError: string | null
   onStart: (mode: SessionMode) => void
+  onRetry: () => void
+  onDownload: () => void
   onReset: () => void
 }) {
   const { t, s } = useText()
@@ -130,7 +137,7 @@ export function Home({
   const exposure = includePreviews(recentExposure(log, data, now), now)
   const plan = startSession(state, data, now, DEFAULT_SETTINGS, exposure)
   const guided = paused?.mode === 'guided' ? paused : plan
-  const lessonsToday = guided.queue.filter(item => item.type === 'lesson').length
+  const lessonsToday = guided.queue.filter(item => item.type === 'lesson' || item.type === 'introduction').length
   const wordsToTry = guided.queue.filter(item => item.type === 'read' && item.first).length
   const reviewsToday = figures.dueNow
   const held = plan.held ?? 0
@@ -145,12 +152,12 @@ export function Home({
   }, [tally])
   useShortcut(PRIMARY, () => onStart('guided'), writer && !practiceReason)
   useShortcut(ENTER, () => onStart('review'), writer && !reviewReason)
-  const download = () => downloadText(JSON.stringify(events, null, 1), 'huiyi-progress.json', 'application/json')
   useShortcut(SEARCH_KEY, () => navigate({ page: 'search', query: '' }))
   const lessonsPercent = figures.lessonsTotal ? (figures.lessonsDone / figures.lessonsTotal) * 100 : 0
   return (
     <div className="page home">
-      {saveError && <SaveError message={saveError} />}
+      {saveError && <SaveError message={saveError} onRetry={onRetry} />}
+      {missing > 0 && <p className="error" role="alert">{t('app.missing', { count: missing })}</p>}
       {notice && (
         <p className="error" role="alert">
           {typeof notice === 'string' ? t(notice) : notice.message}
@@ -261,10 +268,22 @@ export function Home({
               {t('tools.placement')}
             </a>
           )}
-          <button type="button" className="button" onClick={download}>
+          <button type="button" className="button" onClick={onDownload}>
             <Icon name="download" size={16} />
             {t('tools.download')}
           </button>
+          {writer && mode === 'new' && (
+            <a className="button" href={href({ page: 'import' })}>
+              <Icon name="upload" size={16} />
+              {t('tools.import')}
+            </a>
+          )}
+          {state.skipped.size > 0 && (
+            <a className="button" href={href({ page: 'skipped' })}>
+              <Icon name="layers" size={16} />
+              {t('tools.skipped', { count: state.skipped.size })}
+            </a>
+          )}
           {writer && (
             <button
               type="button"
@@ -278,6 +297,7 @@ export function Home({
             </button>
           )}
         </div>
+        {problem && <p className="note" data-testid="storage-note">{t(mode === 'old' ? 'app.notMoved' : 'app.notMovedBack', { message: problem })}</p>}
       </section>
       <p className="credits">
         {t('footer.credits')} <a href={href({ page: 'sources' })}>{t('footer.licenses')}</a>

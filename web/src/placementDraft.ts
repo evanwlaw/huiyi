@@ -15,7 +15,7 @@ interface Answer {
 
 export interface Draft {
   seed: number
-  stage: 'intro' | 'sweep' | 'check' | 'result'
+  stage: 'intro' | 'sweep' | 'choose' | 'check' | 'result'
   page: number // zero-based last grid in the current path
   cursor: number
   taps: number[]
@@ -97,7 +97,7 @@ export function restoreDraft(pool: number, data: AppData, state: LearnerState): 
     if (saved?.pool !== pool) return null
     const d: Draft = saved.draft
     if (!Number.isSafeInteger(d.seed) || !Number.isInteger(d.page) || d.page < 0 || d.page >= MAX_SCREENS ||
-        !Number.isInteger(d.cursor) || d.cursor < 0 || !['intro', 'sweep', 'check', 'result'].includes(d.stage) ||
+        !Number.isInteger(d.cursor) || d.cursor < 0 || !['intro', 'sweep', 'choose', 'check', 'result'].includes(d.stage) ||
         !Array.isArray(d.taps) || new Set(d.taps).size !== d.taps.length ||
         !d.taps.every(id => data.lessonsByNumber.has(id)) || typeof d.answers !== 'object' || Array.isArray(d.answers)) return null
     for (const [id, answer] of Object.entries(d.answers)) {

@@ -1,6 +1,7 @@
 // Pieces shared by the cards and pages.
 
 import { useContext, useRef, type ReactNode } from 'react'
+import { useFocusReturn } from './careful.ts'
 import { KeyboardHelp } from './keyboard.tsx'
 import type { ActivityKind } from './model/session.ts'
 import { Controls } from './controls.tsx'
@@ -359,12 +360,14 @@ export function NewWordToggle({ checked, onChange }: { checked: boolean; onChang
 }
 
 /** A failed save: answers so far stay on this page, but not in the browser's storage. */
-export function SaveError({ message }: { message: string }) {
+export function SaveError({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { t } = useText()
+  const part = useFocusReturn<HTMLDivElement>()
   return (
-    <p className="error" role="alert">
-      {t('app.saveError', { message })}
-    </p>
+    <div ref={part} className="error save-error" role="alert">
+      <p>{t('app.saveError', { message })}</p>
+      <button type="button" className="button" onClick={onRetry}>{t('app.retry')}</button>
+    </div>
   )
 }
 

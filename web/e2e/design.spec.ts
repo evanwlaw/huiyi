@@ -3,6 +3,7 @@ import { loadData } from '../scripts/data.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
 import { unlockedWords } from '../src/model/session.ts'
 import { readingKey } from '../src/model/types.ts'
+import { savedEvents } from './saved.ts'
 
 // The Phase 7 shell (docs/design/DESIGN.md): appearance, interface language,
 // pinyin, the shared navigation and the responsive layouts, on the real build.
@@ -491,7 +492,7 @@ test('Home pauses the exact question and answer, and completed answers survive r
   const page = await open(browser, { width: 1440 })
   const home = page.locator('nav').getByRole('link', { name: 'Home', exact: true })
   const resume = page.getByRole('button', { name: 'Resume practice' })
-  const events = () => page.evaluate(() => JSON.parse(localStorage.getItem('huiyi.events.v1') ?? '[]').map((e: { kind: string }) => e.kind))
+  const events = async () => (await savedEvents(page)).map((event) => event.kind)
   await page.locator('.cta').click()
   await expect(page.locator('button.example, .definition-tip, .mini-entry, .entries')).toHaveCount(0)
   await home.click()
@@ -999,7 +1000,8 @@ for (const lookedUp of [true, false]) {
     }
     await page.locator('.choice.primary').click()
     await page.locator('.good').click()
-    const review = await page.evaluate(() => JSON.parse(localStorage.getItem('huiyi.events.v1')!)[1])
+    await expect.poll(async () => (await savedEvents(page)).length).toBeGreaterThan(1)
+    const review = (await savedEvents(page))[1]
     expect(review).toMatchObject({ card: 'read', word: '的', first: false, answer: 'got' })
     expect(review.primed === true).toBe(lookedUp)
     const held = page.getByText('reading check waits for a later session')
@@ -1034,7 +1036,8 @@ for (const lookup of ['search', 'character', 'after reveal']) {
       await page.getByTestId('resume-session').click()
     }
     await page.locator('.good').click()
-    const review = await page.evaluate(() => JSON.parse(localStorage.getItem('huiyi.events.v1')!)[1])
+    await expect.poll(async () => (await savedEvents(page)).length).toBeGreaterThan(1)
+    const review = (await savedEvents(page))[1]
     expect(review).toMatchObject({ card: 'read', word: '个', first: true, answer: 'got' })
     expect(review.primed === true).toBe(lookup !== 'after reveal')
     await page.context().close()
@@ -1129,7 +1132,7 @@ function logWithNewWords(count: number): string {
   for (const word of words.slice(count)) {
     events.push({ at: yesterday, kind: 'review', card: 'read', word, pinyin: data.words.get(word)!.pinyin, answer: 'got', first: true })
   }
-  return JSON.stringify(events)
+  return JSON.stringify(events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)))
 }
 
 const NEW_WORDS = {
@@ -1238,7 +1241,9 @@ test('placement keeps choices across Back, reload and edits without upgrading a 
   await expect(cells.first()).toHaveAttribute('aria-pressed', 'true')
   await cells.first().click()
   const finish = flow.getByRole('button', { name: /Stop tapping/ })
+  const checkFirst = flow.getByRole('button', { name: 'Quick check first' })
   await finish.click()
+  await checkFirst.click()
   const progress = flow.getByRole('progressbar')
   await expect(progress).toHaveAttribute('aria-valuenow', '0')
   const first = await word.textContent()
@@ -1246,7 +1251,7 @@ test('placement keeps choices across Back, reload and edits without upgrading a 
   const right = await correct()
   const wrong = choices.find(option => option !== right)!
   await back.click()
-  await finish.click()
+  await checkFirst.click()
   await expect(options).toHaveText(choices)
   await check.getByText(wrong, { exact: true }).click()
   await expect(progress).toHaveAttribute('aria-valuenow', '1')
@@ -1268,6 +1273,7 @@ test('placement keeps choices across Back, reload and edits without upgrading a 
   await expect(check.locator('[aria-pressed=true]')).toHaveText(second)
   await edit.click()
   await finish.click()
+  await checkFirst.click()
   await expect(check.locator('[aria-pressed=true]')).toHaveText(right)
   await check.getByText(right, { exact: true }).click()
   await check.getByText(second, { exact: true }).click()
@@ -1281,11 +1287,12 @@ test('placement keeps choices across Back, reload and edits without upgrading a 
   await cells.nth(firstGrid.indexOf(first!)).click()
   await flow.getByRole('button', { name: 'Next' }).click()
   await finish.click()
+  await checkFirst.click()
   await expect(check.locator('[aria-pressed=true]')).toHaveText(second)
   await check.getByText(second, { exact: true }).click()
   await expect(result.locator('.check-summary dd')).toHaveText(['1 / 24', '1', '1', '0'])
   await expect(result).toContainText('No lessons skipped')
-  expect(await page.evaluate(() => localStorage.getItem('huiyi.events.v1'))).toBeNull()
+  expect(await savedEvents(page)).toEqual([])
   await page.context().close()
 })
 
@@ -1298,15 +1305,15 @@ test('abandoned placement exposes the shown reading without saving progress', as
   await expect(flow.locator('.word-toggle.on')).toHaveCount(1)
   await flow.locator('.primary').click()
   await flow.getByRole('button', { name: /Stop tapping/ }).click()
+  await flow.getByRole('button', { name: 'Quick check first' }).click()
   const word = await flow.locator('.hanzi-large').textContent()
   await page.goto('/#/')
   await page.reload()
-  expect(await page.evaluate(() => localStorage.getItem('huiyi.events.v1'))).toBe(firstRead['huiyi.events.v1'])
+  expect(await savedEvents(page)).toHaveLength(1)
   expect(await page.evaluate(() => sessionStorage.getItem('huiyi.preview-readings'))).toContain('w:' + word + '|')
   await page.goto('/#/placement')
   await expect(flow.locator('.hanzi-large')).toHaveText(word!)
-  await flow.getByRole('button', { name: 'Back', exact: true }).click()
-  await flow.getByRole('button', { name: 'Back', exact: true }).click()
+  for (let step = 0; step < 3; step++) await flow.getByRole('button', { name: 'Back', exact: true }).click()
   await flow.locator('.word-toggle.on').click()
   await flow.locator('.primary').click()
   await flow.getByRole('button', { name: /Stop tapping/ }).click()
@@ -1317,7 +1324,7 @@ test('abandoned placement exposes the shown reading without saving progress', as
   await expect(page.locator('.welcome')).toBeVisible()
   expect(await page.evaluate(() => sessionStorage.getItem('huiyi.placement.v1'))).toBeNull()
   expect(await page.evaluate(() => sessionStorage.getItem('huiyi.preview-readings'))).toContain('w:' + word + '|')
-  expect(await page.evaluate(() => localStorage.getItem('huiyi.events.v1'))).toBe(firstRead['huiyi.events.v1'])
+  expect(await savedEvents(page)).toHaveLength(1)
   await page.context().close()
 })
 
@@ -1330,7 +1337,8 @@ for (const [language, position] of [['zh', 'over'], ['zh-pinyin', 'over'], ['zh-
     await flow.locator('.word-toggle').first().click()
     await flow.locator('.word-toggle').nth(1).click()
     await flow.locator('.primary').click()
-    await flow.getByRole('button', { name: '停止点选，开始检查' }).click()
+    await flow.getByRole('button', { name: '停止点选' }).click()
+    await flow.getByRole('button', { name: '先快速检查' }).click()
     await flow.locator('.choice').first().click()
     await expect(flow.getByRole('button', { name: '修改选词', exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -1362,6 +1370,7 @@ for (const revealed of [false, true]) {
     await flow.getByRole('button', { name: '的', exact: true }).click()
     await flow.locator('.primary').click()
     await flow.getByRole('button', { name: /Stop tapping/ }).click()
+    await flow.getByRole('button', { name: 'Quick check first' }).click()
     await expect(page.getByTestId('placement-check')).toBeVisible()
     await page.getByTestId('resume-session').click()
     if (revealed) await card.locator('.good').click()
@@ -1370,7 +1379,8 @@ for (const revealed of [false, true]) {
       await expect(card.locator('.good')).toHaveCount(0)
       await card.getByRole('button', { name: 'Continue' }).click()
     }
-    const event = await page.evaluate(() => JSON.parse(localStorage.getItem('huiyi.events.v1')!)[0])
+    await expect.poll(async () => (await savedEvents(page)).length).toBeGreaterThan(0)
+    const [event] = await savedEvents(page)
     expect(event.recognition).toBe(revealed ? 'read_correct' : 'not_yet')
     await page.context().close()
   })
@@ -1392,6 +1402,7 @@ for (const mixed of [true, false]) {
     for (let i = 0; i < 4; i++) await flow.locator('.word-toggle').nth(i).click()
     await flow.locator('.primary').click()
     await flow.getByRole('button', { name: /Stop tapping/ }).click()
+    await flow.getByRole('button', { name: 'Quick check first' }).click()
     await expect(bar).toHaveAttribute('aria-valuemax', '4')
     const checkTrack = await bar.boundingBox()
     expect(checkTrack!.x).toBeCloseTo(track!.x, 0)

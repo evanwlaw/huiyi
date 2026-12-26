@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, createContext, useContext, type ReactNode } from 'react'
+import { useReady } from './careful.ts'
 import { rememberCharacter, rememberPreviews } from './previewExposure.ts'
 import { ShortcutList } from './keyboard.tsx'
 import { Answer, answerSyllables, Entries, Hanzi, RubyWord, SOUND_MATCH, WordHanzi } from './components.tsx'
@@ -6,10 +7,11 @@ import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { ESCAPE, useShortcut } from './keys.ts'
 import type { MessageKey } from './messages.ts'
-import type { LearnerState } from './model/learner.ts'
+import { wordKey, type LearnerState } from './model/learner.ts'
 import { wordLessons, wordsByReading, wordStatus } from './model/lookup.ts'
 import { search, type Reason } from './model/search.ts'
-import type { AppData } from './model/types.ts'
+import { isSkipped } from './model/skips.ts'
+import type { AppData, LessonWord } from './model/types.ts'
 import { href, navigate } from './route.ts'
 
 /** A page in the workspace, with a title and Esc for home; `back` adds a link up (word and character pages to Search). */
@@ -157,11 +159,100 @@ const STATUS: Record<'not yet' | 'learning' | 'mastered', MessageKey> = {
   mastered: 'status.mastered',
 }
 
-export function WordPage({ data, state, word: name }: { data: AppData; state: LearnerState; word: string }) {
+/** A word as a skip names it. One that is no longer in the lessons has only this. */
+export type SkipTarget = Pick<LessonWord, 'simplified' | 'pinyin'>
+/** Words and whether to skip or restore them in; whether it was saved. */
+export type OnSkip = (words: SkipTarget[], skip: boolean) => Promise<boolean>
+
+/** Skips or restores a word, or says that it could not be saved. `isNamed`: one of several on the page, so its name says which word. `ready`: useReady. */
+function SkipButton({ word, skipped, isNamed = false, ready, onSkip }: { word: SkipTarget; skipped: boolean; isNamed?: boolean; ready: boolean; onSkip: OnSkip }) {
+  const { t, s } = useText()
+  const [state, setState] = useState<'ready' | 'saving' | 'failed'>('ready')
+  const change = async () => {
+    if (state === 'saving' || !ready) return
+    setState('saving')
+    setState((await onSkip([word], !skipped)) ? 'ready' : 'failed')
+  }
+  const label = skipped ? 'skip.restore' : 'skip.skip'
+  return (
+    <>
+      <button type="button" className="button" onClick={() => void change()} onKeyDown={(event) => event.repeat && event.key === 'Enter' && event.preventDefault() /* held down: once, not one word after another */} data-testid="skip-word" aria-disabled={!ready} aria-busy={state === 'saving'} aria-label={isNamed ? `${s(label)} ${word.simplified}` : undefined} aria-describedby={skipped ? undefined : 'skip-means'}>
+        <Icon name={skipped ? 'reset' : 'skip'} size={16} />
+        {t(label)}
+      </button>
+      {state === 'failed' && <p className="error" role="alert">{t('skip.failed')}</p>}
+    </>
+  )
+}
+
+/** Every skipped word, to restore from (#/skipped). `onSkip` is null where this tab cannot change progress. */
+export function SkippedPage({ data, state, onSkip }: { data: AppData; state: LearnerState; onSkip: OnSkip | null }) {
+  const { t } = useText()
+  const words = useMemo((): (LessonWord | SkipTarget)[] => {
+    const known = [...data.words.values()].filter((word) => isSkipped(state, word))
+    const names = new Set(known.map((word) => wordKey(word.simplified, word.pinyin)))
+    const others = [...state.skipped.keys()].filter((key) => !names.has(key)).map((key): SkipTarget => {
+      const [simplified, pinyin] = key.split('|')
+      return { simplified, pinyin }
+    })
+    return [...known, ...others]
+  }, [data, state])
+  const list = useRef<HTMLUListElement>(null)
+  // The rows seen count as shown, as in Search, not a long list's rows below.
+  useEffect(() => {
+    const observer = new IntersectionObserver((rows) => {
+      const visible = rows.filter((row) => row.isIntersecting).flatMap((row) => data.words.get((row.target as HTMLElement).dataset.word!) ?? [])
+      if (visible.length) rememberPreviews(visible)
+    }, { threshold: 0.5 })
+    for (const row of list.current?.children ?? []) observer.observe(row)
+    return () => observer.disconnect()
+  }, [words, data])
+  // After a restore the next row is under the pointer: it waits a moment, and takes the focus.
+  const ready = useReady(words.length)
+  const [restored, setRestored] = useState<{ name: string; index: number } | null>(null)
+  const focused = useRef(restored)
+  useEffect(() => {
+    if (!restored || focused.current === restored || words.some((word) => word.simplified === restored.name)) return
+    focused.current = restored
+    const buttons = list.current?.querySelectorAll<HTMLElement>('[data-testid=skip-word]') ?? []
+    ;(buttons[Math.min(restored.index, buttons.length - 1)] ?? document.getElementById('main'))?.focus({ preventScroll: true })
+  }, [restored, words])
+  return (
+    <Page title={t('skipped.title')}>
+      <p className="note">{t(words.length > 0 ? 'skipped.explain' : 'skipped.none')}</p>
+      <p role="status" data-testid="restored">{restored && t('skipped.restored', { word: <span lang="zh-CN">{restored.name}</span> })}</p>
+      <ul className="skipped-words" data-testid="skipped-words" ref={list}>
+        {words.map((word, index) => (
+          <li key={wordKey(word.simplified, word.pinyin)} data-word={'meaning' in word ? word.simplified : undefined}>
+            {'meaning' in word ? (
+              <>
+                <a href={href({ page: 'word', word: word.simplified })}><RubyWord word={word.simplified} display={word.display} /></a>
+                <span lang="en">{word.meaning}</span>
+              </>
+            ) : (
+              <>
+                <span lang="zh-CN">{word.simplified}</span>
+                <span>{t('skipped.notTaught')}</span>
+              </>
+            )}
+            {onSkip && <SkipButton word={word} skipped isNamed ready={ready} onSkip={async (given, skip) => {
+              const saved = await onSkip(given, skip)
+              if (saved) setRestored({ name: word.simplified, index })
+              return saved
+            }} />}
+          </li>
+        ))}
+      </ul>
+    </Page>
+  )
+}
+
+export function WordPage({ data, state, word: name, onSkip }: { data: AppData; state: LearnerState; word: string; onSkip: OnSkip | null }) {
   const { t, s } = useText()
   const back = useBackToSearch()
   const word = data.words.get(name)
   const lessons = useMemo(() => wordLessons(data), [data])
+  const ready = useReady(word !== undefined && isSkipped(state, word))
   useEffect(() => {
     if (word) rememberPreviews([word], true)
   }, [word])
@@ -187,8 +278,14 @@ export function WordPage({ data, state, word: name }: { data: AppData; state: Le
           <dt>{t('word.inCourse')}</dt>
           <dd>{place ? t(ROLE[place.role], { number: place.lesson }) : t('word.example')}</dd>
           <dt>{t('word.readingIt')}</dt>
-          <dd>{t(STATUS[wordStatus(state, word)])}</dd>
+          <dd>{t(isSkipped(state, word) ? 'status.skipped' : STATUS[wordStatus(state, word)])}</dd>
         </dl>
+        {onSkip && (
+          <div className="skip-action">
+            <SkipButton key={word.simplified} word={word} skipped={isSkipped(state, word)} ready={ready} onSkip={onSkip} />
+            {isSkipped(state, word) ? <a href={href({ page: 'skipped' })}>{t('skipped.title')}</a> : <span className="note" id="skip-means">{t('skip.means')}</span>}
+          </div>
+        )}
         <ul className="word-characters" aria-label={s('word.characters')}>
           {Array.from(word.simplified).map((character, index) => {
             const reading = data.characters

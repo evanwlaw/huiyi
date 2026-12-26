@@ -15,21 +15,22 @@ for (const [name, text] of [
 ]) {
   test(`damaged progress (${name}) can be downloaded exactly as stored, and is not changed`, async ({ page }) => {
     await openWith(page, text)
-    await expect(page.getByRole('alert')).toContainText('left untouched')
+    await expect(page.getByRole('alert')).toContainText('could not be read')
     const downloading = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Download progress' }).click()
+    await page.getByRole('button', { name: 'Download this copy' }).click()
     const download = await downloading
-    expect(download.suggestedFilename()).toBe('huiyi-progress-unreadable.txt')
+    expect(download.suggestedFilename()).toBe('huiyi-progress-old-unreadable.txt')
     expect(readFileSync((await download.path())!, 'utf-8')).toBe(text)
     expect(await saved(page)).toBe(text)
     await expect(page.getByRole('button', { name: /^Start/ })).toHaveCount(0)
   })
 }
 
-test('opening the app does not change saved progress', async ({ page }) => {
+test('opening the app moves saved progress and keeps the original text', async ({ page }) => {
   await openWith(page, `[${LESSON}]`)
   await expect(page.getByTestId('progress')).toContainText('Lessons done1 of')
-  expect(await saved(page)).toBe(`[${LESSON}]`)
+  expect(await saved(page)).toMatch(/^{"moved":"[^"]+","log":/)
+  expect(await saved(page)).toContain(`"log":[${LESSON}]}`)
 })
 
 test('blocked storage shows the error without an empty download', async ({ page }) => {
