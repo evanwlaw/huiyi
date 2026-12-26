@@ -86,14 +86,14 @@ function linksOf(events: readonly ProgressEvent[]): Links {
       for (const id of event.after ?? []) if (!known.has(id)) missing.add(id)
       const own = named.filter((each) => each.device === event.device)
       const others = named.filter((each) => each.device !== event.device).sort(byId)
+      if (named.length === (event.after?.length ?? 0) && event.sequence > 1 && (index === 0 || list[index - 1].sequence < event.sequence - 1)) {
+        const twin = index > 0 && list[index - 1].sequence === event.sequence
+        if (!twin) missing.add(`${event.device} event ${event.sequence - 1}`)
+      }
       if (own.length > 0) {
         before.set(event, [...own.sort(bySequence), ...others]) // as in v1 logs, which copies share: `after` tells them apart
         previous = event
         return
-      }
-      if (named.length === (event.after?.length ?? 0) && event.sequence > 1 && (index === 0 || list[index - 1].sequence < event.sequence - 1)) {
-        const twin = index > 0 && list[index - 1].sequence === event.sequence
-        if (!twin) missing.add(`${event.device} event ${event.sequence - 1}`)
       }
       diverged ||= list[index + 1]?.sequence === event.sequence
       if (diverged) copied.add(event)

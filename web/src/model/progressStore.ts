@@ -21,6 +21,7 @@ export interface Next {
 }
 
 export interface Loaded {
+  historyKey?: string
   mode: 'old' | 'new' // old: the v1 log, which holds no skips and cannot be imported into
   events: ProgressEvent[]
   next: Next
@@ -74,8 +75,27 @@ export interface ProgressStore {
 }
 
 const OLD_DEVICE = 'old'
+const RESET_KEY = 'huiyi.reset.v1'
+const oldHistory = (entry: Storage) => entry.getItem(RESET_KEY) ?? 'old'
+
+function resetOld(entry: Storage) {
+  const previous = entry.getItem(RESET_KEY)
+  entry.setItem(RESET_KEY, crypto.getRandomValues(new Uint32Array(4)).join('-'))
+  try {
+    saveEvents([], entry)
+  } catch (error) {
+    if (previous === null) entry.removeItem(RESET_KEY)
+    else entry.setItem(RESET_KEY, previous)
+    throw error
+  }
+}
+
+export function samePrefix(before: readonly unknown[], after: readonly unknown[]) {
+  return before.length <= after.length && before.every((event, i) => canonicalJson(event) === canonicalJson(after[i]))
+}
 /** A v1 log in; its events numbered for replay in the app. Unlike legacyEvents, this is not a lasting identity. */
-const numbered = (log: readonly LearnerEvent[]): Loaded => ({
+const numbered = (log: readonly LearnerEvent[], historyKey: string): Loaded => ({
+  historyKey,
   mode: 'old',
   events: log.map((event, index) => ({ ...event, id: `old-${index + 1}`, device: OLD_DEVICE, sequence: index + 1 })),
   next: { device: OLD_DEVICE, sequence: log.length, after: [] },
@@ -90,6 +110,7 @@ function asOld({ id: _id, localDate: _date, rulesVersion: _rules, at, ...event }
 
 const loadedFrom = ({ about, events }: Saved, problem: string | null): Loaded => ({
   mode: 'new',
+  historyKey: about.previewKey ?? about.generation,
   events,
   next: { device: about.device, sequence: about.lastSequence, after: about.next },
   problem,
@@ -115,8 +136,7 @@ export interface StoreOptions {
 
 /** The app's data and how to reach the browser's storage in; the progress as the app uses it. */
 export function appStore({ data, undo = false, storage = () => localStorage, open = withTimeLimit(() => openStore(() => {})), supported = isSupported }: StoreOptions): ProgressStore {
-  let current: { place: 'old'; log: LearnerEvent[] } | { place: 'new'; store: EventStore; saved: Saved; broken: boolean } | null = null
-  let lostGeneration: string | null = null // the history to find again after it could not be opened
+  let current: { place: 'old'; log: LearnerEvent[]; historyKey: string } | { place: 'new'; store: EventStore; saved: Saved; broken: boolean } | null = null
   const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL)
   const tellOthers = () => channel?.postMessage('changed')
 
@@ -191,22 +211,30 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
   }
 
   /** New events in; the v1 log with them added, except those it has: it keeps no IDs, but the same answer at the same moment is the same one. */
-  function addToLog(events: readonly StampedEvent[], entry: Storage): LearnerEvent[] {
+  function addToLog(events: readonly StampedEvent[], entry: Storage, expected?: { log: LearnerEvent[]; historyKey: string }): LearnerEvent[] {
     const times = new Set(events.map((event) => event.at))
-    const here = new Set(loadEvents(entry).filter((event) => times.has(event.at)).map(canonicalJson))
-    return appendEvents(events.map(asOld).filter((event) => !here.has(canonicalJson(event))), entry)
+    const log = loadEvents(entry)
+    if (expected && (expected.historyKey !== oldHistory(entry) || !samePrefix(expected.log, log))) {
+      throw new StoreError('replaced', 'Progress was reset or replaced in another tab.')
+    }
+    const here = new Set(log.filter((event) => times.has(event.at)).map(canonicalJson))
+    return appendEvents(events.map(asOld).filter((event) => !here.has(canonicalJson(event))), entry, log)
   }
 
   async function load(role: Role): Promise<Loaded> {
-    if (current?.place === 'new') lostGeneration = current.saved.about.generation // until a load succeeds
-    leave()
+    // Keep the snapshot available to Download while reconnecting, even on failure.
+    if (current?.place === 'new') {
+      current.broken = true
+      current.store.close()
+    } else leave()
     for (let tries = 0; ; tries++) {
       const found = await locate(role)
       if (found.place === 'old') {
         try {
           const log = loadEvents(storage())
-          current = { place: 'old', log }
-          return { ...numbered(log), problem: found.problem }
+          const historyKey = oldHistory(storage())
+          current = { place: 'old', log, historyKey }
+          return { ...numbered(log, historyKey), problem: found.problem }
         } catch (error) {
           // Another tab moved it in between.
           if (tries < 3) continue
@@ -232,7 +260,6 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
 
   /** Opens the database again after it was closed or failed, as Safari does to pages in the background. Raises an Error unless it holds the same history. */
   async function reopen(generation: string): Promise<EventStore> {
-    leave()
     const loaded = await load('reader')
     const now = current as typeof current | null
     if (loaded.mode === 'old' || now?.place !== 'new' || now.saved.about.generation !== generation) throw new StoreError('replaced', 'Progress was reset or replaced in another tab.')
@@ -244,18 +271,19 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
 
     async append(events) {
       if (current?.place === 'old') {
-        const log = addToLog(events, storage())
-        current = { place: 'old', log }
+        const entry = storage()
+        const { historyKey } = current
+        const log = addToLog(events, entry, current)
+        current = { place: 'old', log, historyKey }
         tellOthers()
-        return numbered(log)
+        return numbered(log, historyKey)
       }
-      const generation = current?.place === 'new' ? current.saved.about.generation : lostGeneration
-      if (generation === null) throw new Error('The progress is not loaded.')
+      if (!current) throw new Error('The progress is not loaded.')
+      const generation = current.saved.about.generation
       const save = async (store: EventStore) => store.save(events, generation)
       let stored: ProgressEvent[]
       try {
-        lostGeneration = generation
-        if (current?.place === 'new' && !current.broken) {
+        if (!current.broken) {
           try {
             stored = await save(current.store)
           } catch (error) {
@@ -277,8 +305,8 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
     },
 
     note(unsaved) {
-      const generation = current?.place === 'new' ? current.saved.about.generation : lostGeneration
-      if (generation === null || current?.place === 'old') return
+      const generation = current?.place === 'new' ? current.saved.about.generation : null
+      if (generation === null) return
       try {
         if (unsaved.length === 0) storage().removeItem(NOTE_KEY)
         else storage().setItem(NOTE_KEY, JSON.stringify({ generation, events: unsaved }))
@@ -298,7 +326,7 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
     async reset() {
       if (current?.place === 'new') await resetMoved(storage(), current.store, current.saved.about.generation)
       else if (current?.place === 'old') {
-        saveEvents([], storage())
+        resetOld(storage())
         storage().removeItem(NOTE_KEY) // or moving back would add its answers
       } else throw new Error('The progress is not loaded.')
       tellOthers()
@@ -339,7 +367,7 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
       leave()
       if (!supported()) {
         if (isMarker(storage().getItem(STORAGE_KEY) ?? '')) throw new Error('This page cannot open the newer storage.')
-        saveEvents([], storage())
+        resetOld(storage())
         return
       }
       const store = await open()
@@ -362,7 +390,7 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
 
     watch(onChange) {
       const onStorage = (event: StorageEvent) => {
-        if (event.key === STORAGE_KEY || event.key === null) onChange() // null: all storage was cleared
+        if (event.key === STORAGE_KEY || event.key === RESET_KEY || event.key === null) onChange() // null: all storage was cleared
       }
       channel?.addEventListener('message', onChange)
       window.addEventListener('storage', onStorage)

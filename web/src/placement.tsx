@@ -199,6 +199,7 @@ function ChooseHow({ data, lessons, paused, onCheck, onSkip }: {
   const { t } = useText()
   const [state, setState] = useState<'ready' | 'saving' | 'failed'>('ready')
   const words = lessons.map((number) => data.words.get(data.lessonsByNumber.get(number)!.word)!)
+  useAssessmentGuard({ withhold: hanSet(...words.map(word => word.simplified)) })
   const skip = async () => {
     if (!onSkip || state === 'saving') return
     setState('saving')

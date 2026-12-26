@@ -1,6 +1,7 @@
 // Tries the real app on a copy of a downloaded progress file:
 //
 //   npm run try-app -- ~/Downloads/huiyi-progress.json
+// Current-format downloads are imported, reloaded and exported without grading.
 //   npm run try-app -- FILE --open [--stuck | --two-copies | --undo]
 //
 // Without --open it checks, in temporary Chromium and WebKit browsers: the
@@ -40,11 +41,12 @@ if (!file || file.startsWith('--')) {
 }
 const text = readFileSync(file, 'utf-8')
 const { events: given } = await readFile(text)
-if (!text.trimStart().startsWith('[')) {
+const legacy = text.trimStart().startsWith('[')
+if (!legacy && options.includes('--open')) {
   console.log('This file is from after the move. Give one from before it, which holds a list.')
   process.exit(1)
 }
-const log = parseLog(text)
+const log = legacy ? parseLog(text) : []
 const stored = JSON.stringify(log) // as the app stores it: the download is the same log, indented
 const data = loadData()
 
@@ -134,6 +136,27 @@ let failed = false
 const check = (name: string, passed: boolean, detail = '') => {
   if (!passed) failed = true
   console.log(`  ${passed ? 'ok    ' : 'FAILED'} ${name}${detail && `: ${detail}`}`)
+}
+
+async function tryRecorded(browser: Browser) {
+  const page = await pageWith(browser, null)
+  await page.goto(ADDRESS)
+  await ready(page)
+  await choose(page, text)
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await page.getByText('Imported.').waitFor()
+  await page.goto(ADDRESS)
+  await page.reload()
+  await ready(page)
+  const dues = duesNew(given)
+  const contents = (events: ProgressEvent[]) => canonicalJson(events.map(canonicalJson).sort())
+  const verify = (stage: string, events: ProgressEvent[]) => {
+    check(stage, contents(events) === contents(given) && sameDues(duesNew(events), dues),
+      `${events.length} events, ${dues.size} card dates compared`)
+  }
+  verify('import and reload', await saved(page))
+  verify('download', (await readFile(await download(page, 'Download progress'))).events)
+  await page.context().close()
 }
 
 async function tryAll(browser: Browser) {
@@ -249,12 +272,13 @@ if (options.includes('--open')) {
   await page.waitForEvent('close', { timeout: 0 })
   await browser.close()
 } else {
-  console.log(`${NAME}: ${log.length} events (${given.length} recorded)`)
+  console.log(`${NAME}: ${given.length} events (${legacy ? 'v1' : 'current'})`)
   for (const type of [chromium, webkit]) {
     const browser = await type.launch()
     console.log(`\n${type.name()}`)
     try {
-      await tryAll(browser)
+      if (legacy) await tryAll(browser)
+      else await tryRecorded(browser)
     } catch (error) {
       check('it ran to the end', false, (error as Error).message.split('\n')[0])
     } finally {

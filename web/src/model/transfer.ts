@@ -38,7 +38,9 @@ export class FileError extends Error {
 
 /** The history, answers not saved yet and the time in; the file's text. */
 export function fileText({ about, events }: Saved, unsaved: readonly StampedEvent[], now: number): string {
-  const all = [...events, ...unsavedEvents(unsaved, headsOf(events))]
+  // A timed-out answer can appear in the reopened database while still
+  // queued for retry. Keep its durable record and check overlapping IDs.
+  const all = unsaved.length ? [...events, ...notIn(events, unsavedEvents(unsaved, headsOf(events)))] : events
   return JSON.stringify({ app: 'huiyi', schema: SCHEMA, exported: new Date(now).toISOString(), names: namesOf(about), replaced: about.replaced, events: all }, null, 1)
 }
 

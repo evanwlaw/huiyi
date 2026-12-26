@@ -1,11 +1,11 @@
 // Today's session: due reviews first, then words unlocked earlier but not
 // yet tried, then new lessons, each followed by the words it unlocks.
 
-import { canAsk } from './choices.ts'
+import { canAsk, hasChoice } from './choices.ts'
 import { addWords, isExposed, NO_EXPOSURE, type Exposure } from './exposure.ts'
 import { cardKey, localDay, wordKey, type LearnerState } from './learner.ts'
 import { isMastered, type CardState, type Grade } from './scheduler.ts'
-import { isReadingUsed, isSkipped, toTeach } from './skips.ts'
+import { isSkipped, toTeach } from './skips.ts'
 import { readingKey, wordReadingKeys, type AppData, type Lesson } from './types.ts'
 
 export interface Settings {
@@ -47,6 +47,7 @@ export function activityOf(item: Item): ActivityKind {
 export interface Session {
   mode: SessionMode
   queue: Item[]
+  skipped?: LearnerState['skipped'] // restores take effect on the next plan
   wordsLeft: number // unlocked words this session may still add
   held?: number // due reading checks held back: their pronunciation was shown in this sitting
 }
@@ -114,7 +115,7 @@ export function isLessonDone(state: LearnerState, lesson: Lesson): boolean {
 function isScheduled(state: LearnerState, data: AppData, key: string, card: CardState, canChoose: boolean): boolean {
   if (!isActive(key, card)) return false
   const target = key.slice(key.indexOf('|') + 1)
-  return key.startsWith('choose|') ? canChoose && isReadingUsed(state, data, target) : !state.skipped.has(target)
+  return key.startsWith('choose|') ? canChoose && hasChoice(state, data, target) : !state.skipped.has(target)
 }
 
 /** The state, the data and a time in; due cards out, most overdue first. */
@@ -343,7 +344,7 @@ export function afterAnswer(
     if (lesson && anchor && anchor.step < 0) {
       queue = insertAt(queue, unlocked.length + RELEARN_GAP, [{ type: 'read', word: lesson.word, first: false, reinforcement: true }])
     }
-  } else if (result === 'missed') {
+  } else if (result === 'missed' && (item.type !== 'choose' || hasChoice(state, data, readingKey(item.character, item.pinyin)))) {
     const retry = item.type === 'read' ? { ...item, first: false } : item
     queue = insertAt(queue, RELEARN_GAP, [{ ...retry, reinforcement: true }])
   }
@@ -356,8 +357,9 @@ export function afterAnswer(
  * lesson for one becomes reading-only if other words need its readings.
  */
 export function withoutSkipped(session: Session, state: LearnerState, data: AppData): Session {
-  const queue = session.queue.flatMap((item): Item[] => {
-    if (item.type === 'choose') return isReadingUsed(state, data, readingKey(item.character, item.pinyin)) ? [item] : []
+  const queue = session.queue.flatMap((item, index): Item[] => {
+    // The question already shown keeps its context and answer until graded.
+    if (item.type === 'choose') return index === 0 || hasChoice(state, data, readingKey(item.character, item.pinyin)) ? [item] : []
     if (item.type === 'read' || item.type === 'meaning') {
       const word = data.words.get(item.word)
       return word && isSkipped(state, word) ? [] : [item]

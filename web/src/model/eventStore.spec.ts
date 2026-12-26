@@ -344,3 +344,35 @@ test.describe('loading', () => {
     expect(times.load).toBeLessThan(5000)
   })
 })
+
+for (const action of ['skip', 'restore', 'reset', 'import']) {
+  test('timeout cannot commit a late ' + action, async ({ page }) => {
+    await tab(page)
+    const result = await page.evaluate(async (action) => {
+      const limited = await lib.withTimeLimit(async () => store, 50)()
+      const skip = lib.stampEvents([{ kind: 'skip', word: '的', pinyin: 'de5' }], Date.now())
+      const generation = opened.about.generation
+      await store.save(action === 'restore' ? skip : [lib.answer('的', 1)], generation)
+      const before = await store.load()
+      // Hold a competing transaction open past the deadline.
+      let started!: () => void
+      const ready = new Promise<void>((resolve) => { started = resolve })
+      const held = lib.raw((tx: IDBTransaction) => {
+        const end = performance.now() + 250
+        const hold = () => {
+          started()
+          if (performance.now() < end) tx.objectStore('events').count().onsuccess = hold
+        }
+        hold()
+      })
+      await ready
+      const restore = lib.stampEvents([{ kind: 'restore', word: '的', pinyin: 'de5', skips: [skip[0].id] }], Date.now())
+      const status = await lib.reason(action === 'reset' ? limited.reset(generation)
+        : action === 'import' ? limited.importEvents(before, lib.numberEvents(skip, 'other', 0), ['other'], 'replace')
+        : limited.save(action === 'skip' ? skip : restore, generation))
+      await held
+      return [status, JSON.stringify(before) === JSON.stringify(await store.load())]
+    }, action)
+    expect(result).toEqual(['slow', true])
+  })
+}

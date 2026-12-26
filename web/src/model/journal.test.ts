@@ -358,3 +358,31 @@ describe('saving in the background', () => {
     expect(tab.journal.pending).toEqual([])
   })
 })
+
+it.each([true, false])('rejects equal-length replacement before retry (refresh %s)', async (refresh) => {
+  const storage = memoryStorage()
+  storage.setItem(STORAGE_KEY, JSON.stringify([readEvent('不', 'got', START)]))
+  const tab = await openTab(storage, memoryLocks())
+  storage.failNextSaves(1)
+  answer(tab, [readEvent('不', 'got', START + DAY_MS)])
+  await settle()
+  const replacement = [readEvent('的', 'got', START)]
+  storage.setItem(STORAGE_KEY, JSON.stringify(replacement))
+  if (refresh) await tab.saver.refresh()
+  await tab.saver.retry()
+  expect(stored(storage)).toEqual(replacement)
+  expect(tab.journal.isGone).toBe(true)
+})
+
+it('a reset also separates two empty legacy histories', async () => {
+  const storage = memoryStorage()
+  const tab = await openTab(storage, memoryLocks())
+  storage.failNextSaves(1)
+  answer(tab, [readEvent('的', 'got', START)])
+  await settle()
+  const other = await openTab(storage, memoryLocks())
+  await other.saver.reset()
+  await tab.saver.retry()
+  expect(tab.journal.isGone).toBe(true)
+  expect(stored(storage)).toEqual([])
+})

@@ -20,7 +20,7 @@
 
 import { stampEvents, type ProgressEvent, type StampedEvent, type UnrecordedEvent } from './events.ts'
 import { StoreError } from './eventStore.ts'
-import { withUnsaved, type Loaded, type ProgressStore, type Role } from './progressStore.ts'
+import { samePrefix, withUnsaved, type Loaded, type ProgressStore, type Role } from './progressStore.ts'
 import type { ImportPlan } from './transfer.ts'
 
 export type { Role } from './progressStore.ts'
@@ -39,7 +39,8 @@ export const journalEvents = (journal: Journal): ProgressEvent[] => withUnsaved(
 
 /** The log before and after reading it again in; whether nothing of it is gone. The v1 log only grows, and its events have no lasting IDs. */
 function goesOn(before: Loaded, after: Loaded): boolean {
-  if (before.mode === 'old' || after.mode === 'old') return after.events.length >= before.events.length
+  if (before.mode !== after.mode) return false
+  if (before.mode === 'old') return before.historyKey === after.historyKey && samePrefix(before.events, after.events)
   const ids = new Set(after.events.map((event) => event.id))
   return before.events.every((event) => ids.has(event.id))
 }
