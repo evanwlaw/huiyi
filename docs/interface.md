@@ -82,7 +82,7 @@ choice requires suppressing the phrase. Keep the English text in place.
 | Practice | One centred card, with the end action, keyboard help and progress above it. The collapsed dictionary follows the answer controls. |
 | Search, word, character | Rows show the word, pinyin and meaning. The link back to Search keeps the query while browsing entries. |
 | Placement | Tapped words have a dot and a tinted background. After tapping, Skip selected words is the main action and Quick check first the optional one. Back and Edit selection preserve choices. Revisited pinyin buttons show the saved answer with a border and pressed state. Discard and exit clears the tab draft. A paused session has a resume link without its counter. Only Apply placement warns that it ends that session. |
-| Skipped words (`#/skipped`) | One row per word with its pinyin, meaning and Restore. Home links to it, with the number, once a word is skipped. A word's dictionary page has Skip this word or Restore. |
+| Skipped words (`#/skipped`) | One row per word and reading. When spellings repeat, the row and Restore label include pinyin. An obsolete reading without a dictionary match uses its stored tone numbers. Home links to it, with the number, once a word is skipped. A word's dictionary page has Skip this word or Restore. |
 | Import (`#/import`) | Choose a file, then a preview of its answers, dates, lessons and words, how many are new and how many exist only here. Replacing asks again, says what is deleted and offers a backup. |
 | Progress problems | One page in place of Home, for progress that does not answer (Try again), is damaged (download), or exists in two copies (choose, after seeing what is deleted). Practice is not offered on it. |
 | About | Audience, philosophy, method, local progress, keyboard reference and a link to Sources. |
@@ -365,7 +365,7 @@ text alike:
 |---|---|---|
 | Lesson or reading card, before the answer | Every character of the word being read | |
 | Choice card, before a pick | The answer character | Choose wording without the target character |
-| Placement word screen | Every character of the words on screen | |
+| Placement grid and the choice between skipping and Quick Check | Every character of the words on screen | Includes explanatory text and navigation |
 | Placement check | Every character of the word | |
 
 For example, a placement screen showing 不 keeps *yí gè dōu … huì* on

@@ -464,7 +464,9 @@ files need the database.
   crash). A tab taking over reads the log again first, so it does not
   depend on having been told of a change. On the v1 log without Web Locks,
   every tab writes, a session open in one tab ends when another saves, and
-  saves made at the same moment can still overwrite each other.
+  saves made at the same moment can still overwrite each other. Before retrying
+  a pending answer, the tab checks the legacy reset marker and verifies that
+  its earlier log is still the beginning of the current one.
 - **An answer is never only in memory.** It counts at once and is written to
   the database in the background, which takes some milliseconds. Closing the
   page in that time would lose it, so at the tap it is also noted in local
@@ -515,6 +517,17 @@ Replacing says how many answers exist only in this browser and offers a
 backup first. Importing the backup brings them back. An import is refused if an
 answer was saved since the preview, and is one database transaction, so a closed
 tab leaves it done or not done.
+
+A failed reopen keeps the last readable snapshot available to Download.
+If a pending answer has already reached the database, the file keeps its
+stored copy once. Two stored copies of an ID must agree on device, sequence
+and predecessors. A download taken before saving can still receive its
+permanent numbering. An explicit predecessor does not excuse a sequence gap.
+
+After reset or import each tab clears its placement draft and preview readings
+when it sees the new history key, including on return. A merge changes that
+key even though it keeps the writer generation. Recopying a continuing v1
+log preserves the key even though the writer generation changes.
 
 Every history has a random name, its *generation*. The file carries it and the
 names combined into it, which is how a file is recognized. If a file has an event
@@ -782,7 +795,9 @@ database deletes two answers that exist nowhere else, so `compareCopies` counts
 them first. `chooseCopy` keeps the chosen copy and deletes the other in one
 step, and refuses if either has changed since the learner saw it.
 
-A database request that takes over 10 seconds is refused. If the progress has
+The browser has 10 seconds to respond. For skips, restores, resets and imports,
+the app asks IndexedDB to abort at the deadline. If commit has begun, it waits
+for the result. Background answers can be retried by ID. If the progress has
 not moved, the learner stays on the old log. If it has, the app shows an
 error and **Try again**: the original kept in the marker is never used
 instead, because it lacks every answer given since the move.
@@ -791,7 +806,8 @@ instead, because it lacks every answer given since the move.
 tries the move and the way back on a downloaded v1 log in temporary
 browsers. `npm run try-app -- FILE` does the same with the whole app: the move,
 a move that cannot finish, a database that stops answering, choosing a copy,
-moving back, skipping, a download and an import.
+moving back, skipping, a download and an import. For a current-format file it
+compares every recorded event and card date after import, reload and export.
 
 **Undoing the move.** A build with `VITE_STORAGE=old` (`src/config.ts`) moves
 progress back instead. It cannot do so once a word was skipped or another
@@ -1039,8 +1055,9 @@ them, each with **Restore**.
 | A word already practiced | Its cards are not asked or counted as due. Its answers, steps and dates stay. |
 | 不 is skipped, but 不是 needs the reading *bù* | At its place in the order, a short lesson teaches only that reading and starts its choice card. It counts as one of the day's lessons. Readings no other word needs are left out. |
 | 银行 is skipped | 进行 is not affected: 行 is *háng* in one and *xíng* in the other. |
-| Restored | Its cards are due when they were, so overdue ones come back at once. A word never taught gets its lesson, or, if its readings were taught on their own, a first try. |
-| Skipped during a session | The session goes on without it. |
+| Restored | The next plan uses the original due dates. A paused reading-only introduction stays ungraded. A word never taught gets its lesson, or, if its readings were taught on their own, a first try. |
+| Skipped during a session | Future prompts omit it. A character question already shown keeps its context, options and recorded answer. |
+| No fair distractor | Try another unskipped context. If none works, keep the card and its date out of the queue and due counts until a fair question is possible. |
 | Skipped on two devices, restored on one | It stays skipped until the other skip is restored too. |
 
 Skips and restores are [recorded events](#recorded-events-and-combined-logs), so

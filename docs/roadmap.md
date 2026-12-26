@@ -2,7 +2,7 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Next — review and merge [Step 3](#step-3-make-quick-check-optional-and-add-back).** The new storage, imports, skips and the optional Quick Check are built and wait for a final review. Checks on real phones and real learners' saves used stand-ins and are repeated before public release. Step 4 has not started.
+**Next — review the [Step 3 corrections](#step-3-make-quick-check-optional-and-add-back) on `fix-step-3`.** The initial implementation merged in PR #22. The 12 audit fixes await owner review. Step 4 has not started.
 
 ## Audit and scope
 
@@ -41,7 +41,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 **Home and navigation**
 
-- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — implemented, waiting for a final review. Real phones and real learners' saves remain to be checked before public release
+- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — implementation and regression checks complete, owner review of `fix-step-3` pending. Physical devices and other learners’ saves remain release checks.
 - [ ] [Step 4. Link Home progress headings to word lists](#step-4-link-home-progress-headings-to-word-lists)
 
 **Heritage learning**
@@ -136,7 +136,7 @@ Use this index for assignments. Check the individual requirements under each hea
 
 ## Step 3. Make Quick Check optional and add Back
 
-**Implemented, waiting for a final review.** Quick Check is optional, words can be skipped and restored, and progress is stored in IndexedDB and can be imported. 3A is complete. 3B to 3E are built and checked, on emulated phones and simulated learners where real ones were asked for.
+**Corrections ready for review.** Quick Check is optional. Learners can skip and restore words and import progress into IndexedDB. The automated checks below cover the 12 issues found after the initial merge. The release checks in 3E remain open.
 
 - [x] `web/src/placement.tsx` supports editing the current grid, finishing the sweep early, a sampled check, results and confirmation. Only an offer to apply eligible lessons warns about ending an open session. `placement.ts` samples unfinished lesson anchors in lesson-number bands 1–100, 101–300, 301–600, 601–1000 and 1001+. Up to 30 grids of 12 rotate across bands. Fewer than 25% tapped closes a band early.
 - [x] Up to 16 taps return as four-option pinyin questions. Known valid alternatives are excluded as distractors. Trust requires 75% per band, using overall accuracy for untested bands. Only tapped, trusted, non-failed lessons advance. Follow-up checks start on day three in groups of 20 lessons a day. **Superseded assumption** — no predictor promotes untapped words. With no checks the trust fallback is zero.
@@ -198,7 +198,7 @@ Illustrative recorded events from two devices:
 | Migrated v1 log | New. The v1 log's identity, from its first event, is kept beside it (`copied.line`), so its earlier downloads are recognized. **Revised 2026-12-24:** the identity is not the generation itself, so a tab still using an earlier copy is refused. |
 | Confirmed reset | Current one marked replaced. A new one starts. Events are cleared after the existing confirmation offers a download. |
 | Merge import | Unchanged. The file's generation is recorded as merged. |
-| Explicit replacement | Current one marked replaced. The file's generation is adopted. |
+| Explicit replacement | The browser retires its current history and starts a fresh writer generation that recognizes the imported names. |
 
 | File compared with the store | Behavior |
 |---|---|
@@ -210,7 +210,7 @@ Illustrative recorded events from two devices:
 
 #### 3A. Event model and deterministic replay
 
-**Complete · model only.** Production storage, UI and learning behavior are unchanged. The app does not use these modules until the switch in 3B. Rechecked on main on 2026-12-24: the modules match this section, their 106 tests pass, and 12 simulated learners over 180 days on full MVP data (185,422 events, 1,440 placed lessons) replay with 0 differences. The timings and the defect-detection checks below were not repeated.
+**Integrated.** The app now uses the event model and replay rules below. Earlier 3A counts describe the model before the storage switch. See 3E for current verification.
 
 - [x] `model/events.ts` defines recorded events, validation, recording with honest times and v1 conversion. A v1 event's ID comes from its key-sorted content and the ID before it, which it names in `after`. Repeated events with identical content stay separate, copies that diverged share only the IDs before that point, an earlier download of the same log gets the same IDs, and migrating twice is identical byte for byte.
 - [x] `model/merge.ts` combines events by ID, refuses two different events with one ID, applies the five replay rules and derives active skips. `model/history.ts` orders events, rejects contradictory times and finds missing events. `learner.ts` (`eventDay`) uses a recorded `localDate` and otherwise infers it as before. `simulate.ts` accepts an initial log, such as a placement batch.
@@ -224,7 +224,7 @@ Illustrative recorded events from two devices:
 
 #### 3B. IndexedDB storage, migration and export
 
-**Implemented, waiting for review.** The app saves recorded events in IndexedDB and moves an earlier version's v1 log there when it opens. [Learning design](learning-design.md#moving-progress-to-the-database) describes how the storage and the move work. PRs #17, #18, #20 and #21 built the storage, the app's storage interface, the move and its safety pieces. The switch itself is built together with 3C, 3D and 3E.
+**Implemented.** The app saves recorded events in IndexedDB and moves an earlier version's v1 log there when it opens. [Learning design](learning-design.md#moving-progress-to-the-database) describes how the storage and the move work. PRs #17, #18, #20 and #21 built the storage, the app's storage interface, the move and its safety pieces. The app switched in PR #22.
 
 - [x] **The storage** (`model/eventStore.ts`): load, save, reset, import and raw reading, each in one transaction. Saving an ID again changes nothing if the content is the same and refuses the whole save if it differs. Tested in desktop Chromium and WebKit (`npm run e2e:store`) and on every pull request.
 - [x] **The move** (`move` in `model/moveProgress.ts`). It checks that replay matches (`model/migrationCheck.ts`), copies in one transaction, reads the copy back, and only then replaces the v1 log with a marker that holds the original byte for byte. An interrupted move starts over from the v1 log. Tests: `moveProgress.spec.ts`, `progress.spec.ts` “the first visit moves progress”.
@@ -261,7 +261,7 @@ Openings and answers are medians (2–3 openings, 8–12 answers), the first ope
 
 #### 3C. Import, export and recovery
 
-**Implemented, waiting for review.** See [downloads and imports](learning-design.md#downloads-and-imports).
+**Implemented.** See [downloads and imports](learning-design.md#downloads-and-imports).
 
 - [x] The generation table above, with a preview of the answers, dates, lessons and words in the file, how many are new and how many exist only here. The whole file is validated before anything is written. Tests: `transfer.test.ts`, `progress.spec.ts` “a download imports into another browser” and “a file of separate progress”.
 - [x] A v1 backup is recognized after the move, with every answer and date. Tests: `transfer.test.ts` “of a backup from before the move”, `npm run try-app`.
@@ -275,7 +275,7 @@ Openings and answers are medians (2–3 openings, 8–12 answers), the first ope
 
 #### 3D. Reversible skips and optional Quick Check
 
-**Implemented, waiting for review.** Decided: a dictionary action skips or restores any lesson word, with a list to restore from. If other words need a reading of a skipped word, only that reading is taught, as one of the day's lessons. Quick Check is optional. See [skipped words](learning-design.md#skipped-words). The table gives the approved behavior.
+**Implemented.** A dictionary action skips or restores any lesson word, with a list to restore from. If other words need a reading of a skipped word, only that reading is taught, as one of the day's lessons. Quick Check is optional. See [skipped words](learning-design.md#skipped-words). The table gives the approved behavior.
 
 | Situation | Result |
 |---|---|
@@ -286,7 +286,7 @@ Openings and answers are medians (2–3 openings, 8–12 answers), the first ope
 | Restore months later | Remove only the exclusion. Old overdue cards return immediately subject to normal exposure, limits and retirement. Future dates stand. A never-studied word follows normal prerequisites. If all its readings were introduced separately, offer a first read even if its lesson counts as done. Keep restored anchors out of unlocked-word transfer metrics unless independently eligible. |
 | Quick Check and sessions | Preserve the diagnostic's first-answer, assistance, trust and scheduling rules. Only an explicitly confirmed placement schedules eligible lessons. Skips never result from a score. Warn before ending a paused session for a confirmed placement or a skip that invalidates its queue. Preserve unrelated sessions, completed answers and reveal guards. Restore affects the next plan. |
 | Export, import, reset | Download a complete portable save with skips and restores, omit drafts and previews, distinguish pending changes. Update pilot tooling for both formats. **Revised:** import merges compatible histories by event ID after a preview and asks for an informed choice otherwise (3C). Replacement is explicit and offers a backup first. Legacy files have no skips. Confirmed reset starts a new generation, empties history and skips together, invalidates drafts and previews across tabs and retains display preferences. |
-| Multiple tabs | Only the lock holder writes. Readers refresh on change and reread on takeover. Revalidate plan, draft and save generation before confirmation. Ignore an already-applied draft after a crash between the durable write and tab cleanup. Refuse stale operations and offer reload or recovery. **Revised:** IndexedDB transactions assign sequence numbers and check the generation, so concurrent saves cannot lose events even without Web Locks (3B). Without a lock, keep the existing fallback: every tab writes, and a session open in one tab ends when another saves. |
+| Multiple tabs | A Web Lock selects one writer. Readers refresh on change and takeover. Reset and import invalidate drafts and previews across tabs, including tabs that were away. Without Web Locks, tabs keep the v1 log and end an open session when another tab saves. They check the reset marker and log prefix before retrying. Simultaneous legacy writes still lack a transaction. |
 
 A reading-only introduction needs explicit v2 replay semantics. For example, a later study of 不 could record `{"kind":"introduction","at":"2026-12-21T15:00:00Z","word":"不","pinyin":"bu4","readings":["不|bu4"]}`. Record only readings actually shown, count one study unit against the daily lesson allowance and record actual exposure. Reconcile taught keys independently of the anchor. Do not claim anchor recognition, add a word card, generate transfer evidence or count it as a normal lesson in pilot results. Distinguish prerequisite completion from word success. Keep skipped-only anchors out of planning without falsely marking them done. Compute demand from all non-excluded curriculum words, including later anchors, using positional readings. Re-evaluate after restoration. If a choice has only excluded contexts, retain its card and date without offering it. Filter contexts, examples, retries and both placement and practice plans using the same target rules. Do not suppress shared character learning globally.
 
@@ -298,11 +298,16 @@ Skip targets use the existing `wordKey`. Unmatched skips stay inactive and resto
 
 #### 3E. Release verification
 
-**Checked on stand-ins, waiting for review.**
+**Audit corrections verified on 2026-12-26.** Owner review is pending. Tests live under `web/src/model/` and `web/e2e/`.
+
+- [x] **Recovery and deadlines (1–3).** Downloads keep the last snapshot and pending answers once each, including after a late commit and failed retry. Timed-out skips, restores, resets and imports abort or wait for the actual transaction result. The legacy fallback refuses to retry into reset or replaced histories. See `progressStore.spec.ts`, `eventStore.spec.ts`, `transfer.test.ts` and `journal.test.ts`.
+- [x] **History integrity (4–6).** `transfer.test.ts` checks conflicting durable ordering, provisional downloads, a missing sequence despite an explicit predecessor and undo with a single foreign answer.
+- [x] **Practice (7–10).** `progress.spec.ts` checks withheld readings before Quick Check, deferred restores, fair choices and the original context after a pause. `skips.test.ts` checks that an ambiguous question stays off the due list and keeps its date.
+- [x] **Tabs and readings (11–12).** `progress.spec.ts` checks reset and import across tabs, a mounted legacy sweep and distinct Restore labels for 行. Separate browser probes checked the Quick Check decision screen for leaked pinyin, accessible labels and overflow in 32 combinations of engine, language, pinyin position, width and theme. `design.spec.ts` checks reload of the same history without losing selections or exposures.
 
 - [x] **The 180-day learners.** No answer lost, no wrong due date, all copies agree, in 11 simulated learners: steady, moved from v1, moved and then skipping, skipping a lot, travelling, two devices with and without skips, two devices that never met until the end, a clock a week ahead, a clock a year back, and three devices of which one had a wrong clock. Where a clock was wrong by days, some dates differ from what a right clock would give, as [designed](learning-design.md#recorded-events-and-combined-logs), but none is later than its recorded times say. `npm run learners`.
-- [x] **The one real save**, a 67-event copy, through the whole app in Chromium and WebKit: move, failed move, choosing a copy, undo, skip and restore, export and import. `npm run try-app`.
-- [x] **The full suite** on the final version: 305 unit tests, 105 app tests in Chromium and 166 in WebKit passed, as did 235 storage tests across both browsers. One storage test runs only in Chromium, because Playwright cannot clear site data in WebKit the same way. The type check and build passed, with the app at 142 KB gzipped of a 150 KB budget.
+- [x] **Two local backups.** `npm run try-app -- FILE` in isolated Chromium and WebKit preserved the current file’s 83 events and 89 card dates through import, reload and download. The legacy file’s 38 events and 28 card dates survived migration. The legacy checks also covered failed migration, choosing a copy, undo, skip, restore and import. Both source files stayed unchanged. These are two saves from one user.
+- [x] **Full verification.** 315 unit tests, 113 Chromium app tests, 174 WebKit app tests and 245 storage tests passed. The WebKit run skips the Chromium-only site-clearing test. TypeScript, production build and UI pinyin passed (406 messages, 3,371 annotated characters). Gzipped transfers were 143 KB of 150 KB for the app and 556 KB of 1,024 KB for data.
 - [ ] **Before public release**, repeat on a real iPhone and Android phone, and on consented saves from other learners when there are any. Stand-ins were used here: emulated phones and simulated learners cannot show Safari's own storage behavior or habits nobody thought to simulate.
 
 **Superseded proposal (historical, reviewed before approval).** The review first compared four storage options:
