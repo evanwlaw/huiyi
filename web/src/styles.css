@@ -1039,6 +1039,7 @@ button.link {
   margin: 0;
 }
 .stat {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1082,9 +1083,29 @@ button.link {
   height: 100%;
   background: var(--accent-strong);
 }
-.progress > .note {
-  margin-top: var(--space-3);
+.stat a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-muted);
+  text-underline-offset: 4px;
 }
+.stat a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.stat a:hover { color: var(--accent-strong); }
+.progress-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.progress-pages a { padding-block: 12px; }
+.breakdown .result-word { overflow-wrap: anywhere; flex-shrink: 1; }
+.breakdown .result-text { flex: 1 1 50%; overflow-wrap: anywhere; }
 
 .tool-row {
   display: flex;

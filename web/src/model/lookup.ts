@@ -17,6 +17,25 @@ export function wordLessons(data: AppData): Map<string, { lesson: number; role: 
   return found
 }
 
+// Neutral syllables can be assigned the most frequent full tone even
+// when another tone is equally plausible. Keep that historical key for
+// replay, but require support before teaching the association in a lookup.
+export function linkedReading(word: LessonWord, index: number, data: AppData) {
+  const characters = Array.from(word.simplified)
+  const syllables = word.pinyin.toLowerCase().split(' ')
+  const mapped = word.character_readings[index]
+  if (!mapped || syllables.length !== characters.length) return
+  const lexical = syllables[index]
+  if (lexical === mapped) return mapped
+  const base = mapped.slice(0, -1)
+  if (lexical !== base + '5') return
+  const character = characters[index]
+  // Documented classifier reduction (一个, etc.) in data-design.md.
+  if (character === '个' && mapped === 'ge4') return mapped
+  const candidates = data.characters.get(character)?.readings.filter(r => r.pinyin.slice(0, -1) === base)
+  if (candidates?.length === 1 && candidates[0].pinyin === mapped) return mapped
+}
+
 /**
  * A character and the data in; the words that use each of its readings,
  * most frequent first (行: xing2 → 进行, 行为…; hang2 → 银行, 行业…).
@@ -25,8 +44,9 @@ export function wordsByReading(character: string, data: AppData): Map<string, Le
   const groups = new Map<string, LessonWord[]>()
   for (const word of data.words.values()) {
     Array.from(word.simplified).forEach((each, index) => {
-      const reading = word.character_readings[index]
-      if (each !== character || !reading) return
+      if (each !== character) return
+      const reading = linkedReading(word, index, data)
+      if (!reading) return
       const list = groups.get(reading) ?? []
       if (!list.includes(word)) list.push(word)
       groups.set(reading, list)

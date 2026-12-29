@@ -34,3 +34,18 @@ export function toTeach(state: LearnerState, data: AppData, lesson: Lesson): 'le
   if (!isSkipped(state, { simplified: lesson.word, pinyin: lesson.pinyin })) return 'lesson'
   return lesson.new.map((each) => readingKey(each.character, each.pinyin)).filter((reading) => !state.introduced.has(reading) && isReadingUsed(state, data, reading))
 }
+
+/** One row per active skip key, in dictionary order followed by unmatched historical readings. */
+export function skippedWords(state: LearnerState, data: AppData) {
+  const remaining = new Set(state.skipped.keys())
+  const rows: (LessonWord | Pick<LessonWord, 'simplified' | 'pinyin'>)[] = []
+  for (const word of data.words.values()) {
+    if (!remaining.size) break
+    if (remaining.delete(wordKey(word.simplified, word.pinyin))) rows.push(word)
+  }
+  for (const key of remaining) {
+    const [simplified, pinyin] = key.split('|')
+    rows.push({ simplified, pinyin })
+  }
+  return rows
+}

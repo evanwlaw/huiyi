@@ -63,11 +63,12 @@ function vocabEvent(word: LessonWord, isNew: boolean): UnstampedEvent {
  * learner reads the word aloud and shows the answer, then says whether they
  * were right; or they say "Not yet" and just see it.
  */
-export function LessonCard({ lesson, data, onDone, checkPrimed }: {
+export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal }: {
   lesson: Lesson
   data: AppData
   onDone: Emit
   checkPrimed: (word: LessonWord) => boolean
+  onReveal: () => void
 }) {
   const { t } = useText()
   const [step, setStep] = useState<'ask' | 'attempted' | 'assisted' | 'not_yet'>('ask')
@@ -76,6 +77,12 @@ export function LessonCard({ lesson, data, onDone, checkPrimed }: {
   const newCharacters = lesson.new.map((reading) => reading.character)
   useAssessmentGuard(step === 'ask' ? { withhold: hanSet(word.simplified) } : null)
   const grades = useGradeChoices(['missed', 'got'], (grade) => finish(grade === 'got' ? 'read_correct' : 'read_wrong'))
+
+  /** Fixes how this attempt counts, then records that the answer is shown, then shows it. */
+  const reveal = (next: 'attempted' | 'assisted' | 'not_yet') => {
+    onReveal()
+    setStep(next)
+  }
 
   const finish = (recognition: 'read_correct' | 'read_wrong' | 'not_yet') =>
     onDone(
@@ -103,8 +110,8 @@ export function LessonCard({ lesson, data, onDone, checkPrimed }: {
           <p className="prompt">{t('lesson.ask')}</p>
           <Choices
             choices={[
-              { id: 'not-yet', label: t('lesson.notYet'), onClick: () => setStep('not_yet') },
-              { id: 'show', label: t('lesson.showAnswer'), onClick: () => setStep(checkPrimed(word) ? 'assisted' : 'attempted'), tone: 'primary', primary: true },
+              { id: 'not-yet', label: t('lesson.notYet'), onClick: () => reveal('not_yet') },
+              { id: 'show', label: t('lesson.showAnswer'), onClick: () => reveal(checkPrimed(word) ? 'assisted' : 'attempted'), tone: 'primary', primary: true },
             ]}
           />
         </div>
@@ -233,12 +240,14 @@ export function ReadCard({
   word,
   first,
   checkPrimed,
+  onReveal,
   askVocabulary,
   onDone,
 }: {
   word: LessonWord
   first: boolean
   checkPrimed: () => boolean
+  onReveal: () => void
   askVocabulary: boolean
   onDone: Emit
 }) {
@@ -246,6 +255,12 @@ export function ReadCard({
   // A lookup can help until reveal. Visiting the dictionary to study the answer comes later.
   const [attempt, setAttempt] = useState<{ primed: boolean } | null>(null)
   const shown = attempt !== null
+  // This attempt's help is fixed first; only then do later attempts and tabs learn the answer was shown.
+  const reveal = () => {
+    const primed = checkPrimed()
+    onReveal()
+    setAttempt({ primed })
+  }
   const [isNew, setIsNew] = useState(false)
   const graded = (answer: Grade) => {
     const review: UnstampedEvent = {
@@ -271,7 +286,7 @@ export function ReadCard({
         <div className="question">
           <ReadingContext word={word} />
           <p className="prompt">{first ? t('read.askFirst') : t('read.ask')}</p>
-          <Choices choices={[{ id: 'show', label: t('lesson.showAnswer'), onClick: () => setAttempt({ primed: checkPrimed() }), tone: 'primary', primary: true }]} />
+          <Choices choices={[{ id: 'show', label: t('lesson.showAnswer'), onClick: () => reveal(), tone: 'primary', primary: true }]} />
         </div>
       ) : (
         <>
@@ -289,26 +304,29 @@ export function ReadCard({
 }
 
 /** Meaning card, for words the learner said were new to them: vocabulary only. */
-export function MeaningCard({ word, onDone }: { word: LessonWord; onDone: Emit }) {
+export function MeaningCard({ word, onDone, checkPreview, onReveal }: { word: LessonWord; onDone: Emit; checkPreview: () => boolean; onReveal: () => void }) {
   const { t } = useText()
-  const [shown, setShown] = useState(false)
-  const review = (answer: Grade) =>
+  const [assisted, setAssisted] = useState<boolean | null>(null)
+  const review = (answer: Grade) => {
+    if (assisted && answer === 'got') return onDone([], answer)
     onDone([{ kind: 'review', card: 'meaning', word: word.simplified, pinyin: word.pinyin, answer, first: false }], answer)
+  }
   const grades = useGradeChoices(['missed', 'got'], review, { missed: 'meaning.missed', got: 'meaning.got' })
   return (
     <article className="card meaning-card" data-testid="meaning-card" data-family={cardFamily('meaning-review')}>
       <CardHeader kind="meaning-review" />
       {/* The pinyin is part of the question here: the card asks for the meaning. */}
       <WordHanzi word={word.simplified} syllables={answerSyllables(word)} />
-      {!shown ? (
+      {assisted === null ? (
         <div className="question">
           <p className="prompt">{t('meaning.ask')}</p>
-          <Choices choices={[{ id: 'show', label: t('meaning.show'), onClick: () => setShown(true), tone: 'primary', primary: true }]} />
+          <Choices choices={[{ id: 'show', label: t('meaning.show'), onClick: () => { const help = checkPreview(); onReveal(); setAssisted(help) }, tone: 'primary', primary: true }]} />
         </div>
       ) : (
         <>
           <Answer word={word} study />
           <div className="question">
+            {assisted && <p className="note">{t('review.assisted')}</p>}
             <p className="prompt">{t('meaning.how')}</p>
             <Choices choices={grades} />
           </div>
@@ -328,17 +346,19 @@ const CHOICE_ADVANCE_MS = 700
  * the character. Right: it fills the blank and the next card follows on its
  * own. Wrong: the right one is shown with the word, then Continue.
  */
-export function ChoiceCard({ makeQuestion, onDone }: { makeQuestion: () => ChoiceQuestion; onDone: Emit }) {
+export function ChoiceCard({ makeQuestion, onDone, checkPreview, onReveal }: { makeQuestion: () => ChoiceQuestion; onDone: Emit; checkPreview: () => boolean; onReveal: (question: ChoiceQuestion) => void }) {
   // The parent keys this component by card and attempt, including across pauses.
   const [question] = useState(makeQuestion)
   const { t, s } = useTextAvoiding(question.character)
-  const [picked, setPicked] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState<{ choice: string; assisted: boolean } | null>(null)
+  const picked = attempt?.choice ?? null
   const { helpOpen } = useContext(KeyboardContext)
   const right = picked === question.character
   // The pinyin is given; the answer is the character, so it stays out of the interface text too.
   useAssessmentGuard(picked === null ? { withhold: [question.character], avoid: [question.character] } : null)
   const finish = (choice: string) => {
     const answer: Grade = choice === question.character ? 'got' : 'missed'
+    if (attempt?.assisted && answer === 'got') return onDone([], answer)
     onDone(
       [
         {
@@ -388,7 +408,7 @@ export function ChoiceCard({ makeQuestion, onDone }: { makeQuestion: () => Choic
         {picked === null ? maskedMeaning(question.context.meaning, question.character) : question.context.meaning}
       </p>
       <p className="prompt" role="status">
-        {picked === null ? t('choice.ask') : t(right ? 'choice.correct' : 'choice.correction', { option: question.character })}
+        {picked === null ? t('choice.ask') : right && attempt?.assisted ? t('review.assisted') : t(right ? 'choice.correct' : 'choice.correction', { option: question.character })}
       </p>
       <Controls enabled={picked === null}>
         <div className="choices characters" role="group" aria-label={s('choice.options')}>
@@ -398,7 +418,12 @@ export function ChoiceCard({ makeQuestion, onDone }: { makeQuestion: () => Choic
               option={option}
               answer={question.character}
               state={picked === null ? 'open' : option === question.character ? 'correct' : option === picked ? 'wrong' : 'other'}
-              onPick={() => picked === null && setPicked(option)}
+              onPick={() => {
+                if (picked !== null) return
+                const assisted = checkPreview()
+                onReveal(question)
+                setAttempt({ choice: option, assisted })
+              }}
             />
           ))}
         </div>

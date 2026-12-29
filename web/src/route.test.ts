@@ -35,3 +35,9 @@ describe('routes', () => {
     for (const route of routes) expect(parseRoute(href(route))).toEqual(route)
   })
 })
+
+it('keeps the exact progress page and reading through a dictionary visit', () => {
+  const from = { page: 'progress', topic: 'readingsIntroduced', part: 2, reading: '行|hang2' } as const
+  for (const route of [from, { page: 'word', word: '银行', from } as const]) expect(parseRoute(href(route))).toEqual(route)
+  expect(parseRoute('#/progress/unknown')).toEqual({ page: 'home' })
+})

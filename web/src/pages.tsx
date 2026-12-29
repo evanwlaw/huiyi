@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, createContext, useContext, type ReactNode } from 'react'
 import { useReady } from './careful.ts'
-import { rememberCharacter, rememberPreviews } from './previewExposure.ts'
+import { observeAnswers, rememberCharacter, rememberPreviews } from './previewExposure.ts'
 import { ShortcutList } from './keyboard.tsx'
 import { Answer, answerSyllables, Entries, Hanzi, RubyWord, SOUND_MATCH, WordHanzi } from './components.tsx'
 import { useText } from './i18n.tsx'
@@ -8,11 +8,11 @@ import { Icon } from './icons.tsx'
 import { ESCAPE, useShortcut } from './keys.ts'
 import type { MessageKey } from './messages.ts'
 import { wordKey, type LearnerState } from './model/learner.ts'
-import { wordLessons, wordsByReading, wordStatus } from './model/lookup.ts'
+import { linkedReading, wordLessons, wordsByReading, wordStatus } from './model/lookup.ts'
 import { search, type Reason } from './model/search.ts'
-import { isSkipped } from './model/skips.ts'
+import { isSkipped, skippedWords } from './model/skips.ts'
 import type { AppData, LessonWord } from './model/types.ts'
-import { href, navigate } from './route.ts'
+import { href, navigate, type DictionaryOrigin } from './route.ts'
 
 /** A page in the workspace, with a title and Esc for home; `back` adds a link up (word and character pages to Search). */
 export function Page({ title, back, children }: { title?: ReactNode; back?: { href: string; label: ReactNode }; children: ReactNode }) {
@@ -33,25 +33,28 @@ export function Page({ title, back, children }: { title?: ReactNode; back?: { hr
 
 // Keep the current query for the explicit Search link on word and character
 // pages. The hash already handles browser Back and deep links.
-export const SearchQuery = createContext({ query: '', remember: (_query: string) => {} })
+export const SearchQuery = createContext<{ query: string; remember: (query: string) => void; from?: DictionaryOrigin }>({ query: '', remember: () => {} })
 
-function useBackToSearch() {
-  const { query } = useContext(SearchQuery)
+function useDictionaryBack() {
+  const { query, from } = useContext(SearchQuery)
   const { t } = useText()
+  if (from) return { href: href(from), label: from.page === 'skipped' ? t('skipped.title') : t(`progress.${from.topic}`) }
   return { href: href({ page: 'search', query }), label: t('nav.search') }
 }
 
 function WordLink({ word, children }: { word: string; children?: ReactNode }) {
+  const { from } = useContext(SearchQuery)
   return (
-    <a href={href({ page: 'word', word })} lang="zh-CN">
+    <a href={href({ page: 'word', word, from })} lang="zh-CN">
       {children ?? word}
     </a>
   )
 }
 
 function CharacterLink({ character }: { character: string }) {
+  const { from } = useContext(SearchQuery)
   return (
-    <a href={href({ page: 'character', character })} lang="zh-CN" className="hanzi-link">
+    <a href={href({ page: 'character', character, from })} lang="zh-CN" className="hanzi-link">
       {character}
     </a>
   )
@@ -78,16 +81,13 @@ export function SearchPage({ data, redirects, query }: { data: AppData; redirect
   const list = useRef<HTMLUListElement>(null)
   useEffect(() => {
     if (!results.length) return
-    const observer = new IntersectionObserver((rows) => {
-      const visible = rows.filter((row) => row.isIntersecting).map((row) => data.words.get((row.target as HTMLElement).dataset.word!)!)
-      if (visible.length) rememberPreviews(visible)
-    }, { threshold: 0.5 })
+    let disconnect: (() => void) | undefined
     const settled = setTimeout(() => {
-      for (const row of list.current?.children ?? []) observer.observe(row)
+      disconnect = observeAnswers(list.current, data)
     }, SEARCH_SETTLE_MS)
     return () => {
       clearTimeout(settled)
-      observer.disconnect()
+      disconnect?.()
     }
   }, [results, data])
   const character = Array.from(text.trim()).length === 1 && data.characters.has(text.trim()) ? text.trim() : null
@@ -135,9 +135,9 @@ export function SearchPage({ data, redirects, query }: { data: AppData; redirect
                     {word.simplified}
                   </span>
                   <span className="result-text">
-                    <span className="pinyin" lang="zh-Latn-pinyin">{word.display}</span>
+                    <span className="pinyin" lang="zh-Latn-pinyin" data-preview-word={word.simplified}>{word.display}</span>
                     {why && <span className="tag">{t(why)}</span>}
-                    <span className="result-meaning" lang="en">{word.meaning}</span>
+                    <span className="result-meaning" lang="en" data-meaning={word.simplified}>{word.meaning}</span>
                   </span>
                   <span className="result-arrow" aria-hidden="true">
                     <Icon name="forward" size={16} />
@@ -189,13 +189,7 @@ function SkipButton({ word, skipped, name, ready, onSkip }: { word: SkipTarget; 
 export function SkippedPage({ data, state, onSkip }: { data: AppData; state: LearnerState; onSkip: OnSkip | null }) {
   const { t } = useText()
   const words = useMemo(() => {
-    const known = [...data.words.values()].filter((word) => isSkipped(state, word))
-    const names = new Set(known.map((word) => wordKey(word.simplified, word.pinyin)))
-    const others = [...state.skipped.keys()].filter((key) => !names.has(key)).map((key): SkipTarget => {
-      const [simplified, pinyin] = key.split('|')
-      return { simplified, pinyin }
-    })
-    const all: (LessonWord | SkipTarget)[] = [...known, ...others]
+    const all = skippedWords(state, data)
     const counts = new Map<string, number>()
     for (const word of all) counts.set(word.simplified, (counts.get(word.simplified) ?? 0) + 1)
     return all.map(word => {
@@ -205,15 +199,7 @@ export function SkippedPage({ data, state, onSkip }: { data: AppData; state: Lea
     })
   }, [data, state])
   const list = useRef<HTMLUListElement>(null)
-  // The rows seen count as shown, as in Search, not a long list's rows below.
-  useEffect(() => {
-    const observer = new IntersectionObserver((rows) => {
-      const visible = rows.filter((row) => row.isIntersecting).flatMap((row) => data.words.get((row.target as HTMLElement).dataset.word!) ?? [])
-      if (visible.length) rememberPreviews(visible)
-    }, { threshold: 0.5 })
-    for (const row of list.current?.children ?? []) observer.observe(row)
-    return () => observer.disconnect()
-  }, [words, data])
+  useEffect(() => observeAnswers(list.current, data), [words, data])
   // After a restore the next row is under the pointer: it waits a moment, and takes the focus.
   const ready = useReady(words.length)
   const [restored, setRestored] = useState<{ name: string; index: number } | null>(null)
@@ -225,16 +211,16 @@ export function SkippedPage({ data, state, onSkip }: { data: AppData; state: Lea
     ;(buttons[Math.min(restored.index, buttons.length - 1)] ?? document.getElementById('main'))?.focus({ preventScroll: true })
   }, [restored, words])
   return (
-    <Page title={t('skipped.title')}>
+    <Page title={t('skipped.title')} back={{ href: '#/', label: 'Home' }}>
       <p className="note">{t(words.length > 0 ? 'skipped.explain' : 'skipped.none')}</p>
       <p role="status" data-testid="restored">{restored && t('skipped.restored', { word: <span lang="zh-CN">{restored.name}</span> })}</p>
       <ul className="skipped-words" data-testid="skipped-words" ref={list}>
         {words.map(({ word, name }, index) => (
-          <li key={wordKey(word.simplified, word.pinyin)} data-word={'meaning' in word ? word.simplified : undefined}>
+          <li key={wordKey(word.simplified, word.pinyin)}>
             {'meaning' in word ? (
               <>
-                <a href={href({ page: 'word', word: word.simplified })}><RubyWord word={word.simplified} display={word.display} /></a>
-                <span lang="en">{word.meaning}</span>
+                <a data-preview-word={word.simplified} href={href({ page: 'word', word: word.simplified, from: { page: 'skipped' } })}><RubyWord word={word.simplified} display={word.display} /></a>
+                <span lang="en" data-meaning={word.simplified}>{word.meaning}</span>
               </>
             ) : (
               <>
@@ -256,13 +242,13 @@ export function SkippedPage({ data, state, onSkip }: { data: AppData; state: Lea
 
 export function WordPage({ data, state, word: name, onSkip }: { data: AppData; state: LearnerState; word: string; onSkip: OnSkip | null }) {
   const { t, s } = useText()
-  const back = useBackToSearch()
+  const back = useDictionaryBack()
   const word = data.words.get(name)
   const lessons = useMemo(() => wordLessons(data), [data])
   const ready = useReady(word !== undefined && isSkipped(state, word))
   useEffect(() => {
-    if (word) rememberPreviews([word], true)
-  }, [word])
+    if (word) rememberPreviews(data, [word], true)
+  }, [data, word])
   if (!word) {
     return (
       <Page title={<span lang="zh-CN">{name}</span>} back={back}>
@@ -295,14 +281,15 @@ export function WordPage({ data, state, word: name, onSkip }: { data: AppData; s
         )}
         <ul className="word-characters" aria-label={s('word.characters')}>
           {Array.from(word.simplified).map((character, index) => {
+            const linked = linkedReading(word, index, data)
             const reading = data.characters
               .get(character)
-              ?.readings.find((each) => each.pinyin === word.character_readings[index])
+              ?.readings.find((each) => each.pinyin === linked)
             return (
               <li key={index}>
                 <RubyWord
                   word={character}
-                  display={reading?.display ?? word.character_readings[index]}
+                  display={reading?.display ?? linked}
                   cells={[data.characters.has(character) ? <CharacterLink character={character} /> : undefined]}
                 />{' '}
                 {reading?.meaning}
@@ -320,7 +307,7 @@ const WORDS_PER_READING = 8
 
 export function CharacterPage({ data, character }: { data: AppData; character: string }) {
   const { t } = useText()
-  const back = useBackToSearch()
+  const back = useDictionaryBack()
   const record = data.characters.get(character)
   const words = useMemo(() => wordsByReading(character, data), [character, data])
   useEffect(() => {

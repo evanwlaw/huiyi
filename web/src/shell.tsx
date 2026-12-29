@@ -5,7 +5,7 @@
 // The same navigation serves as the mobile menu and the persistent rail.
 
 import { composing } from './keys.ts'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { BrandText, useText } from './i18n.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import type { MessageKey } from './messages.ts'
@@ -40,7 +40,7 @@ function DestinationLabel({ label }: { label: MessageKey }) {
 
 /** The destination a page belongs to: word and character pages sit under Search. */
 function section(route: Route): Destination['page'] {
-  if (route.page === 'practice' || route.page === 'import' || route.page === 'skipped') return 'home'
+  if (route.page === 'practice' || route.page === 'import' || route.page === 'skipped' || route.page === 'progress') return 'home'
   if (route.page === 'word' || route.page === 'character') return 'search'
   return route.page
 }
@@ -74,11 +74,41 @@ export function Shell({
   // Close the menu when the page changes or the rail takes over. If focus was
   // left in the header or footer, it moves to the new page's content.
   const firstRoute = useRef(true)
+  const previous = useRef(route)
+  // Browser Back has an entry per visit. Explicit return links create a new
+  // entry, so also keep the last position for each list in this tab.
+  const positions = useRef(new Map<string, { link: string; y: number }>())
+  function rememberPosition(event: MouseEvent<HTMLElement>) {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('.stat a, .breakdown a, .progress-pages a, .skipped-words a')
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return
+    const position = { link: link.hash, y: window.scrollY }
+    positions.current.set(href(route), position)
+    window.history.replaceState({ ...window.history.state, progressPosition: position }, '')
+  }
   useEffect(() => {
     setOpen(false)
     setThemeOpen(false)
     if (firstRoute.current) {
       firstRoute.current = false
+      return
+    }
+    const last = previous.current
+    previous.current = route
+    const fromList = last.page === 'progress' || last.page === 'skipped'
+    const returning = route.page === 'home' ? fromList
+      : (route.page === 'progress' || route.page === 'skipped') &&
+        (last.page === 'word' || last.page === 'character' || (last.page === 'progress' && last.reading))
+    const position = window.history.state?.progressPosition ?? (returning && positions.current.get(href(route)))
+    const target = route.page === 'home' && fromList
+      ? document.getElementById(last.page === 'skipped' ? 'skipped' : last.topic)
+      : (route.page === 'progress' || route.page === 'skipped') && position
+        ? [...document.querySelectorAll<HTMLAnchorElement>('.breakdown a, .progress-pages a, .skipped-words a')].find(link => link.hash === position.link)
+        : null
+    if (target) {
+      target.focus({ preventScroll: true })
+      if (position) window.scrollTo(0, position.y)
+      const rect = target.getBoundingClientRect()
+      if (rect.bottom <= 0 || rect.top >= window.innerHeight) target.scrollIntoView({ block: 'nearest' })
       return
     }
     const active = document.activeElement
@@ -205,7 +235,7 @@ export function Shell({
           </div>
         </header>
       </div>
-      <main className="workspace" id="main" tabIndex={-1}>
+      <main className="workspace" id="main" tabIndex={-1} onClickCapture={rememberPosition}>
         {session ?? top}
         {children}
       </main>

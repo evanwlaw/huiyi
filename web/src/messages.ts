@@ -281,6 +281,16 @@ export const MESSAGES = {
   'home.noReviews': { en: 'No reviews are eligible now.', zh: '当前没有可复习的卡片。', py: 'dāng qián méi yǒu kě fù xí de kǎ piàn' },
   'home.start': { en: 'Start practice', zh: '开始练习', py: 'kāi shǐ liàn xí' },
   'home.done': { en: 'Nothing more for today. Come back tomorrow.', zh: '今天的内容已完成，明天再来吧。', py: 'jīn tiān de nèi róng yǐ wán chéng míng tiān zài lái ba' },
+  'review.assisted': {
+    en: 'You recently saw the answer. This review stays due.',
+    zh: '你刚看过答案，稍后还要复习。',
+    py: 'nǐ gāng kàn guo dá àn shāo hòu hái yào fù xí',
+  },
+  'home.heldAnswers': {
+    en: v => plural(v.count, '{count} review waits because you saw the answer in the last {minutes} minutes.', '{count} reviews wait because you saw the answers in the last {minutes} minutes.'),
+    zh: '过去 {minutes} 分钟内看过答案的 {count} 张卡片留到下次复习。',
+    py: 'guò qù fēn zhōng nèi kàn guo dá àn de zhāng kǎ piàn liú dào xià cì fù xí',
+  },
   'home.held': {
     en: (v) =>
       plural(
@@ -312,11 +322,40 @@ export const MESSAGES = {
   'progress.wordsIntroduced': { en: 'Words introduced', zh: '已学的词', py: 'yǐ xué de cí' },
   'progress.wordsMastered': { en: 'Words mastered', zh: '已掌握的词', py: 'yǐ zhǎng wò de cí' },
   'progress.newVocabulary': { en: 'Words new to you', zh: '标记的生词', py: 'biāo jì de shēng cí' },
-  'progress.note': {
-    en: 'Introduced: seen in a lesson or tried once. Recognized and mastered: answered correctly at growing intervals until the next review is at least 16 days away (recognized: picking the character; mastered: reading the word aloud).',
-    zh: '已学：在课程中见过或尝试过一次。认得和掌握：在逐渐拉长的间隔中答对，直到下次复习至少在 16 天之后（认得：选出汉字；掌握：读出词语）。',
-    py: 'yǐ xué zài kè chéng zhōng jiàn guo huò cháng shì guo yí cì rèn de hé zhǎng wò zài zhú jiàn lā cháng de jiàn gé zhōng dá duì zhí dào xià cì fù xí zhì shǎo zài tiān zhī hòu rèn de xuǎn chū hàn zì zhǎng wò dú chū cí yǔ',
+  'explain.lessonsDone': {
+    en: 'Each lesson shows its main word. A lesson counts when you finish it or have already covered all its new character readings.',
+    zh: '每课列出一个重点词。完成课程或学过本课的全部新字音就算完成。',
+    py: 'měi kè liè chū yí gè zhòng diǎn cí wán chéng kè chéng huò xué guo běn kè de quán bù xīn zì yīn jiù suàn wán chéng',
   },
+  'explain.readingsIntroduced': {
+    en: 'Each reading of a character counts separately, including readings from placement. Choose one to see words that use it.',
+    zh: '每个字的不同读音分开计算，包括分级测试中的读音。选一个读音查看相关词语。',
+    py: 'měi ge zì de bù tóng dú yīn fēn kāi jì suàn bāo kuò fēn jí cè shì zhōng de dú yīn xuǎn yí gè dú yīn chá kàn xiāng guān cí yǔ',
+  },
+  'explain.readingsRecognized': {
+    en: 'You reached the 16-day review step or higher for choosing the character by its reading. Choose a reading to see its words.',
+    zh: '根据读音选字时，你已达到 16 天或更长的复习间隔。选一个读音查看相关词语。',
+    py: 'gēn jù dú yīn xuǎn zì shí nǐ yǐ dá dào tiān huò gèng cháng de fù xí jiàn gé xuǎn yí gè dú yīn chá kàn xiāng guān cí yǔ',
+  },
+  'explain.wordsIntroduced': {
+    en: 'These words have reading cards, including words from placement still waiting for a first check. Skipping a word keeps its card.',
+    zh: '这些词已有朗读卡，包括分级测试后还没检查的词。跳过的词仍保留卡片。',
+    py: 'zhè xiē cí yǐ yǒu lǎng dú kǎ bāo kuò fēn jí cè shì hòu hái méi jiǎn chá de cí tiào guo de cí réng bǎo liú kǎ piàn',
+  },
+  'explain.wordsMastered': {
+    en: 'Your own ratings for reading these words aloud reached the 16-day review step or higher. The interval describes the schedule, not how long you will remember.',
+    zh: '根据你的朗读自评，复习间隔已达到 16 天或更长。间隔不代表记忆能保持多久。',
+    py: 'gēn jù nǐ de lǎng dú zì píng fù xí jiàn gé yǐ dá dào tiān huò gèng cháng jiàn gé bù dài biǎo jì yì néng bǎo chí duō jiǔ',
+  },
+  'explain.newVocabulary': {
+    en: 'You last marked these words as new for the reading taught here. They stay here even after meaning reviews end.',
+    zh: '按当前读音，你上次把这些词标为生词。词义复习结束后仍会保留。',
+    py: 'àn dāng qián dú yīn nǐ shàng cì bǎ zhè xiē cí biāo wéi shēng cí cí yì fù xí jié shù hòu réng huì bǎo liú',
+  },
+  'progress.empty': { en: 'Nothing here yet.', zh: '暂无记录。', py: 'zàn wú jì lù' },
+  'progress.noWords': { en: 'No current lesson words use this reading.', zh: '当前课程中没有用这个读音的词。', py: 'dāng qián kè chéng zhōng méi yǒu yòng zhè ge dú yīn de cí' },
+  'progress.previous': { en: 'Previous', zh: '上一页', py: 'shàng yí yè' },
+  'progress.next': { en: 'Next', zh: '下一页', py: 'xià yí yè' },
   'tools.title': { en: 'Your data', zh: '你的数据', py: 'nǐ de shù jù' },
   'tools.download': { en: 'Download progress', zh: '导出进度', py: 'dǎo chū jìn dù' },
   'tools.reset': { en: 'Reset progress', zh: '重置进度', py: 'chóng zhì jìn dù' },

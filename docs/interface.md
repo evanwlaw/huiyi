@@ -79,10 +79,11 @@ choice requires suppressing the phrase. Keep the English text in place.
 | Screen | Design |
 |---|---|
 | Home | Shanghai skyline, a short first-visit explanation, daily lesson availability, reviews due and the two session actions, optional placement, progress, data controls and a link to Sources. |
+| Home progress | Seven rows link to the corresponding lists. Each destination explains its own count, including when the list is empty. |
 | Practice | One centred card, with the end action, keyboard help and progress above it. The collapsed dictionary follows the answer controls. |
 | Search, word, character | Rows show the word, pinyin and meaning. The link back to Search keeps the query while browsing entries. |
 | Placement | Tapped words have a dot and a tinted background. After tapping, Skip selected words is the main action and Quick check first the optional one. Back and Edit selection preserve choices. Revisited pinyin buttons show the saved answer with a border and pressed state. Discard and exit clears the tab draft. A paused session has a resume link without its counter. Only Apply placement warns that it ends that session. |
-| Skipped words (`#/skipped`) | One row per word and reading. When spellings repeat, the row and Restore label include pinyin. An obsolete reading without a dictionary match uses its stored tone numbers. Home links to it, with the number, once a word is skipped. A word's dictionary page has Skip this word or Restore. |
+| Skipped words (`#/skipped`) | One row per word and reading. When spellings repeat, the row and Restore label include pinyin. An obsolete reading without a dictionary match uses its stored tone numbers. The last row of Progress always links here, even at zero. The empty list explains how to skip a word. A word's dictionary page has Skip this word or Restore. |
 | Import (`#/import`) | Choose a file, then a preview of its answers, dates, lessons and words, how many are new and how many exist only here. Replacing asks again, says what is deleted and offers a backup. |
 | Progress problems | One page in place of Home, for progress that does not answer (Try again), is damaged (download), or exists in two copies (choose, after seeing what is deleted). Practice is not offered on it. |
 | About | Audience, philosophy, method, local progress, keyboard reference and a link to Sources. |
@@ -218,6 +219,41 @@ follows the saved log: placing words or completing a lesson changes it;
 visits and reloads do not. The placement offer appears under the same
 condition. The tagline "From remembering to understanding" is unchanged.
 
+### Home progress
+
+Each row has one keyboard stop. Its link covers the label, number and lesson
+meter. Its accessible name includes the count. Open a row for its
+[definition and members](learning-design.md#what-the-app-records). The six
+learning lists show up to 40 members per page with the total in the heading.
+Skipped words keeps its continuous list and Restore controls.
+
+Choose a character reading to see current words with a supported match. For 行
+*háng*, this includes 银行 and excludes 进行. These associated words link to
+entries without giving the whole pronunciation. Word and lesson progress
+rows give Hanzi, pinyin and a meaning. A missing or mismatched anchor keeps
+its lesson number and spelling without a dictionary link or borrowed
+meaning.
+
+Use the lexical syllable at that position to check the character link.
+A neutral tone can stand for a unique full tone or the documented 个
+classifier reading in 一个. When several tones fit, omit the uncertain
+association. For example, 头发 still appears under 头 *tóu*. The word
+keeps its neutral *fa* and no longer appears under 发 *fā*. Word details
+and lesson example dialogs use the same rule for character labels.
+The same check determines which character reviews a preview can delay.
+Seeing 头发 leaves 发 *fā* due and available. Seeing 发展 makes it wait.
+
+Count the visible pinyin and meaning separately. A row edge or Restore
+button alone reveals neither. Home explains when reviews are waiting
+because an answer was visible in the last 30 minutes. Returning to a
+paused question keeps the question intact.
+
+The hash keeps the page and reading while the learner browses dictionary
+entries. The link above the entry returns to the list. Browser Back returns
+through individual visits. Returning to a list restores the scroll position
+and focuses the originating row or paging control when available. Returning
+from a list to Home focuses its progress link.
+
 ### Grade buttons
 
 Every self-graded card uses the same order. No grade starts selected.
@@ -227,6 +263,11 @@ Every self-graded card uses the same order. No grade starts selected.
 | Missed | red tint | Lesson, reading and meaning cards |
 | Close ("right sound, unsure tone") | neutral | Reading cards only |
 | Got it | green tint | Lesson, reading and meaning cards |
+
+An assisted anchor offers **Continue**. On a paused character or meaning
+review, the feedback explains that an assisted correct answer leaves the
+review due. **Missed** still counts. A lookup after choosing a character
+or revealing a meaning leaves the original assessment intact.
 
 Lesson and reading cards both ask "How did you read it?", since the grade is
 about pronunciation. Meaning cards ask "Did you know what it means?". Lesson

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyEvent, cardKey, emptyState, replay, type LearnerEvent, type Recognition } from './learner.ts'
 import { cardAtStep, DAY_MS, MASTERED_STEP } from './scheduler.ts'
 import { transferEvidence } from './evidence.ts'
-import { activityOf, afterAnswer, allowance, DEFAULT_SETTINGS, dueItems, newLessonLimit, progress, startSession, unlockedWords, type Item } from './session.ts'
+import { activityOf, afterAnswer, allowance, DEFAULT_SETTINGS, dueItems, newLessonLimit, progress, progressLists, repeatsAnswer, startSession, unlockedWords, withoutRevealed, type Item } from './session.ts'
 import { DATA, lessonEvent, readEvent, START } from './testing.ts'
 
 const firstLessons = (count: number, recognition: Recognition = 'not_yet'): LearnerEvent[] =>
@@ -193,4 +193,63 @@ describe('transfer evidence', () => {
     expect(evidence.get('是|shi4')).toEqual({ tries: 2, right: 1 })
     expect(evidence.has('的|de5')).toBe(false)
   })
+})
+
+describe('Home breakdowns', () => {
+  it('counts the exact members, including placement, skips, retired cards and historical introductions', () => {
+    const state = replay([lessonEvent(1, 'placed'), lessonEvent(2)])
+    state.skipped = new Map([['了|le5', ['skip']]])
+    state.introduced.set('了|old', 0)
+    state.introduced.set('不|bu4', 7)
+    const mastered = cardAtStep(3, START)
+    for (const key of ['read|了|le5', 'choose|了|le5', 'meaning|了|le5', 'read|了|old', 'choose|了|old']) state.cards.set(key, mastered)
+    state.vocabulary.set('了|old', 'new')
+    state.vocabulary.set('了|le5', 'new')
+    state.vocabulary.set('的|de5', 'known')
+    const lists = progressLists(state, DATA)
+    expect(lists.readingsIntroduced).toEqual(['的|de5', '了|le5', '了|old', '不|bu4'])
+    expect(lists.readingsRecognized).toEqual(['了|le5'])
+    expect(lists.wordsIntroduced).toEqual(['的', '了'])
+    expect(lists.wordsMastered).toEqual(['了'])
+    expect(lists.newVocabulary).toEqual(['了'])
+    expect(lists.lessonsDone.map(lesson => lesson.word)).toEqual(['的', '了', '不'])
+    expect(progress(state, DATA, START)).toMatchObject(Object.fromEntries(Object.entries(lists).map(([name, rows]) => [name, rows.length])))
+  })
+})
+
+it('rechecks future reviews by answer type and reading after a mid-session preview', () => {
+  const reviews: Item[] = [
+    { type: 'choose', character: '了', pinyin: 'le5' },
+    { type: 'choose', character: '了', pinyin: 'liao3' },
+    { type: 'meaning', word: '了' },
+    { type: 'meaning', word: '我' },
+  ]
+  const exposure = { words: new Set<string>(), readings: new Set(['了|le5']), choices: new Set(['了|le5']), meanings: new Set(['我|wo3']) }
+  expect(withoutRevealed(emptyState(), reviews, DATA, exposure)).toEqual({ reviews: [reviews[1], reviews[2]], held: 2 })
+})
+
+it('a card repeated on purpose is asked and counts, whatever its kind; an ordinary one with a shown answer waits', () => {
+  const items: Item[] = [
+    { type: 'read', word: '了', first: false },
+    { type: 'meaning', word: '了' },
+    { type: 'choose', character: '了', pinyin: 'le5' },
+  ]
+  const keys = ['read|了|le5', 'meaning|了|le5', 'choose|了|le5']
+  const shown = { words: new Set(['了|le5']), readings: new Set(['了|le5']), choices: new Set(['了|le5']), meanings: new Set(['了|le5']) }
+  const at = (step: number) => {
+    const state = replay([lessonEvent(1), lessonEvent(2), lessonEvent(3)])
+    state.cards = new Map(keys.map((key) => [key, { ...cardAtStep(Math.max(step, 0), START - 30 * DAY_MS), step }]))
+    return state
+  }
+  const asked = (step: number) => startSession(at(step), DATA, START, undefined, shown, 'review')
+  expect(asked(-1).queue).toEqual(items)
+  expect(asked(-1).held).toBe(0)
+  expect(asked(1).queue).toEqual([])
+  expect(asked(1).held).toBe(3)
+  // A retry keeps its place after the next answer, even once the card is off the relearning step.
+  const retries = items.map((item): Item => ({ ...item, reinforcement: true }))
+  expect(withoutRevealed(at(1), retries, DATA, shown)).toEqual({ reviews: retries, held: 0 })
+  expect(withoutRevealed(at(1), items, DATA, shown)).toEqual({ reviews: [], held: 3 })
+  expect(items.map((item) => repeatsAnswer(at(-1), DATA, item))).toEqual([true, true, true])
+  expect(repeatsAnswer(at(-1), DATA, { type: 'lesson', lesson: 2 })).toBe(false)
 })

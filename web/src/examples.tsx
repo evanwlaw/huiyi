@@ -5,8 +5,9 @@ import { RubyWord } from './components.tsx'
 import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { composing } from './keys.ts'
+import { linkedReading } from './model/lookup.ts'
 import type { AppData, Lesson, LessonWord } from './model/types.ts'
-import { rememberPreviews } from './previewExposure.ts'
+import { rememberExamples } from './previewExposure.ts'
 import { href } from './route.ts'
 
 export function exampleDefinitions(word: LessonWord): string[] {
@@ -23,7 +24,7 @@ export function Examples({ lesson, data }: { lesson: Lesson; data: AppData }) {
   const groups = lesson.say_it_in.filter((group) => group.words.length)
   useLayoutEffect(() => {
     const words = lesson.say_it_in.flatMap((group) => group.words.map((name) => data.words.get(name)))
-    rememberPreviews(words.filter((word) => word !== undefined))
+    rememberExamples(data, words.filter((word) => word !== undefined))
   }, [lesson, data])
   const [preview, setPreview] = useState<Preview | null>(null)
   useLayoutEffect(() => {
@@ -120,10 +121,10 @@ function MiniEntry({ word, data, onDismiss }: { word: LessonWord; data: AppData;
   const characters = Array.from(word.simplified)
   useLayoutEffect(() => {
     const element = dialog.current!
-    rememberPreviews([word])
+    rememberExamples(data, [word])
     element.showModal()
     return () => element.close()
-  }, [word])
+  }, [data, word])
   return (
     <dialog className="mini-entry" aria-labelledby="mini-title" ref={dialog}
       onCancel={(event) => { event.preventDefault(); onDismiss() }}
@@ -146,7 +147,8 @@ function MiniEntry({ word, data, onDismiss }: { word: LessonWord; data: AppData;
             <h3 className="support-label">{t('word.characters')}</h3>
             <div className="mini-characters">
               {characters.map((character, index) => {
-                const reading = data.characters.get(character)?.readings.find((item) => item.pinyin === word.character_readings[index])
+                const linked = linkedReading(word, index, data)
+                const reading = data.characters.get(character)?.readings.find(item => item.pinyin === linked)
                 return <RubyWord key={index} word={character} display={reading?.display ?? word.display.split(' ')[index]} />
               })}
             </div>

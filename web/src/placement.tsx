@@ -284,7 +284,7 @@ function CheckQuestion({
   const record = data.lessonsByNumber.get(lesson)!
   const word = data.words.get(record.word)!
   const options = useMemo(() => optionsFor(data, seed, lesson), [lesson, data, seed])
-  useLayoutEffect(() => rememberCheck(word, seed), [word, seed])
+  useLayoutEffect(() => rememberCheck(data, word, seed), [data, word, seed])
   useAssessmentGuard({ withhold: hanSet(word.simplified) })
   return (
     <article className="card" data-testid="placement-check" data-family={cardFamily('quick-check')}>

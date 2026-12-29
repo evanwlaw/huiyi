@@ -27,7 +27,7 @@ export function PlacementResults({ data, draft, sweep, placed, results, revised,
   const practice = checked.filter(id => !results.get(id))
   const correct = checked.filter(id => results.get(id))
   const word = (id: number) => data.words.get(data.lessonsByNumber.get(id)!.word)!
-  const row = (id: number) => <AnswerRow key={id} word={word(id)} answer={draft.answers[id]} />
+  const row = (id: number) => <AnswerRow key={id} data={data} word={word(id)} answer={draft.answers[id]} />
   const action = !selected && sweep.shown.length ? { label: 'placement.edit', run: onEdit } as const
     : placed.length ? { label: 'placement.place', run: () => onPlace(placed) } as const
     : { label: paused === 'review' ? 'home.resumeReview' : paused ? 'home.resume' : 'home.start', run: onPractice } as const
@@ -76,11 +76,11 @@ export function PlacementResults({ data, draft, sweep, placed, results, revised,
   )
 }
 
-function AnswerRow({ word, answer }: { word: LessonWord; answer: Draft['answers'][number] }) {
+function AnswerRow({ data, word, answer }: { data: AppData; word: LessonWord; answer: Draft['answers'][number] }) {
   const { t, s } = useText()
   // Only mounted for visible rows. A revisit can refresh the exposure
   // window even after the original diagnostic prompt has expired.
-  useLayoutEffect(() => rememberCheck(word, 'result'), [word])
+  useLayoutEffect(() => rememberCheck(data, word, 'result'), [data, word])
   const changed = answer.first !== answer.selected
   const corrected = changed && answer.selected === word.display
   const wrong = (value: string, first: boolean) => (

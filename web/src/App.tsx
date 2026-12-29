@@ -1,5 +1,5 @@
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { clearPreviews, includePreviews } from './previewExposure.ts'
+import { clearPreviews, continuePreviews, evidenceGap, includePreviews, previewHistory, rememberReveal, setPreviewHistory } from './previewExposure.ts'
 import { ChoiceCard, IntroductionCard, LessonCard, MeaningCard, ReadCard } from './cards.tsx'
 import { USE_NEW_STORAGE } from './config.ts'
 import { choiceQuestion } from './model/choices.ts'
@@ -8,6 +8,7 @@ import { GuardContext, mergeGuards, NO_GUARD, TextContext, useText, type Guard }
 import { Icon } from './icons.tsx'
 import { OtherTab, SaveError, SessionHeader } from './components.tsx'
 import { downloadText } from './download.ts'
+import { Breakdown } from './breakdown.tsx'
 import { Home, type Tally, type Notice } from './home.tsx'
 import { usePreferences } from './prefs.ts'
 import { SettingsPage } from './settings.tsx'
@@ -23,6 +24,8 @@ import {
   asksVocabulary,
   DEFAULT_SETTINGS,
   isPrimedAttempt,
+  previewedAnswer,
+  repeatsAnswer,
   sessionProgress,
   startSession,
   withoutRevealed,
@@ -123,11 +126,10 @@ export default function App() {
     let historyKey: string | null = null
     try { historyKey = sessionStorage.getItem('huiyi.preview-history') } catch { /* tab storage blocked */ }
     const saving = openJournal(opened, (next) => {
+      // Always: a reloaded tab must find the cues of the history it reopens.
+      if (next.historyKey) setPreviewHistory(next.historyKey)
       if (next.historyKey && historyKey !== next.historyKey) {
-        if (historyKey !== null) {
-          clearDraft()
-          clearPreviews()
-        }
+        if (historyKey !== null) clearDraft()
         historyKey = next.historyKey
         try { sessionStorage.setItem('huiyi.preview-history', historyKey) } catch { /* compare in memory */ }
       }
@@ -214,7 +216,7 @@ export default function App() {
       changeScheme: controls => setPreferences({ controls }), helpOpen, setHelpOpen,
     }}>
       <CharacterShortcuts.Provider value={preferences.shortcuts === 'on'}>
-        <SearchQuery.Provider value={{ query, remember }}>
+        <SearchQuery.Provider value={{ query, remember, from: route.page === 'word' || route.page === 'character' ? route.from : undefined }}>
           <GuardContext.Provider value={setGuard}>
             <TextContext.Provider value={{ language: preferences.language, ...activeGuard }}>
               <Shell route={route} preferences={preferences} onPreferences={setPreferences} session={layout.session} top={layout.top}>
@@ -257,7 +259,9 @@ export default function App() {
   }
 
   const answer = (item: Item, newEvents: UnstampedEvent[], result: Grade | 'lesson') => {
-    const recorded = record(newEvents)
+    // A correct choice or meaning supplied by a preview completes this
+    // prompt without writing a grade. Its original review stays due.
+    const recorded = newEvents.length ? record(newEvents) : journal
     if (!recorded) return
     const { state: nextState, log } = replay!(journalEvents(recorded), recorded.mode)
     const exposure = exposureAt(log, Date.now())
@@ -335,6 +339,7 @@ export default function App() {
         : item.type === 'choose'
           ? `choose-${item.character}-${item.pinyin}-${tally.cards}`
           : `${item.type}-${item.word}-${tally.cards}`
+    const checkPreview = () => !repeatsAnswer(state, data, item) && (evidenceGap(Date.now()) || previewedAnswer(item, data, includePreviews({ words: new Set(), readings: new Set() }, Date.now())))
     const onDone = (newEvents: UnstampedEvent[], result: Grade | 'lesson') => answer(item, newEvents, result)
     practice = (
       <SessionPage key={key} saveError={saveError} onRetry={retrySave} onEnd={endSession}>
@@ -345,20 +350,22 @@ export default function App() {
             lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, practiceState, data)}
             data={data}
             onDone={onDone}
-            checkPrimed={word => isExposed(word, includePreviews({ words: new Set(), readings: new Set() }, Date.now(), 'checks-only'))}
+            checkPrimed={word => evidenceGap(Date.now()) || isExposed(word, includePreviews({ words: new Set(), readings: new Set() }, Date.now(), 'lesson'))}
+            onReveal={() => rememberReveal(data, { word: data.words.get(data.lessonsByNumber.get(item.lesson)!.word)!, shows: 'reading' })}
           />
         ) : item.type === 'read' ? (
           <ReadCard
             word={data.words.get(item.word)!}
             first={item.first}
-            checkPrimed={() => isPrimedAttempt(state, item, data, exposureAt(replayed.log, Date.now()))}
+            checkPrimed={() => isPrimedAttempt(state, item, data, exposureAt(replayed.log, Date.now())) || (evidenceGap(Date.now()) && !repeatsAnswer(state, data, item))}
+            onReveal={() => rememberReveal(data, { word: data.words.get(item.word)!, shows: 'reading' })}
             askVocabulary={asksVocabulary(state, data, item)}
             onDone={onDone}
           />
         ) : item.type === 'choose' ? (
-          <ChoiceCard makeQuestion={() => choiceQuestion(practiceState, data, item.character, item.pinyin)} onDone={onDone} />
+          <ChoiceCard checkPreview={checkPreview} onReveal={({ character, pinyin }) => rememberReveal(data, { character, pinyin })} makeQuestion={() => choiceQuestion(practiceState, data, item.character, item.pinyin)} onDone={onDone} />
         ) : (
-          <MeaningCard word={data.words.get(item.word)!} onDone={onDone} />
+          <MeaningCard checkPreview={checkPreview} onReveal={() => rememberReveal(data, { word: data.words.get(item.word)!, shows: 'meaning' })} word={data.words.get(item.word)!} onDone={onDone} />
         )}
       </SessionPage>
     )
@@ -378,7 +385,9 @@ export default function App() {
 
   if (route.page !== 'home' && route.page !== 'practice') {
     return frame(
-      route.page === 'search' ? (
+      route.page === 'progress' ? (
+        <Breakdown key={href(route)} data={data} state={state} route={route} />
+      ) : route.page === 'search' ? (
         <SearchPage data={data} redirects={redirects} query={route.query} />
       ) : route.page === 'word' ? (
         <WordPage key={route.word} data={data} state={state} word={route.word} onSkip={onSkip} />
@@ -401,10 +410,14 @@ export default function App() {
           <NotMoved problem={journal.problem ?? ''} />
         ) : (
           <ImportPage data={data} state={state} store={store} onImport={async (plan: ImportPlan, how) => {
+            const replaced = previewHistory()
             await saver.current!.importFile(plan, how)
             setNotice(null)
             clearDraft()
-            clearPreviews()
+            // Combined with progress here, it is still the same learner: answers just seen still count.
+            // Otherwise the old cues go; any already made under the new history stay.
+            if (how === 'combine' && plan.relation !== 'empty') continuePreviews(replaced)
+            else clearPreviews(replaced)
             setSession(null)
           }} />
         )
@@ -418,7 +431,7 @@ export default function App() {
           }}
           data={data}
           state={state}
-          checkPrimed={(word, seed) => isExposed(word, exposureAt(replayed.log, Date.now(), seed))}
+          checkPrimed={(word, seed) => evidenceGap(Date.now()) || isExposed(word, exposureAt(replayed.log, Date.now(), seed))}
           onPlace={(newEvents) => {
             if (!record(newEvents)) return false
             setSession(null)
@@ -448,6 +461,7 @@ export default function App() {
       onDownload={() => downloadText(store.exportText(journal.pending), 'huiyi-progress.json', 'application/json')}
       onReset={async () => {
         if (role !== 'writer' || !saver.current) return
+        const replaced = previewHistory()
         try {
           await saver.current.reset()
         } catch {
@@ -455,7 +469,7 @@ export default function App() {
           return
         }
         setNotice(null)
-        clearPreviews()
+        clearPreviews(replaced)
         clearDraft()
         setSession(null)
       }}

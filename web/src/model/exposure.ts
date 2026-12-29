@@ -20,6 +20,7 @@
 // recorded as primed (session.ts).
 
 import type { LearnerEvent } from './learner.ts'
+import { linkedReading } from './lookup.ts'
 import { wordKey } from './learner.ts'
 import { readingKey, wordReadingKeys, type AppData, type LessonWord } from './types.ts'
 
@@ -30,15 +31,23 @@ export const EXPOSURE_WINDOW_MS = 30 * 60_000
 export interface Exposure {
   words: Set<string>
   readings: Set<string>
+  // Direct previews only. Routine practice does not hold these reviews.
+  choices?: Set<string>
+  meanings?: Set<string>
 }
 
 export const NO_EXPOSURE: Exposure = { words: new Set(), readings: new Set() }
 
 /** An exposure and words in; the exposure with those words and their character readings added (in place). */
-export function addWords(exposure: Exposure, words: LessonWord[]): Exposure {
+export function addWords(exposure: Exposure, data: AppData, words: LessonWord[]): Exposure {
   for (const word of words) {
     exposure.words.add(wordKey(word.simplified, word.pinyin))
-    for (const key of wordReadingKeys(word)) exposure.readings.add(key)
+    // A positional key can be a guess about a neutral syllable. Infer
+    // only the same character links we can show in the dictionary.
+    Array.from(word.simplified).forEach((character, index) => {
+      const reading = linkedReading(word, index, data)
+      if (reading) exposure.readings.add(readingKey(character, reading))
+    })
   }
   return exposure
 }
@@ -62,21 +71,21 @@ export function shownBy(event: LearnerEvent, data: AppData): Exposure {
       current(data, event.word, event.pinyin),
       ...(lesson?.say_it_in.flatMap((group) => group.words.map((word) => data.words.get(word))) ?? []),
     ].filter((word) => word !== undefined)
-    addWords(exposure, words)
+    addWords(exposure, data, words)
     for (const reading of event.readings) exposure.readings.add(reading)
   } else if (event.kind === 'introduction') {
     // Every example it may have shown: which were skipped at the time does not matter.
     const groups = data.lessonsByNumber.get(event.lesson ?? 0)?.say_it_in ?? []
-    addWords(exposure, groups.filter((group) => event.readings.includes(readingKey(group.character, group.pinyin))).flatMap((group) => group.words.flatMap((word) => data.words.get(word) ?? [])))
+    addWords(exposure, data, groups.filter((group) => event.readings.includes(readingKey(group.character, group.pinyin))).flatMap((group) => group.words.flatMap((word) => data.words.get(word) ?? [])))
     for (const reading of event.readings) exposure.readings.add(reading)
   } else if (event.kind === 'review') {
     if (event.card === 'choose') {
       exposure.readings.add(readingKey(event.word, event.pinyin))
       const context = event.context === undefined ? undefined : data.words.get(event.context)
-      if (context) addWords(exposure, [context])
+      if (context) addWords(exposure, data, [context])
     } else {
       const word = current(data, event.word, event.pinyin)
-      if (word) addWords(exposure, [word])
+      if (word) addWords(exposure, data, [word])
     }
   }
   return exposure
