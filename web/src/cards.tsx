@@ -9,7 +9,7 @@
 // pinyin cannot give the answer away (i18n.tsx, useAssessmentGuard).
 
 import { KeyboardContext } from './keys.ts'
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Answer, answerSyllables, CardHeader, cardFamily, Choices, Entries, Hanzi, NewWordToggle, ReadingContext, RubyWord, SOUND_MATCH, WordHanzi, type CardKind, type Choice } from './components.tsx'
 import { Examples } from './examples.tsx'
 import { Icon } from './icons.tsx'
@@ -63,12 +63,13 @@ function vocabEvent(word: LessonWord, isNew: boolean): UnstampedEvent {
  * learner reads the word aloud and shows the answer, then says whether they
  * were right; or they say "Not yet" and just see it.
  */
-export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal }: {
+export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal, familiarity }: {
   lesson: Lesson
   data: AppData
   onDone: Emit
   checkPrimed: (word: LessonWord) => boolean
   onReveal: () => void
+  familiarity?: (lesson: Lesson) => ReactNode
 }) {
   const { t } = useText()
   const [step, setStep] = useState<'ask' | 'attempted' | 'assisted' | 'not_yet'>('ask')
@@ -136,6 +137,7 @@ export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal }: {
           ) : (
             <Choices choices={[{ id: 'continue', label: t('lesson.continue'), onClick: () => finish('not_yet'), tone: 'primary', primary: true }]} />
           )}
+          {familiarity?.(lesson)}
           <Entries word={word} />
         </>
       )}

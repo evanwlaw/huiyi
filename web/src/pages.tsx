@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, createContext, useContext, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, createContext, Fragment, useContext, type ReactNode } from 'react'
 import { useReady } from './careful.ts'
-import { observeAnswers, rememberCharacter, rememberPreviews } from './previewExposure.ts'
+import { observeAnswers, rememberCharacter, rememberPreviews, rememberReadings, rememberReveal } from './previewExposure.ts'
 import { ShortcutList } from './keyboard.tsx'
-import { Answer, answerSyllables, Entries, Hanzi, RubyWord, SOUND_MATCH, WordHanzi } from './components.tsx'
+import { Answer, answerSyllables, Definitions, entryGroups, ReadingContext, RubyWord, SOUND_MATCH, WordHanzi } from './components.tsx'
 import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { ESCAPE, useShortcut } from './keys.ts'
@@ -11,7 +11,8 @@ import { wordKey, type LearnerState } from './model/learner.ts'
 import { linkedReading, wordLessons, wordsByReading, wordStatus } from './model/lookup.ts'
 import { search, type Reason } from './model/search.ts'
 import { isSkipped, skippedWords } from './model/skips.ts'
-import type { AppData, LessonWord } from './model/types.ts'
+import { readingKey, type AppData, type CharacterReading, type LessonCharacter, type LessonWord } from './model/types.ts'
+import { editorialGloss, glossReferences, pinyinIn, plainDefinition, readableDefinition, type Reference } from './references.ts'
 import { href, navigate, type DictionaryOrigin } from './route.ts'
 
 /** A page in the workspace, with a title and Esc for home; `back` adds a link up (word and character pages to Search). */
@@ -51,10 +52,11 @@ function WordLink({ word, children }: { word: string; children?: ReactNode }) {
   )
 }
 
-function CharacterLink({ character }: { character: string }) {
+/** `reading`: the reading the character has where it is shown, which its entry then puts first. */
+function CharacterLink({ character, reading }: { character: string; reading?: string }) {
   const { from } = useContext(SearchQuery)
   return (
-    <a href={href({ page: 'character', character, from })} lang="zh-CN" className="hanzi-link">
+    <a href={href({ page: 'character', character, reading, from })} lang="zh-CN" className="hanzi-link">
       {character}
     </a>
   )
@@ -90,7 +92,8 @@ export function SearchPage({ data, redirects, query }: { data: AppData; redirect
       disconnect?.()
     }
   }, [results, data])
-  const character = Array.from(text.trim()).length === 1 && data.characters.has(text.trim()) ? text.trim() : null
+  // A character that is also a word is the first result, and has one entry.
+  const character = Array.from(text.trim()).length === 1 && data.characters.has(text.trim()) && !data.words.has(text.trim()) ? text.trim() : null
   return (
     <Page title={t('search.title')}>
       <form
@@ -240,45 +243,145 @@ export function SkippedPage({ data, state, onSkip }: { data: AppData; state: Lea
   )
 }
 
-export function WordPage({ data, state, word: name, onSkip }: { data: AppData; state: LearnerState; word: string; onSkip: OnSkip | null }) {
+function ReadingName({ word, display }: { word: string; display: string }) {
+  return <><span lang="zh-CN">{word}</span> <span className="pinyin" lang="zh-Latn-pinyin">{display}</span></>
+}
+
+const lessonOf = (reading: CharacterReading): [MessageKey, number?] => reading.lesson ? ['word.taught', reading.lesson] : ['character.notTaught']
+
+/** Each reading by name with where it comes in the course, in the order of the page. */
+function CoursePlaces({ word, places }: { word: string; places: { display: string; place: [MessageKey, number?] }[] }) {
+  const { t } = useText()
+  return (
+    <>
+      <h2 className="support-label">{t('word.inCourse')}</h2>
+      <dl className="facts">
+        {places.map(({ display, place: [key, number] }) => (
+          <Fragment key={display}>
+            <dt><ReadingName word={word} display={display} /></dt>
+            <dd>{t(key, number ? { number } : undefined)}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </>
+  )
+}
+
+/**
+ * Below everything the dictionary says: the course. It teaches one reading as
+ * a word, so reading status and Skip are about that one, and name
+ * it again if a character's other readings (`before`, `after`) are listed too.
+ */
+function CourseWord({ data, state, word, before = [], after = [], onSkip, familiarity }: EntryProps & { word: LessonWord; before?: CharacterReading[]; after?: CharacterReading[] }) {
+  const { t } = useText()
+  const place = useMemo(() => wordLessons(data).get(word.simplified), [data, word])
+  const skipped = isSkipped(state, word)
+  const ready = useReady(skipped)
+  const listed = (reading: CharacterReading) => ({ display: reading.display, place: lessonOf(reading) })
+  return (
+    <section className="course" data-testid="course-word">
+      <CoursePlaces word={word.simplified} places={[
+        ...before.map(listed),
+        { display: word.display, place: place ? [ROLE[place.role], place.lesson] : ['word.example'] },
+        ...after.map(listed),
+      ]} />
+      {before.length + after.length > 0 && <h3><ReadingName word={word.simplified} display={word.display} /></h3>}
+      {familiarity?.(word.simplified, word.pinyin.toLowerCase())}
+      <dl className="facts">
+        <dt>{t('word.readingIt')}</dt>
+        <dd>{t(skipped ? 'status.skipped' : STATUS[wordStatus(state, word)])}</dd>
+      </dl>
+      {onSkip && (
+        <div className="skip-action">
+          <SkipButton word={word} skipped={skipped} name={`${word.simplified} ${word.display}`} ready={ready} onSkip={onSkip} />
+          {skipped ? <a href={href({ page: 'skipped' })}>{t('skipped.title')}</a> : <span className="note" id="skip-means">{t('skip.means')}</span>}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Where the definitions come from, with the way to its credit and license. */
+function DefinitionSource() {
+  const { t } = useText()
+  return <p className="note definition-source">{t('entries.source', { source: <a href={href({ page: 'sources' })}>CC-CEDICT</a> })}</p>
+}
+
+/** The definitions are on screen, and with them the pinyin of the words they name, but not what those mean. */
+function rememberDefinitions(data: AppData, { simplified, entries }: LessonWord) {
+  for (const definition of entries.flatMap((entry) => entry.definitions)) {
+    for (const { word, pinyin } of pinyinIn(definition, simplified)) {
+      const target = data.words.get(word)
+      if (target && target.pinyin.toLowerCase() === pinyin.toLowerCase()) rememberReveal(data, { word: target, shows: 'reading' })
+      const syllables = pinyin.toLowerCase().split(' ')
+      const characters = Array.from(word)
+      if (syllables.length === characters.length) rememberReadings(characters.map((character, index) => readingKey(character, syllables[index])))
+    }
+  }
+}
+
+/** `familiarity`: the reports for one lexical reading, independent of its position. */
+type EntryProps = { data: AppData; state: LearnerState; reading?: string; onSkip: OnSkip | null; familiarity?: (word: string, reading: string) => ReactNode }
+
+/** One character is one entry, whether it was opened as a word or as a character. */
+export function WordPage({ word, ...entry }: EntryProps & { word: string }) {
+  const record = Array.from(word).length === 1 ? entry.data.characters.get(word) : undefined
+  return record ? <CharacterEntry {...entry} record={record} /> : <WordEntry {...entry} word={word} />
+}
+
+function WordEntry({ data, state, word: name, onSkip, familiarity }: EntryProps & { word: string }) {
   const { t, s } = useText()
   const back = useDictionaryBack()
   const word = data.words.get(name)
-  const lessons = useMemo(() => wordLessons(data), [data])
-  const ready = useReady(word !== undefined && isSkipped(state, word))
   useEffect(() => {
-    if (word) rememberPreviews(data, [word], true)
+    if (!word) return
+    rememberPreviews(data, [word], true)
+    rememberDefinitions(data, word)
   }, [data, word])
   if (!word) {
+    const known = [...new Set(name)].filter((character) => data.characters.has(character))
     return (
       <Page title={<span lang="zh-CN">{name}</span>} back={back}>
         <p className="note">
           {t('word.missing', { name: <span lang="zh-CN">{name}</span> })}{' '}
           <a href={href({ page: 'search', query: name })}>{t('word.searchFor')}</a>
         </p>
+        {known.length > 0 && (
+          <p className="lookalikes">
+            {t('word.characters')}{' '}
+            {known.map((character) => <CharacterLink key={character} character={character} />)}
+          </p>
+        )}
       </Page>
     )
   }
-  const place = lessons.get(word.simplified)
+  const isOwn = (display: string) => display.toLowerCase() === word.display.toLowerCase()
+  const groups = entryGroups(word)
+  const own = groups.filter(({ display }) => isOwn(display)).flatMap(({ entries }) => entries)
+  const others = groups.filter(({ display }) => !isOwn(display))
   return (
     <Page back={back}>
       <article className="card word-page" data-testid="word-page">
         <h1 className="headword" lang="zh-CN" aria-label={word.simplified}>
           <WordHanzi word={word.simplified} syllables={answerSyllables(word)} />
         </h1>
+        {/* The heading's label is hanzi only and its ruby splits the reading: say the visible pinyin once, whole. */}
+        {answerSyllables(word) && <p className="visually-hidden" lang="zh-Latn-pinyin">{word.display}</p>}
         <Answer word={word} />
-        <dl className="facts">
-          <dt>{t('word.inCourse')}</dt>
-          <dd>{place ? t(ROLE[place.role], { number: place.lesson }) : t('word.example')}</dd>
-          <dt>{t('word.readingIt')}</dt>
-          <dd>{t(isSkipped(state, word) ? 'status.skipped' : STATUS[wordStatus(state, word)])}</dd>
-        </dl>
-        {onSkip && (
-          <div className="skip-action">
-            <SkipButton key={word.simplified} word={word} skipped={isSkipped(state, word)} ready={ready} onSkip={onSkip} />
-            {isSkipped(state, word) ? <a href={href({ page: 'skipped' })}>{t('skipped.title')}</a> : <span className="note" id="skip-means">{t('skip.means')}</span>}
-          </div>
+        <ReadingContext word={word} />
+        <Definitions entries={own} meaning={word.meaning} forms={[word.traditional || word.simplified]} />
+        {others.length > 0 && (
+          <section className="other-readings" data-testid="other-readings">
+            <h2 className="support-label">{t('entries.others')}</h2>
+            {others.map(({ display, entries }) => (
+              <section key={display} className="reading">
+                <h3 className="pinyin" lang="zh-Latn-pinyin">{display}</h3>
+                <Definitions entries={entries} meaning="" forms={[word.traditional || word.simplified]} />
+              </section>
+            ))}
+          </section>
         )}
+        <h2 className="support-label">{t('word.characters')}</h2>
         <ul className="word-characters" aria-label={s('word.characters')}>
           {Array.from(word.simplified).map((character, index) => {
             const linked = linkedReading(word, index, data)
@@ -290,14 +393,15 @@ export function WordPage({ data, state, word: name, onSkip }: { data: AppData; s
                 <RubyWord
                   word={character}
                   display={reading?.display ?? linked}
-                  cells={[data.characters.has(character) ? <CharacterLink character={character} /> : undefined]}
-                />{' '}
-                {reading?.meaning}
+                  cells={[data.characters.has(character) ? <CharacterLink character={character} reading={linked} /> : undefined]}
+                />
+                {reading && <span lang="en">{reading.meaning}</span>}
               </li>
             )
           })}
         </ul>
-        <Entries word={word} open />
+        {word.entries.length > 0 && <DefinitionSource />}
+        <CourseWord data={data} state={state} word={word} onSkip={onSkip} familiarity={familiarity} />
       </article>
     </Page>
   )
@@ -305,38 +409,111 @@ export function WordPage({ data, state, word: name, onSkip }: { data: AppData; s
 
 const WORDS_PER_READING = 8
 
-export function CharacterPage({ data, character }: { data: AppData; character: string }) {
+export function CharacterPage({ character, ...entry }: EntryProps & { character: string }) {
   const { t } = useText()
   const back = useDictionaryBack()
-  const record = data.characters.get(character)
-  const words = useMemo(() => wordsByReading(character, data), [character, data])
-  useEffect(() => {
-    if (record) rememberCharacter(record)
-  }, [record])
-  if (!record) {
-    return (
-      <Page title={<span lang="zh-CN">{character}</span>} back={back}>
-        <p className="note">{t('character.missing', { character: <span lang="zh-CN">{character}</span> })}</p>
-      </Page>
-    )
-  }
-  const traditional = record.traditional.filter((form) => form !== character)
+  const record = entry.data.characters.get(character)
+  if (record) return <CharacterEntry {...entry} record={record} />
   return (
-    <Page back={back}>
-      <article className="card character-page" data-testid="character-page">
-        <h1 className="headword"><Hanzi word={character} /></h1>
-        {traditional.length > 0 && (
-          <p className="traditional-line">{t('answer.traditional', { forms: <span lang="zh-TW">{traditional.join(' ')}</span> })}</p>
+    <Page title={<span lang="zh-CN">{character}</span>} back={back}>
+      <p className="note">{t('character.missing', { character: <span lang="zh-CN">{character}</span> })}</p>
+    </Page>
+  )
+}
+
+/** A word whose pinyin an entry shows without its being the subject: 道行 dào héng, 便宜 pián yi "cheap". */
+function rememberReference(data: AppData, { word, pinyin, target }: Reference) {
+  if (target) return rememberPreviews(data, [target])
+  const syllables = pinyin?.toLowerCase().split(' ')
+  if (syllables) rememberReadings(Array.from(word).map((character, index) => readingKey(character, syllables[index])))
+}
+
+/** A reading's short meaning. One that is only "used in" a word names that word's reading and meaning too. */
+function Gloss({ meaning, references }: { meaning: string; references: Reference[] | null }) {
+  const { t } = useText()
+  if (!references) return <span lang="en">{readableDefinition(meaning)}</span>
+  return t('character.usedIn', { words: references.map((reference, index) => {
+    const { word, traditional, display, target, note } = reference
+    const editorial = editorialGloss(reference)
+    const gloss = target ? target.meaning : note
+    return (
+      <span key={word}>
+        {index > 0 && ', '}
+        {target ? <WordLink word={word} /> : <span lang="zh-CN">{word}</span>}
+        {traditional && <span lang="zh-TW">/{traditional}</span>}
+        {display && <> <span className="pinyin" lang="zh-Latn-pinyin">{display}</span></>}
+        {editorial ? <> · {t(editorial)}</> : gloss && <> · <span lang="en">{gloss}</span></>}
+      </span>
+    )
+  }) })
+}
+
+/**
+ * The entry of one character, for both #/word/行 and #/character/行. The
+ * reading the learner came from is first, then the one the course teaches as a
+ * word (行 xíng), then the rest, each with all its definitions. The order is
+ * display only: status and Skip belong to the course word.
+ */
+function CharacterEntry({ data, state, record, reading: hint, onSkip, familiarity }: EntryProps & { record: LessonCharacter }) {
+  const { t } = useText()
+  const back = useDictionaryBack()
+  const character = record.simplified
+  const word = data.words.get(character)
+  const words = useMemo(() => wordsByReading(character, data), [character, data])
+  const references = useMemo(() => new Map(record.readings.map((each) => [each.pinyin, glossReferences(character, each, data)])), [character, record, data])
+  useEffect(() => {
+    if (word) {
+      rememberPreviews(data, [word], true)
+      rememberDefinitions(data, word)
+    }
+    rememberCharacter(record)
+    for (const each of references.values()) each?.forEach((reference) => rememberReference(data, reference))
+  }, [data, word, record, references])
+
+  const own = word && record.readings.find((each) => each.pinyin === word.pinyin.toLowerCase())
+  const lead = record.readings.find((each) => each.pinyin === hint) ?? own ?? record.readings[0]
+  const rank = (reading: CharacterReading) => reading === lead ? 0 : reading === own ? 1 : 2
+  const [, ...others] = [...record.readings].sort((a, b) => rank(a) - rank(b))
+  const display = (reading: CharacterReading) => reading === own ? word!.display : reading.display
+
+  /** A reading's meaning, context and definitions, then what helps to remember it. */
+  const body = (reading: CharacterReading) => {
+    const entries = word?.entries.filter((entry) => entry.pinyin.toLowerCase() === reading.pinyin) ?? []
+    // Without records the traditional forms are known for the character only.
+    const forms = reading === own ? [word!.traditional || character]
+      : word ? [...new Set(entries.map((entry) => entry.traditional || character))]
+      : reading === lead ? record.traditional.filter((form) => form !== character) : []
+    // The short meaning drops a definition's pinyin (variant of 瞭); the definition itself says it once, in full.
+    const full = references.get(reading.pinyin) ? undefined : entries.flatMap((entry) => entry.definitions).find((each) => plainDefinition(each) === reading.meaning)
+    const meaning = reading === own ? word!.meaning : full ?? reading.meaning
+    // Without this entry itself or a word the meaning already names.
+    const examples = (words.get(reading.pinyin) ?? [])
+      .filter((each) => each !== word && !references.get(reading.pinyin)?.some(({ target }) => target === each)).slice(0, WORDS_PER_READING)
+    return (
+      <>
+        {reading === own ? <><Answer word={word!} /><ReadingContext word={word!} /></> : (
+          <div className="answer">
+            <p className="meaning"><Gloss meaning={meaning} references={references.get(reading.pinyin) ?? null} /></p>
+            {forms.some((form) => form !== character) && (
+              <p className="traditional-line">{t('answer.traditional', { forms: <span lang="zh-TW">{forms.join(' ')}</span> })}</p>
+            )}
+          </div>
         )}
-        {record.readings.map((reading) => (
-          <section key={reading.pinyin} className="reading">
-            <h2>
-              <span className="pinyin" lang="zh-Latn-pinyin">{reading.display}</span>{' '}
-              <span className="reading-lesson">
-                {reading.lesson ? t('character.lesson', { number: reading.lesson }) : t('character.notTaught')}
-              </span>
-            </h2>
-            <p>{reading.meaning}</p>
+        <Definitions entries={entries} meaning={meaning} forms={forms} />
+        {word && familiarity?.(character, reading.pinyin)}
+        {(reading.sound || examples.length > 0) && (
+          <div className="reading-support">
+            {examples.length > 0 && (
+              <p className="reading-words">
+                <span className="reading-words-label">{t('character.words')}</span>{' '}
+                {examples.map((each, index) => (
+                  <span key={each.simplified}>
+                    {index > 0 && ' · '}
+                    <WordLink word={each.simplified} />
+                  </span>
+                ))}
+              </p>
+            )}
             {reading.sound && (
               <p className="note">
                 {t('clue.component', {
@@ -346,16 +523,30 @@ export function CharacterPage({ data, character }: { data: AppData; character: s
                 })}
               </p>
             )}
-            <p className="reading-words">
-              {(words.get(reading.pinyin) ?? []).slice(0, WORDS_PER_READING).map((word, index) => (
-                <span key={word.simplified}>
-                  {index > 0 && ' · '}
-                  <WordLink word={word.simplified} />
-                </span>
-              ))}
-            </p>
+          </div>
+        )}
+      </>
+    )
+  }
+  return (
+    <Page back={back}>
+      <article className="card word-page character-page" data-testid={word ? 'word-page' : 'character-page'}>
+        <h1 className="headword" lang="zh-CN" aria-label={character}>
+          <WordHanzi word={character} syllables={[display(lead)]} />
+        </h1>
+        <p className="visually-hidden" lang="zh-Latn-pinyin">{display(lead)}</p>
+        <div className="reading" data-reading-row={lead.pinyin}>{body(lead)}</div>
+        {others.length > 0 && (
+          <section className="other-readings" data-testid="other-readings">
+            <h2 className="support-label">{t('entries.others')}</h2>
+            {others.map((reading) => (
+              <section key={reading.pinyin} className="reading" data-reading-row={reading.pinyin}>
+                <h3 className="pinyin" lang="zh-Latn-pinyin">{display(reading)}</h3>
+                {body(reading)}
+              </section>
+            ))}
           </section>
-        ))}
+        )}
         {record.similar.length > 0 && (
           <p className="lookalikes">
             {t('character.looksLike')}{' '}
@@ -366,6 +557,14 @@ export function CharacterPage({ data, character }: { data: AppData; character: s
               </span>
             ))}
           </p>
+        )}
+        {word && word.entries.length > 0 && <DefinitionSource />}
+        {word && own ? (
+          <CourseWord data={data} state={state} word={word} before={lead === own ? [] : [lead]} after={others.filter((each) => each !== own)} onSkip={onSkip} />
+        ) : (
+          <section className="course">
+            <CoursePlaces word={character} places={[lead, ...others].map((each) => ({ display: each.display, place: lessonOf(each) }))} />
+          </section>
         )}
       </article>
     </Page>

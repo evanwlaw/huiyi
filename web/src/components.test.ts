@@ -1,10 +1,12 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { answerSyllables, Entries, entryGroups } from './components.tsx'
+import { answerSyllables, Definitions, Entries, entryGroups } from './components.tsx'
 import { exampleDefinitions } from './examples.tsx'
+import { emptyState } from './model/learner.ts'
 import { DATA } from './model/testing.ts'
-import type { LessonWord } from './model/types.ts'
+import type { Entry, LessonWord } from './model/types.ts'
+import { WordPage } from './pages.tsx'
 
 const word = (simplified: string): LessonWord => DATA.words.get(simplified)!
 
@@ -45,6 +47,46 @@ describe('dictionary entries', () => {
     expect(renderToStaticMarkup(createElement(Entries, { word: word('了') }))).toContain('<span class="tag" lang="zh-TW">瞭</span>')
     expect(html).not.toContain('class="tag"')
   })
+})
+
+describe('definitions on the full entry', () => {
+  const entry = { pinyin: 'fa4', display: 'fà', traditional: '髮', definitions: ['hair'], proper_name: false, is_surname: false }
+  const html = (entries: Entry[], meaning: string, forms: string[]) => renderToStaticMarkup(createElement(Definitions, { entries, meaning, forms }))
+
+  it('are open, and say only what the meaning above does not', () => {
+    expect(html([{ ...entry, definitions: ['hair', 'Taiwan pr. [fa3]'] }], 'hair', ['髮'])).toContain('<ol class="definitions" lang="en"><li>Taiwan pr. fǎ</li></ol>')
+    expect(html([entry], 'hair', ['髮'])).toBe('')
+    expect(html([], 'hair', [])).toBe('')
+  })
+
+  it('put the shown form before its variants', () => {
+    const shown = html([{ ...entry, traditional: '噹', definitions: ['ding dong'] }, { ...entry, traditional: '當', definitions: ['manage'] }], 'when', ['當'])
+    expect(shown.indexOf('manage')).toBeLessThan(shown.indexOf('噹'))
+  })
+
+  it('put names after ordinary senses', () => {
+    const shown = html([{ ...entry, definitions: ['a title'], proper_name: true }, { ...entry, definitions: ['a school'] }], 'hair', ['髮'])
+    expect(shown.indexOf('a school')).toBeLessThan(shown.indexOf('a title'))
+  })
+
+  it('keep a record together with the form or name that tells it apart', () => {
+    expect(html([entry], 'hair', ['发'])).toMatch(/髮.*<li>hair<\/li>/)
+    expect(html([{ ...entry, is_surname: true }], 'hair', ['髮'])).toMatch(/surname.*<li>hair<\/li>/)
+    // Two forms of one reading: each names its own definitions.
+    const both = html(word('了').entries.filter((each) => each.pinyin === 'liao3'), 'understand (了解), finish', ['了', '瞭'])
+    expect(both.match(/<span class="tag" lang="zh-TW">[了瞭]<\/span>/g)).toHaveLength(2)
+  })
+})
+
+it('places a supplied familiarity control once, under the word and reading it is about and outside any disclosure', () => {
+  const page = (familiarity?: (word: string, reading: string) => string) => renderToStaticMarkup(createElement(WordPage, { data: DATA, state: emptyState(), word: '了', onSkip: null, familiarity }))
+  const rendered = page((word, reading) => word === '了' && reading === 'liao3' ? 'FAMILIARITY' : '')
+  const [before, after, ...more] = rendered.split('FAMILIARITY')
+  expect(more).toEqual([])
+  expect(before.split('data-reading-row="').at(-1)).toMatch(/^liao3"/)
+  expect(rendered).not.toContain('<details')
+  expect(after).toContain('Reading it')
+  expect(page()).toBe(before + after)
 })
 
 describe('mini dictionary', () => {

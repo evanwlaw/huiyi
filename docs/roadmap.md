@@ -46,8 +46,8 @@ Use this index for assignments. Check the individual requirements under each hea
 
 **Heritage learning**
 
-- [ ] [Step 5. Evaluate Mandarin voices and add dictionary audio](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) — offline experiment complete, listening review and production open.
-- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — storage verified locally, recovery screens and learner flow open.
+- [ ] [Step 5. Evaluate Mandarin voices and add dictionary audio](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) — two voices selected for private testing, pronunciation review and production open.
+- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — storage and local report screens verified, adaptive practice open.
 - [ ] [Step 7. Assess listening and reading separately during placement](#step-7-assess-listening-and-reading-separately-during-placement)
 - [ ] [Step 8. Teach characters through familiar words](#step-8-teach-characters-through-familiar-words)
 - [ ] [Step 9. Add a dedicated practice mode for familiar words](#step-9-add-a-dedicated-practice-mode-for-familiar-words)
@@ -56,7 +56,7 @@ Use this index for assignments. Check the individual requirements under each hea
 **Dictionary and personal lessons for 1.0**
 
 - [ ] [Step 11. Expand dictionary coverage beyond lessons](#step-11-expand-dictionary-coverage-beyond-lessons) — lookup and identity prototypes verified, production open.
-- [ ] [Step 12. Simplify dictionary entries and fix the Reading underline](#step-12-simplify-dictionary-entries-and-fix-the-reading-underline)
+- [ ] [Step 12. Simplify dictionary entries and fix the Reading underline](#step-12-simplify-dictionary-entries-and-fix-the-reading-underline) — unified entries verified locally, further polish deferred.
 - [ ] [Step 13. Turn dictionary entries into personal lessons](#step-13-turn-dictionary-entries-into-personal-lessons)
 - [ ] [Step 14. Add common slang and internet vocabulary](#step-14-add-common-slang-and-internet-vocabulary)
 - [ ] [Step 15. Support both scripts in dictionary search and display](#step-15-support-both-scripts-in-dictionary-search-and-display)
@@ -400,6 +400,7 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 - [x] Tested ordinary text and [phoneme input](https://github.com/hexgrad/kokoro/blob/main/kokoro/pipeline.py) across four voices and 50 targets. Of 400 combinations, 390 were playable from 226 recordings and 164 reuses. Withheld eight for 一天 pending independent pronunciation evidence and two for 哪儿 without verified control of the rhotic ending.
 - [x] Verified offline playback, blind scoring, side-by-side replay, issue flags and score recovery in Chromium and WebKit. Measured generation time and compressed sizes and estimated pilot and library costs.
+- [x] Private playback compared two preferred Kokoro v1.1-zh voices on eight targets each. Evan wants both zm_010 and zf_001 available in Settings. The default voice, scored use and distribution remain open.
 - [ ] Have fluent listeners review senses, tones, reductions, clipping and naturalness for the words and sentences below. Report whole-item accuracy out of 50 by voice and method, withheld counts and naturalness on correct items. Resolve disputed readings before recommending a voice.
 
 | Listen for | Examples |
@@ -429,22 +430,27 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 ## Step 6. Adapt practice to words learners understand by sound
 
-**Partial · storage verified on `wave2-familiarity`.** The app does not yet collect reports or accept report imports.
+**Partial · Wave 3 local candidate.** The provisional app budget is 200 KiB. Gzipped JS and CSS total 164,110 bytes in the ordinary build and 164,124 in the private preview. The local preview offers nine verified sense mappings for testing. The ordinary build has no bundled sense pack. Independent Chromium and WebKit checks on the combined preview confirmed that correcting and undoing a report for 行 *háng* leaves *xíng* unanswered and creates no grade.
+
+- [x] Both dictionary URLs offer separate reports for 行 *háng* and *xíng* when the local pack is enabled. The four direct and contextual paths passed in Chromium and iPhone WebKit. Reporting “line of business” kept “to walk” unanswered and added no learning event.
 
 - [x] The familiarity prototype passed 38 checks on each of the baseline and adapted Step 4 models. All 12 comparisons across three simulated histories (5,146 events) preserved original grades, dates, queues and evidence. Two learners who missed 尴尬 received different study prompts with identical review dates.
 - [x] The adapted prototype reused Step 4 exposure rules across 6,780 word and single-character pairs. The old helper held 19 additional pairs. Keep 头发 separate from 发 *fā* while 发展 still exposes it.
 - [x] [Separate familiarity storage](learning-design.md#spoken-familiarity-storage) preserves grade replay. Tests cover corrections, concurrent reports, undo, recovery and distinct-grade imports in both orders. All 12 stale-writer cases passed after the reconnect fix. The final local run passed 396 unit, 205 Chromium, 266 WebKit and 295 storage checks with one expected WebKit skip. The app used 153,417 of 153,600 gzip bytes.
-- [ ] Before enabling reports, show recovery and loss warnings, handle pending and orphaned downloads, and verify the learner can recover each queue independently. Check older-client export limits and physical devices.
+- [x] Show recovery and loss warnings, handle pending and orphaned downloads, and verify that discarding one queue preserves the other. Both engines passed the discard, Reset and Import checks.
+- [ ] Check older-client export limits with learners and verify recovery on physical devices before release.
 
 - [x] `cards.tsx` already has lesson recognition, reading self-grades, a new-word toggle and meaning review. 尴尬 is anchor 1226 (`gan1 ga4`). Test both a lesson and a later read.
 - [ ] **Conflict** — “Not yet” already shows the answer and ordinary self-grading follows reveal. Add a pre-meaning help or “can't read” branch. Capture the original attempt before playback and avoid awarding an independent success from the assisted response. Do not require learners to claim they understood before they can see the answer.
 - [ ] Preserve the [Step 3 event log](#3a-event-model-and-deterministic-replay) and Step 4 lesson guards when adding reports. Capture the intended sense and assistance at reveal. Skip and playback failure must preserve prior reports. Keep missing evidence unknown.
 - [x] **Approved familiarity policy.** Voluntary, correctable reports from dictionary entries and lessons stay separate from vocabulary knowledge, listening scores and reading mastery.
-- [ ] Add both entry points. Distinguish the intended Mandarin sense from a related home-language expression. Keep a text-only route and a way to report an unfamiliar pronunciation.
+- [x] Offer a text-only familiarity prompt for a mapped sense in the dictionary and after lesson reveal. The private pack links two exact lessons, 尴尬 and 银行.
+- [ ] Verify with learners that the wording distinguishes the Mandarin sense from a related home-language expression. Provide a way to report an unfamiliar pronunciation.
+- [ ] Check the existing practice card’s Dictionary panel for exposure to pinyin in definitions, including 个 in 银行. Test timing before and after reveal and keep unrelated readings independent.
 
 - [ ] After an unsuccessful unaided reading attempt, offer audio before showing the meaning. Ask “Did you already know this word when you heard it?” only when the answer adds information.
 
-- [ ] Offer “I use it,” “I understand it,” “Sounds familiar,” “New to me,” and Skip. Let learners correct their answer later. Avoid asking again on every review.
+- [x] Offer “I use it,” “I understand it,” “Sounds familiar,” “New to me,” and Skip for mapped senses in the local preview. Learners can correct or undo a report without changing grades.
 - [ ] Verify in the learner flow that without an earlier report, skip, unavailable audio or an old save leaves familiarity unknown. “Sounds familiar” alone does not establish comprehension.
 - [ ] For “I use it” or “I understand it,” focus on linking the sound to the written word. For tentative or new vocabulary, include a short meaning and example. Preserve ordinary practice when unknown.
 - [ ] Keep the distinction between a learner's report and a scored listening exercise. A correct reading does not automatically prove comprehension.
@@ -531,7 +537,7 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 - [x] The local trial added 500 compounds in an optional 25,386-byte gzipped file. 帖子, 贴子 and `tie3zi5` reach the same outside-course entry. English search found 帖子 last among 17 results for “post”. No new practice targets were created.
 - [x] The proposed versioned identity contract passed 73 cases with the Step 6 prototype. Ten reviewed sense bindings cover nine course uses and one optional use. Rewording a definition preserves identity. A redirect alone grants no familiarity.
-- [x] The isolated Step 11 resolver in `web/src/model/dictionaryIdentity.ts` passed 49 unit tests, 73 published cases and 296,564 comparisons with the prototype. Only an active sense yields a report target. A malformed retired reading fails validation. The app does not load the resolver or registry.
+- [x] The isolated Step 11 resolver in `web/src/model/dictionaryIdentity.ts` passed 49 unit tests, 73 published cases and 296,564 comparisons with the prototype. Only an active sense yields a report target. A malformed retired reading fails validation. The optional local familiarity pack uses the resolver with a matching registry and catalog snapshot. The ordinary build ships no registry.
 - [ ] Review the mappings with fluent speakers and approve them for production. Validate the registry and catalog snapshot together before use. Verify aliases, retired senses, missing packs and legacy references against the integrated code. Keep ambiguous matches unresolved.
 
 - [x] `search.ts` handles simplified, redirects, traditional matches, tone-number pinyin, folded diacritics and English short meanings. It scans records, ranks, deduplicates by simplified spelling and limits results to 50. It does not index every gloss and alternate pronunciation. `lookup.ts` (`wordLessons`) returns a single anchor or unlock role. Example occurrences can span multiple lessons, as with 男朋友.
@@ -551,18 +557,20 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 ## Step 12. Simplify dictionary entries and fix the Reading underline
 
-**Partial · preserve existing previews, answers and character links.**
+**Partial · Wave 3 local candidate.** Local checks passed 423 unit tests, 289 ordinary Chromium checks, 350 ordinary WebKit checks and 295 storage checks with one expected skip. With the private pack, 326 Chromium checks passed. WebKit passed 386 with one timing failure comparing entries before and after the pack loaded. After waiting for both prompts, that test passed 10 times per engine per build. The complete enabled WebKit suite was not repeated after the test change.
+
+- [x] Keep both dictionary URLs. Group visible definitions by reading, with *háng* first from 银行 and *xíng* first from 行动. Skip and reading status stay with the course reading.
 
 - [x] `023fd76` added grouped readings and example previews. `examples.tsx` selects matching pinyin with fallback. `pages.tsx` renders headword, answer, course role, reading status, tappable characters and open `Entries`. `components.tsx` shares dictionary controls across contexts. `wordStatus` only describes reading. No reviewed sense-level POS field or translated sentence corpus exists. Name flags and gloss annotations are insufficient.
-- [ ] **Reported issue to reproduce** — 我国 is unlocked by lesson 54 中国. Inspect wrapping on the reported Reading surface before choosing a fix. Compare `.example`, `.hanzi-link` and `.reading-words a` in `web/src/styles.css`. A border on a padded or minimum-width control can exceed the glyph. Keep the touch area while drawing the mark on the glyph. The symptom and its cause remain unconfirmed.
+- [x] Reproduced oversized underlines on 我国 character links and the lesson 3 example. Moved the line from the padded touch area to the text. Check the original reported surface separately.
 - [ ] Gate the extended entry on available data. Reuse current context cues for ambiguous readings without treating them as a reviewed example corpus. Keep other pronunciations discoverable. This UI work can begin on existing entries.
 
-- [ ] Remove the redundant Dictionary label and E keycap inside the full dictionary. Scope the shortcut to the appropriate context and test it with shortcuts disabled.
+- [x] Remove the redundant Dictionary label and E keycap inside the full dictionary. Scope the shortcut to the appropriate context and test it with shortcuts disabled.
 - [x] In practice, `.entries-action` already groups the label and E keycap separately from `.entries-also`. Preserve the compact preview and reserve detail for the full entry.
 
 - [ ] Show the headword, alternate script when available, pinyin, audio when available, part of speech per sense, and a concise meaning first. For individual characters, show grammatical roles only when supported. Omit missing fields.
 - [ ] Follow with a natural example, learner status, and the most useful practice action. Make individual characters tappable. Show related words and lesson links when available.
-- [ ] Keep etymology, detailed frequency, secondary pronunciations, stroke order, and other reference material expandable. Keep the current sense's pronunciation visible.
+- [ ] Keep optional reference material such as etymology, detailed frequency and stroke order expandable when available. Keep all pronunciations and definitions visible.
 - [ ] In Reading, reproduce the underline issue with 我国 (wǒguó). Keep the mark close to its own hanzi and no wider than that character. It must remain clear which row it belongs to when text wraps.
 
 ### Example full entry

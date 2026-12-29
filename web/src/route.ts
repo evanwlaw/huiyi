@@ -1,5 +1,5 @@
 // Pages by the URL's hash, so the app stays a set of static files:
-// #/ home, #/progress/wordsIntroduced, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行, #/about, #/sources,
+// #/ home, #/progress/wordsIntroduced, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行?as=hang2, #/about, #/sources,
 // #/placement, #/skipped, #/import, #/settings.
 
 import { useEffect, useState } from 'react'
@@ -28,8 +28,9 @@ export type Route =
   | { page: 'home' }
   | { page: 'practice' }
   | { page: 'search'; query: string }
-  | { page: 'word'; word: string; from?: DictionaryOrigin }
-  | { page: 'character'; character: string; from?: DictionaryOrigin }
+  /** `reading`: the character reading the learner came from, shown first. Only its form is checked here. */
+  | { page: 'word'; word: string; reading?: string; from?: DictionaryOrigin }
+  | { page: 'character'; character: string; reading?: string; from?: DictionaryOrigin }
   | { page: 'about' }
   | { page: 'sources' }
   | { page: 'placement' }
@@ -50,7 +51,9 @@ export function parseRoute(hash: string): Route {
     try {
       const value = decodeURIComponent(rest.join('/'))
       const from: DictionaryOrigin | undefined = params.get('from') === 'skipped' ? { page: 'skipped' } : progressRoute(params.get('from') ?? '', params)
-      if (value) return name === 'word' ? { page: 'word', word: value, from } : { page: 'character', character: value, from }
+      const hint = params.get('as') ?? ''
+      const reading = Array.from(value).length === 1 && /^[a-zü]+[1-5]$/.test(hint) ? hint : undefined
+      if (value) return name === 'word' ? { page: 'word', word: value, reading, from } : { page: 'character', character: value, reading, from }
     } catch {
       // A malformed percent escape in a shared link should not break the app.
       return { page: 'home' }
@@ -70,6 +73,7 @@ export function href(route: Route): string {
   const source = route.page === 'word' || route.page === 'character' ? route.from : undefined
   const list = route.page === 'progress' ? route : source?.page === 'progress' ? source : undefined
   const params = new URLSearchParams()
+  if ((route.page === 'word' || route.page === 'character') && route.reading) params.set('as', route.reading)
   if (source) params.set('from', source.page === 'skipped' ? 'skipped' : source.topic)
   if (list?.part && list.part > 1) params.set('part', String(list.part))
   if (list?.reading) params.set('reading', list.reading)

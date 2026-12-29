@@ -1015,7 +1015,7 @@ for (const lookup of ['search', 'character', 'after reveal']) {
     const page = await open(browser, { width: 1024, storage: firstRead,
       hash: lookup === 'character' ? '#/character/个' : '' })
     if (lookup === 'character') {
-      await expect(page.locator('.reading h2 .pinyin').first()).toHaveText('gè')
+      await expect(page.locator('.character-page .word-ruby rt')).toHaveText('gè')
       await page.locator('.masthead .brand').click()
     }
     await page.locator('.cta').click()

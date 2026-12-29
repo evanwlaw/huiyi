@@ -369,9 +369,11 @@ tracks pronunciations shown outside graded cards, even without a submission.
   the word and its supported character readings. Refresh the timestamp on
   leaving view, navigating away or restoring a visible word. Associated
   words give their meanings without further pronunciation.
-- A full word page also exposes the dictionary’s alternative readings.
-- A character page exposes its readings and the readings of its sound
-  components. Links that show only Hanzi leave the linked words unprimed.
+- A full entry also exposes the dictionary’s alternative readings, and the
+  pinyin its definitions give for other words, but not those words' meanings.
+- A character's entry exposes its readings, the sound components and the
+  “used in” words it shows with pinyin. Links that show only Hanzi leave the
+  linked words unprimed.
 
 Seeing 头发 (*tóu fa*) exposes that word and 头 *tóu*. It leaves a due
 发 *fā* review available. Seeing 发展 (*fā zhǎn*) holds that review.
@@ -430,12 +432,15 @@ are treated the same way.
 **Reset and import.** Cues never cross from one learner history to another. A
 reset, a replacing import and an import into empty progress leave the old cues
 unreadable in every tab, and the tab that did it deletes them. A cue already
-made under the new history is never erased by that cleanup. The one exception
-is a successful **Combine both** or **Add** into existing progress. It is still
-the same learner, so an answer shown a minute earlier still counts. The app
-writes a link from the new history key to the previous one, and every tab then
-also reads the previous key's cues with their original times. The link expires
-like a cue. Cues are never read from a file.
+made under the new history is never erased by that cleanup. A successful
+**Combine both** or **Add** into existing progress keeps cues for the same
+learner. In an empty browser, **Import** also keeps cues when the combined file
+contains only spoken familiarity reports and its learning event stream is empty.
+A file with learning events follows the regular rules even if it has zero graded
+answers. Explicit Replace still clears the old cues. When cues continue, the app
+writes a link from the new history key to the previous one. Every tab can then
+read the previous key's cues with their original times, including after reload.
+The link expires like a cue. Cues are never read from a file.
 
 **Limits.** The app cannot count an answer it has no record of:
 
@@ -614,7 +619,8 @@ so an answer cannot follow a reset into a different history.
 Grade-only backups retain schema 1. Backups with reports use schema 2.
 Older clients cannot read these files and omit reports from their own
 exports. The model can isolate invalid reports while retaining valid
-grades. The app keeps report imports disabled pending recovery controls.
+grades. The IndexedDB version supports report imports with recovery and loss warnings.
+Creating a report requires a verified sense in the optional local pack.
 A draft from another history needs a separate download.
 
 ### Downloads and imports
@@ -651,7 +657,8 @@ permanent numbering. An explicit predecessor does not excuse a sequence gap.
 
 After any reset or import each tab clears its placement draft and selection when
 it sees the new history key, including on return. Answers shown in the last 30
-minutes stop counting too, except after combining with existing progress (see
+minutes stop counting too, except after combining with existing progress or
+combining a report-only file into empty progress (see
 [Independent reading checks](#independent-reading-checks)). A merge changes the
 history key even though it keeps the writer generation. Recopying a continuing v1
 log preserves the key even though the writer generation changes.
@@ -1221,7 +1228,7 @@ the HUIYI philosophy.
 | Practice | `#/practice` | Current in-memory card. Home pauses it, End session finishes it and a reload returns home with saved answers intact. |
 | Search | `#/search?q=` | Words by characters, traditional form, a common misspelling (自已 → 自己, from the export's redirects), pinyin with or without tones (*yinhang*, *yin2hang2*) or a whole English word in the meaning |
 | Word | `#/word/银行` | The word's pinyin, meaning and entries; the lesson that teaches or unlocks it; the learner's status; each character, linked |
-| Character | `#/character/行` | Every reading with its meaning, lesson and words; sound clue; lookalikes |
+| Character | `#/character/行` | The same entry as `#/word/行`: every reading with its meaning, lesson and words; sound clue; lookalikes. `?as=hang2` puts one reading first |
 | About | `#/about` | Audience, philosophy, learning approach, progress, keyboard shortcuts and link to Sources |
 | Sources | `#/sources` | Sources, authors, usage, licenses, reference materials, build tools and distribution caveats |
 | Placement | `#/placement` | See [Placement](#placement) |

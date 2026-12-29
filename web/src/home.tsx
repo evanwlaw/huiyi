@@ -102,6 +102,8 @@ export function Home({
   onStart,
   onDownload,
   onReset,
+  savedReports,
+  resetBlocked,
 }: {
   data: AppData
   state: LearnerState
@@ -118,6 +120,8 @@ export function Home({
   onRetry: () => void
   onDownload: () => void
   onReset: () => void
+  savedReports: number
+  resetBlocked: MessageKey | null
 }) {
   const { t, s } = useText()
   // Due times and the pronunciation exposure window can pass with Home open.
@@ -290,8 +294,10 @@ export function Home({
             <button
               type="button"
               className="button danger"
+              disabled={!!resetBlocked}
+              aria-describedby={resetBlocked ? 'reset-recovery-reason' : undefined}
               onClick={() => {
-                if (window.confirm(s('tools.confirmReset'))) onReset()
+                if (window.confirm(savedReports > 0 ? s('familiarity.reset', { count: savedReports }) : s('tools.confirmReset'))) onReset()
               }}
             >
               <Icon name="reset" size={16} />
@@ -299,6 +305,8 @@ export function Home({
             </button>
           )}
         </div>
+        {resetBlocked && <p className="note" id="reset-recovery-reason">{t(resetBlocked)}</p>}
+        {savedReports > 0 && <p className="note">{t('recovery.older')}</p>}
         {problem && <p className="note" data-testid="storage-note">{t(mode === 'old' ? 'app.notMoved' : 'app.notMovedBack', { message: problem })}</p>}
       </section>
       <p className="credits">

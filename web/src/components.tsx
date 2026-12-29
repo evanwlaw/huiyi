@@ -13,6 +13,7 @@ import { Icon } from './icons.tsx'
 import type { MessageKey } from './messages.ts'
 import type { Role } from './model/journal.ts'
 import type { Entry, LessonWord, SoundMatch } from './model/types.ts'
+import { furtherEntries, readableDefinition } from './references.ts'
 
 /** A word in large characters; characters listed in `highlight` are marked as new. */
 export function Hanzi({ word, highlight = [], size = 'large' }: { word: string; highlight?: string[]; size?: 'large' | 'small' }) {
@@ -203,13 +204,36 @@ export function entryGroups(word: LessonWord): { display: string; entries: Entry
 
 const DICTIONARY_KEY = key('E')
 
+/** One reading's records: a different traditional form or a name is tagged, each definition is on its own line. */
+function EntryRecords({ word, entries }: { word: LessonWord; entries: Entry[] }) {
+  const { t } = useText()
+  return entries.map((entry, index) => (
+    <div key={index} className="entry">
+      {((entry.traditional && entry.traditional !== word.simplified) || entry.proper_name || entry.is_surname) && (
+        <p className="entry-tags">
+          {entry.traditional && entry.traditional !== word.simplified && (
+            <span className="tag" lang="zh-TW">{entry.traditional}</span>
+          )}
+          {entry.proper_name && <span className="tag">{t('tag.name')}</span>}
+          {entry.is_surname && <span className="tag">{t('tag.surname')}</span>}
+        </p>
+      )}
+      <ol className="definitions" lang="en">
+        {entry.definitions.map((definition, number) => (
+          <li key={number}>{definition}</li>
+        ))}
+      </ol>
+    </div>
+  ))
+}
+
 /**
- * The full dictionary record, collapsed under a quiet "Dictionary" line that
- * names any other readings (also háng · héng), so the main meaning stays the
- * focus. Expanded, entries are grouped by reading, each definition on its
- * own line. Only ever on an answer side or a word page.
+ * The dictionary record on a card's answer side, collapsed under a quiet
+ * "Dictionary" line that names any other readings (also háng · héng), so the
+ * main meaning stays the focus. Expanded, entries are grouped by reading.
+ * The E key belongs to this disclosure only; the full entry is always open.
  */
-export function Entries({ word, open = false }: { word: LessonWord; open?: boolean }) {
+export function Entries({ word }: { word: LessonWord }) {
   const { t } = useText()
   const shortcuts = useContext(CharacterShortcuts)
   const details = useRef<HTMLDetailsElement>(null)
@@ -224,7 +248,7 @@ export function Entries({ word, open = false }: { word: LessonWord; open?: boole
   const groups = entryGroups(word)
   const others = groups.filter((group) => group.display.toLowerCase() !== word.display.toLowerCase()).map((group) => group.display)
   return (
-    <details ref={details} className="entries" open={open}>
+    <details ref={details} className="entries">
       <summary aria-keyshortcuts={shortcuts ? DICTIONARY_KEY.label : undefined}>
         <span className="entries-action">
           <Icon name="book" size={16} />
@@ -239,34 +263,48 @@ export function Entries({ word, open = false }: { word: LessonWord; open?: boole
         {groups.map((group) => (
           <section key={group.display} className="entry-group">
             <p className="entry-reading pinyin" lang="zh-Latn-pinyin">{group.display}</p>
-            {group.entries.map((entry, index) => (
-              <div key={index} className="entry">
-                {((entry.traditional && entry.traditional !== word.simplified) || entry.proper_name || entry.is_surname) && (
-                  <p className="entry-tags">
-                    {entry.traditional && entry.traditional !== word.simplified && (
-                      <span className="tag" lang="zh-TW">{entry.traditional}</span>
-                    )}
-                    {entry.proper_name && <span className="tag">{t('tag.name')}</span>}
-                    {entry.is_surname && <span className="tag">{t('tag.surname')}</span>}
-                  </p>
-                )}
-                <ol className="definitions" lang="en">
-                  {entry.definitions.map((definition, number) => (
-                    <li key={number}>{definition}</li>
-                  ))}
-                </ol>
-              </div>
-            ))}
+            <EntryRecords word={word} entries={group.entries} />
           </section>
         ))}
-        {/* The word page starts open, and needs no link to itself. */}
-        {!open && (
-          <a className="full-entry" href={href({ page: 'word', word: word.simplified })}>
-            {t('example.full')}<Icon name="forward" size={18} />
-          </a>
-        )}
+        <a className="full-entry" href={href({ page: 'word', word: word.simplified })}>
+          {t('example.full')}<Icon name="forward" size={18} />
+        </a>
       </div>
     </details>
+  )
+}
+
+/**
+ * What the dictionary says about one reading beyond the meaning above it, on
+ * the full entry, always open. `forms`: the traditional forms already shown
+ * with that meaning; a record with another form, or a name, is tagged.
+ */
+export function Definitions({ entries, meaning, forms }: { entries: Entry[]; meaning: string; forms: string[] }) {
+  const { t } = useText()
+  // With several forms each record says which is its own: 了 and 瞭.
+  const isOther = ({ traditional }: Entry) => traditional !== '' && (forms.length > 1 || !forms.includes(traditional))
+  const further = furtherEntries(entries, meaning, (entry) => isOther(entry) || entry.proper_name || entry.is_surname)
+  if (further.length === 0) return null
+  // 当 as 當 before its variant 噹, and the ordinary senses of 大学 before the title of the same name.
+  const rank = (entry: Entry) => entry.proper_name || entry.is_surname ? 2 : entry.traditional === forms[0] ? 0 : 1
+  further.sort((a, b) => rank(a) - rank(b))
+  return (
+    <div className="further" data-testid="definitions">
+      {further.map((entry, index) => (
+        <div key={index} className="entry">
+          {(isOther(entry) || entry.proper_name || entry.is_surname) && (
+            <p className="entry-tags">
+              {isOther(entry) && <span className="tag" lang="zh-TW">{entry.traditional}</span>}
+              {entry.proper_name && <span className="tag">{t('tag.name')}</span>}
+              {entry.is_surname && <span className="tag">{t('tag.surname')}</span>}
+            </p>
+          )}
+          <ol className="definitions" lang="en">
+            {entry.definitions.map((definition, number) => <li key={number}>{readableDefinition(definition)}</li>)}
+          </ol>
+        </div>
+      ))}
+    </div>
   )
 }
 

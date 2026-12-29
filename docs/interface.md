@@ -287,7 +287,11 @@ fill and a primary border.
 ### Example words
 
 “Also appears in” is available only after reveal. Underlined words keep
-their contextual reading and highlight the target character. Pointer hover
+their contextual reading and highlight the target character. The underline
+is drawn on the hanzi themselves, here and on linked characters in the
+dictionary, while the touch area around them stays at least 44 px. A border
+on that larger area would run past a 20 px character and, once links wrap,
+read as a rule between rows. Pointer hover
 or keyboard focus shows the lesson meaning beside the example without
 moving the card. Activate the word to open a centred, scrollable dictionary
 dialog with matching definitions and a character breakdown. Escape, the
@@ -299,9 +303,26 @@ When no definition matches, keep the curated meaning. An absent word
 record leaves plain, non-interactive Hanzi. Exposure uses the same
 [30-minute window](learning-design.md#independent-reading-checks) as practice.
 
+### Spoken familiarity and recovery
+
+On a mapped lesson, show the optional question only after reveal, below
+Continue or the reading grades and above Dictionary. A report describes
+one meaning the learner already knew by ear. Answering, correcting, undoing
+or skipping it must leave the reading grade to the learner.
+
+Keep the card still during a normal save. On failure, put recovery below
+the card so a second tap cannot land on a grading control. Offer a download
+and, when available, Try again or a confirmed discard. Keep unsaved answers
+and pending spoken reports separate. A report from another history needs
+its own download. Block Reset and Import while unsaved work needs recovery.
+
+Show report counts and warnings in the import preview. When an operation
+would discard saved reports, explain the loss and require an explicit
+acknowledgment before proceeding. See [storage and backups](learning-design.md#spoken-familiarity-storage).
+
 ### Dictionary entries
 
-The answer side shows one curated meaning prominently. The full CC-CEDICT
+**On a card.** The answer side shows one curated meaning prominently. The full CC-CEDICT
 record sits below the grade buttons, collapsed, so opening it never moves
 the buttons. The summary shows the Dictionary label and its E keycap on one
 line. Any other readings sit on a separate line below, for example
@@ -310,8 +331,75 @@ opening it. Opened, entries are grouped by reading, the word's own reading
 first, with each definition on its own numbered line and a tag for a
 different traditional form (了 *liǎo* and 瞭) or a proper name. It is a
 native `<details>` element, so it works by keyboard and screen reader
-without extra code. The dictionary only appears once an answer is shown,
-and on word pages, where it starts open. On a practice card, a “View full entry” link at the bottom opens the word’s page; the card is kept for the return.
+without extra code. It only appears once an answer is shown. A “View full
+entry” link at the bottom opens the word’s page, and the card is kept for the
+return.
+
+**Full entry (`#/word/银行`).** Everything the dictionary says is on the page
+without a tap. Nothing expands. From top to bottom:
+
+1. The word with its pinyin, the meaning, a different traditional form, and
+   the context cue when the course has one. Screen readers also get the
+   pinyin as one phrase, since the ruby splits it by character.
+2. The remaining definitions of that reading, as a compact list. A definition
+   the meaning already gives is not repeated: 银行 “bank” lists only its
+   measure words, and 尴尬 lists nothing.
+3. “Other pronunciations”, each reading under its own heading with all its
+   definitions (多少 *duō shǎo* “number; amount”).
+4. Each character as a link, with the reading and meaning it has in this
+   word. A reading the data does not support is left out: 头发 shows 发
+   without *fā*. A character's own entry lists its look-alikes here instead.
+5. The source of the definitions, linked to Sources.
+6. “In the course”: the word and reading by name, its lesson, reading status,
+   Skip or Restore and, for a multi-character word, any spoken familiarity prompt for its course reading.
+
+A record with another traditional form (当 as 噹), a name or a surname is
+tagged and comes after the ordinary senses. Missing fields are omitted. The
+page has no E key: E belongs to the card's disclosure. A word outside the
+course offers a search and links to any of its characters that the course
+teaches.
+
+**Dictionary notation.** CC-CEDICT text is shown as written except for its
+notation: `個|个[ge4]` reads 个/個 gè, `[xing4]` reads xìng, and `CL:` reads
+“measure word”. The data itself is unchanged.
+
+**One character is one entry.** `#/word/行` and `#/character/行` show the
+same page, and neither redirects to the other. Search lists a character that
+is also a word once. The readings come in this order:
+
+- **The reading the learner came from.** A character link on a word page
+  carries that word's reading, so 行 opened from 银行 has the address
+  `#/character/行?as=hang2` and starts with *háng*, also after a reload or
+  Back. The link has no `as` where the data does not support a reading (发 in
+  头发). An `as` the character does not have is ignored.
+- **The course word**, the one reading taught as a word (行 *xíng*). It is
+  first when there is no `as`.
+- **The remaining readings.**
+
+Each reading also shows up to eight course words that use it and its sound
+clue. Look-alikes follow. “In the course” lists where every reading comes, or
+“Outside the course”. When a local identity pack is enabled, each spoken
+familiarity prompt appears with its matching reading and meaning on both
+entry URLs. For 行, “line of business” belongs to háng and “to walk” to
+xíng. Only the optional prompt expands. Definitions stay visible.
+Status and Skip are about the course word only and sit under its name and reading, whichever reading leads. Order is
+display only: it changes no lesson, grade or skip. A character taught only
+inside words has no status or Skip.
+
+**“Used in” readings.** Some readings exist only inside a word: the
+dictionary says 行 *héng* is “used in 道行”. The entry adds that word's
+pinyin and meaning where the data supports them (`web/src/references.ts`).
+The pinyin comes from the character's own record, then the lesson word, then
+any other definition naming the word. It must match the character's reading
+and be the only match, otherwise only the characters are shown. Only a lesson
+word with that reading is linked. The meaning of 道行 is an editorial gloss,
+because the lesson data has no entry for it.
+
+**What counts as seen.** Opening an entry counts as seeing every reading,
+sound clue and meaning of its subject, and the pinyin written for other words
+in its definitions. 银行 names its measure word 个 *gè*, so a reading check of
+个 waits [30 minutes](learning-design.md#independent-reading-checks), but a
+meaning check does not. Words listed without pinyin do not count.
 
 ## Appearance
 
@@ -557,7 +645,7 @@ CSS backgrounds select the current theme and density with `image-set()`.
 Home loads the banner and one panel image at every width (91–97 KB at
 1x, 204–215 KB at 2x). Other pages use the panel image alone. A browser
 without `image-set()` falls back to the 1x file. These
-transfers are separate from the 150 KB JavaScript and CSS budget that `npm
+transfers are separate from the provisional 200 KiB JavaScript and CSS budget that `npm
 run size` checks.
 
 The banner stacks a 2∶1 image (up to 238 px high) above the copy in

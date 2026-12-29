@@ -41,3 +41,19 @@ it('keeps the exact progress page and reading through a dictionary visit', () =>
   for (const route of [from, { page: 'word', word: '银行', from } as const]) expect(parseRoute(href(route))).toEqual(route)
   expect(parseRoute('#/progress/unknown')).toEqual({ page: 'home' })
 })
+
+it('carries the reading a character was opened from, and drops any other hint', () => {
+  const from = { page: 'progress', topic: 'readingsIntroduced', part: 2, reading: '行|hang2' } as const
+  for (const route of [
+    { page: 'character', character: '行', reading: 'hang2' },
+    { page: 'word', word: '行', reading: 'heng2' },
+    { page: 'character', character: '绿', reading: 'lü4' },
+    { page: 'character', character: '行', reading: 'xing2', from },
+    { page: 'word', word: '行', reading: 'hang2', from: { page: 'skipped' } },
+  ] as const) expect(parseRoute(href(route))).toEqual(route)
+  expect(href({ page: 'character', character: '行', reading: 'hang2' })).toBe('#/character/%E8%A1%8C?as=hang2')
+  for (const hint of ['', 'HANG2', 'hang', 'hang6', '%3Cb%3E', 'hang2 xing2']) {
+    expect(parseRoute('#/character/行?as=' + hint)).toEqual({ page: 'character', character: '行' })
+  }
+  expect(parseRoute('#/word/银行?as=hang2')).toEqual({ page: 'word', word: '银行' })
+})

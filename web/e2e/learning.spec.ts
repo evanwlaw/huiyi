@@ -243,7 +243,8 @@ test('search leads to word and character pages, following redirects and pinyin',
   await expect(word).toContainText('Taught in lesson')
   await expect(word).toContainText('Not met yet')
   await word.getByRole('link', { name: '行' }).click()
-  const character = page.getByTestId('character-page')
+  const character = page.locator('.character-page') // the same entry as the word 行
+  await expect(character.locator('.word-ruby rt')).toHaveText('háng')
   await expect(character).toContainText('xíng')
   await expect(character).toContainText('háng')
   await expect(character.getByRole('link', { name: '银行' })).toBeVisible()
