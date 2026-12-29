@@ -56,3 +56,37 @@ describe('the v1 log', () => {
     expect(store.raw()).toBeNull()
   })
 })
+
+it('keeps the current event order when a report succeeds', async () => {
+  const { newHistory } = await import('./eventStore.ts')
+  const { numberEvents } = await import('./events.ts')
+  const storage = memoryStorage()
+  const about = newHistory([])
+  storage.setItem(KEY, JSON.stringify({ moved: about.generation, log: [] }))
+  const first = numberEvents([{ ...parse(LESSON), id: 'first' }], 'zzzz', 0)
+  const second = numberEvents([{ ...parse(READ), id: 'second' }], about.device, 0)
+  const report = { id: 'speech', author: 'local', target: { word: '不', pinyin: 'bu4', sense: 'negation' }, after: [], value: 'use' }
+  const reports = { version: 1 as const, revision: 'r1', records: [report] }
+  const open = async () => ({
+    close() {},
+    load: async () => ({ about, events: first }),
+    save: async () => second,
+    saveReports: async () => reports,
+  } as unknown as import('./eventStore.ts').EventStore)
+  const store = appStore({ data: DATA, storage: () => storage, open, supported: () => true })
+  await store.load('reader')
+  const before = await store.append([])
+  const after = await store.appendReports({ generation: about.generation, revision: undefined, history: { version: 1, records: [report] } })
+  expect(after.events).toEqual(before.events)
+  expect(after.reportContext?.history?.records).toEqual([report])
+})
+
+it('a legacy-only reset does not discard a report crash note it cannot use', async () => {
+  const storage = memoryStorage()
+  const store = localStore(() => storage)
+  await store.load('writer')
+  const pendingReports = { generation: 'new-history', history: { version: 1, records: [{ id: 'recover-me' }] } }
+  storage.setItem('huiyi.unsaved.v1', JSON.stringify({ generation: 'new-history', events: [], pendingReports }))
+  await store.reset()
+  expect(JSON.parse(storage.getItem('huiyi.unsaved.v1')!).pendingReports).toEqual(pendingReports)
+})

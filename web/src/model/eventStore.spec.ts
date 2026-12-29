@@ -376,3 +376,62 @@ for (const action of ['skip', 'restore', 'reset', 'import']) {
     expect(result).toEqual(['slow', true])
   })
 }
+
+test('report commits are idempotent, preserve grades and invalidate stale destructive plans', async ({ page }) => {
+  await tab(page)
+  const result = await page.evaluate(async () => {
+    const generation = opened.about.generation
+    const history = { version: 1, records: [
+      { id: 'first', author: 'local', target: { word: '尷尬', pinyin: 'gan1 ga4', sense: 'awkward' }, after: [], value: 'sounds' },
+    ] }
+    const batch = { generation, revision: undefined, history }
+    const old = await store.load()
+    await store.saveReports(batch)
+    const current = await store.load()
+    await store.saveReports(batch)
+    const stale = await lib.reason(store.importEvents(old, [], [], 'replace'))
+    const staleReset = await lib.reason(store.reset(generation, undefined, old))
+    await store.save([lib.answer('不是', 0)], generation)
+    const withGrade = await store.load()
+    const recopy = await store.replaceAll(withGrade, withGrade.events, null, true)
+    const afterCopy = await store.load()
+    await store.reset(recopy.generation)
+    const late = await lib.reason(store.saveReports(batch))
+    return {
+      stale, staleReset, late,
+      revision: typeof current.about.reports.revision,
+      retained: JSON.stringify(current.about.reports) === JSON.stringify(afterCopy.about.reports),
+      grades: afterCopy.events.length,
+    }
+  })
+  expect(result).toEqual({ stale: 'conflict', staleReset: 'conflict', late: 'replaced', revision: 'string', retained: true, grades: 1 })
+})
+
+test('a timed-out report transaction aborts before a retry stores its stable ID', async ({ page }) => {
+  await tab(page)
+  const after = await page.evaluate(async () => {
+    const { generation } = opened.about
+    const limited = await lib.withTimeLimit(async () => store, 50)()
+    let busy!: () => void
+    const waiting = new Promise<void>((resolve) => { busy = resolve })
+    const held = lib.raw((tx: IDBTransaction) => {
+      const until = performance.now() + 250
+      const hold = () => {
+        busy()
+        if (performance.now() < until) tx.objectStore('events').count().onsuccess = hold
+      }
+      hold()
+    })
+    await waiting
+    const batch = { generation, history: { version: 1, records: [
+      { id: 'report-1', author: 'writer', target: { word: '行', pinyin: 'xing2', sense: 'walk' }, after: [], value: 'use' },
+    ] } }
+    const status = await lib.reason(limited.saveReports(batch))
+    await held
+    const before = await store.load()
+    const one = await store.saveReports(batch)
+    const again = await store.saveReports(batch)
+    return [status, before.about.reports, one.records.length, one.revision === again.revision]
+  })
+  expect(after).toEqual(['slow', undefined, 1, true])
+})

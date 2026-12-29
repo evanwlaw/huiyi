@@ -13,14 +13,18 @@
 
 import { canonicalJson, legacyEvents, legacyLine, parseEvents, requireKnownRules, unsavedEvents, type ProgressEvent, type StampedEvent } from './events.ts'
 import { namesOf, notIn, type Saved } from './eventStore.ts'
+import { hasReportNews, inspectReports, mergeReports, readReports, readStoredReports, reportCount, type ReportHistory, type ReportWarning } from './familiarity.ts'
 import { headsOf, missingFrom, requireComplete } from './history.ts'
 import { answerIn, lacking, originalLog } from './moveProgress.ts'
 import { parseLog } from './storage.ts'
 
 const SCHEMA = 1
+const REPORT_SCHEMA = 2
 
 /** A file's history, checked. */
 export interface ProgressFile {
+  reports?: ReportHistory
+  reportWarnings?: ReportWarning[]
   names: string[]
   replaced: string[] // names of histories deleted in the browser it came from
   events: ProgressEvent[]
@@ -37,16 +41,21 @@ export class FileError extends Error {
 }
 
 /** The history, answers not saved yet and the time in; the file's text. */
-export function fileText({ about, events }: Saved, unsaved: readonly StampedEvent[], now: number): string {
+export function fileText({ about, events }: Saved, unsaved: readonly StampedEvent[], now: number, pendingReports?: ReportHistory): string {
   // A timed-out answer can appear in the reopened database while still
   // queued for retry. Keep its durable record and check overlapping IDs.
   const all = unsaved.length ? [...events, ...notIn(events, unsavedEvents(unsaved, headsOf(events)))] : events
-  return JSON.stringify({ app: 'huiyi', schema: SCHEMA, exported: new Date(now).toISOString(), names: namesOf(about), replaced: about.replaced, events: all }, null, 1)
+  const reports = mergeReports(readStoredReports(about.reports), pendingReports)
+  return backup(namesOf(about), about.replaced, all, now, reports)
 }
 
-/** Answers whose history is gone and the time in; a file with only them. */
-export const unsavedText = (unsaved: readonly StampedEvent[], now: number): string =>
-  JSON.stringify({ app: 'huiyi', schema: SCHEMA, exported: new Date(now).toISOString(), names: [], replaced: [], events: unsavedEvents(unsaved, []) }, null, 1)
+function backup(names: string[], replaced: string[], events: ProgressEvent[], now: number, reports?: ReportHistory) {
+  return JSON.stringify({ app: 'huiyi', schema: reports ? REPORT_SCHEMA : SCHEMA, exported: new Date(now).toISOString(), names, replaced, events, ...(reports && { reports }) }, null, 1)
+}
+
+/** Answers and reports whose original history is gone, for recovery. */
+export const unsavedText = (unsaved: readonly StampedEvent[], now: number, reports?: ReportHistory): string =>
+  backup([], [], unsavedEvents(unsaved, []), now, mergeReports(undefined, reports))
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === 'string')
 
@@ -59,25 +68,32 @@ function orRefuse<T>(reason: FileProblem, read: () => T): T {
   }
 }
 
-/** A file's text in; its history, of either format. Raises a FileError if anything in it cannot be used: nothing is imported in part. */
-export async function readFile(text: string): Promise<ProgressFile> {
+/** Read a backup. Grade validation is strict; report damage is returned separately. */
+export async function readFile(text: string, allowReports = true): Promise<ProgressFile> {
   const value: unknown = orRefuse('format', () => JSON.parse(text))
   let file: ProgressFile
-  const isMarker = typeof (value as { moved?: unknown } | null)?.moved === 'string'
+  const envelope = (value ?? {}) as Record<string, unknown>
+  const isMarker = typeof envelope.moved === 'string' && !('schema' in envelope) && !('reports' in envelope)
   if (Array.isArray(value) || isMarker) {
     const log = orRefuse('format', () => parseLog(isMarker ? originalLog(text)! : text))
     const line = await legacyLine(log)
     file = { names: line ? [line] : [], replaced: [], events: await legacyEvents(log) }
   } else {
-    const { app, schema, names, replaced, events } = (value ?? {}) as Record<string, unknown>
+    const { app, schema, names, replaced, events, reports } = envelope
     if (app !== 'huiyi') throw new FileError('format')
-    if (typeof schema === 'number' && schema > SCHEMA) throw new FileError('newer')
+    if (typeof schema === 'number' && schema > REPORT_SCHEMA ||
+        schema === REPORT_SCHEMA && (!allowReports || reports === undefined) ||
+        schema === SCHEMA && reports !== undefined) throw new FileError('newer')
     if (Array.isArray(events)) orRefuse('newer', () => events.forEach(requireKnownRules))
-    if (schema !== SCHEMA || !isTexts(names) || !isTexts(replaced)) throw new FileError('format')
+    if ((schema !== SCHEMA && schema !== REPORT_SCHEMA) || !isTexts(names) || !isTexts(replaced)) throw new FileError('format')
     file = { names, replaced, events: orRefuse('format', () => parseEvents(events)) }
+    if (schema === REPORT_SCHEMA) {
+      file.reports = readReports(reports)
+      file.reportWarnings = inspectReports(file.reports).warnings
+    }
     if (new Set(file.events.map((event) => event.id)).size < file.events.length) throw new FileError('format')
   }
-  if (file.events.length === 0) throw new FileError('empty')
+  if (file.events.length === 0 && !reportCount(file.reports)) throw new FileError('empty')
   orRefuse('incomplete', () => requireComplete(file.events))
   return file
 }
@@ -97,6 +113,8 @@ export interface ImportPlan {
   answers: number // in the file
   added: number // answers in the file that are not here
   onlyHere: number // answers here that are not in the file
+  reportsOnlyHere?: number // report evidence lost by Replace
+  reportWarnings?: ReportWarning[] // evidence isolated after Combine
   hasNews: boolean // anything not here: an answer, a word marked new or a skip
   canCombine: boolean // false if some answers are in both under different IDs: adding them would count them twice
   from: string // the first and last times in the file
@@ -116,18 +134,22 @@ export function planImport(saved: Saved, file: ProgressFile): ImportPlan {
   const isTwice = added.some((event) => !known.has(event.id) && unmatched.has(canonicalJson(answerIn(event))))
   const names = namesOf(saved.about)
   const shares = (some: readonly string[], others: readonly string[]) => some.some((each) => others.includes(each))
+  const hereReports = readStoredReports(saved.about.reports)
+  const combinedReports = mergeReports(file.reports, hereReports)
+  const reportsOnlyHere = reportCount(combinedReports) - reportCount(mergeReports(undefined, file.reports))
   const times = file.events.map((event) => event.at).sort()
   return {
     saved,
     file,
-    relation: here.length === 0 ? 'empty' : shares(names, file.names) ? 'same' : shares(saved.about.replaced, file.names) || shares(names, file.replaced) ? 'deleted' : 'other',
+    relation: here.length === 0 && !reportCount(hereReports) ? 'empty' : shares(names, file.names) ? 'same' : shares(saved.about.replaced, file.names) || shares(names, file.replaced) ? 'deleted' : 'other',
     answers: file.events.filter(isAnswer).length,
     added: news.filter(isAnswer).length,
     onlyHere: lacking(here, file.events).filter(isAnswer).length,
-    hasNews: news.length > 0,
+    hasNews: news.length > 0 || hasReportNews(hereReports, file.reports),
+    ...(combinedReports && { reportsOnlyHere, reportWarnings: inspectReports(combinedReports).warnings }),
     canCombine: !isTwice && isWhole(here, added),
-    from: times[0],
-    until: times.at(-1)!,
+    from: times[0] ?? '',
+    until: times.at(-1) ?? '',
   }
 }
 

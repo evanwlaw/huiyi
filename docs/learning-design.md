@@ -599,6 +599,24 @@ files need the database.
   NEW` (in `web/`) replays a learner who did every lesson of an earlier
   export. Against the pre-correction export, all 1,646 lessons replay without repeats and every due choice can be shown.
 
+### Spoken familiarity storage
+
+The model keeps voluntary reports in a separate section of the existing
+IndexedDB `about` record. They never enter grade replay. A report preserves
+the spelling, numbered reading and sense. Only an active mapping can
+supply familiarity. Concurrent answers that disagree leave the result
+unknown until a correction covers both. A skipped question adds no report.
+
+Pending reports use `huiyi.unsaved-reports.v1`. Discarding one queue leaves
+the other intact. A refused reconnect preserves the writer’s old snapshot
+so an answer cannot follow a reset into a different history.
+
+Grade-only backups retain schema 1. Backups with reports use schema 2.
+Older clients cannot read these files and omit reports from their own
+exports. The model can isolate invalid reports while retaining valid
+grades. The app keeps report imports disabled pending recovery controls.
+A draft from another history needs a separate download.
+
 ### Downloads and imports
 
 Home downloads the log as one file (`model/transfer.ts`), with skips,

@@ -47,7 +47,7 @@ Use this index for assignments. Check the individual requirements under each hea
 **Heritage learning**
 
 - [ ] [Step 5. Evaluate Mandarin voices and add dictionary audio](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) — offline experiment complete, listening review and production open.
-- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — compatibility tested in isolation, storage and learner flow open.
+- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — storage verified locally, recovery screens and learner flow open.
 - [ ] [Step 7. Assess listening and reading separately during placement](#step-7-assess-listening-and-reading-separately-during-placement)
 - [ ] [Step 8. Teach characters through familiar words](#step-8-teach-characters-through-familiar-words)
 - [ ] [Step 9. Add a dedicated practice mode for familiar words](#step-9-add-a-dedicated-practice-mode-for-familiar-words)
@@ -429,11 +429,12 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 ## Step 6. Adapt practice to words learners understand by sound
 
-**Partial · isolated compatibility verified.** Production persistence and learner-facing flows remain open.
+**Partial · storage verified on `wave2-familiarity`.** The app does not yet collect reports or accept report imports.
 
 - [x] The familiarity prototype passed 38 checks on each of the baseline and adapted Step 4 models. All 12 comparisons across three simulated histories (5,146 events) preserved original grades, dates, queues and evidence. Two learners who missed 尴尬 received different study prompts with identical review dates.
 - [x] The adapted prototype reused Step 4 exposure rules across 6,780 word and single-character pairs. The old helper held 19 additional pairs. Keep 头发 separate from 发 *fā* while 发展 still exposes it.
-- [ ] Decide whether to persist reports in a separate stream. The prototype kept report timestamps out of learning replay because clock correction can change prior review dates. Verify atomic recovery, old saves, simultaneous tabs, stale writes, corrections, undo, import in both orders and reset with zero unintended changes to learning history.
+- [x] [Separate familiarity storage](learning-design.md#spoken-familiarity-storage) preserves grade replay. Tests cover corrections, concurrent reports, undo, recovery and distinct-grade imports in both orders. All 12 stale-writer cases passed after the reconnect fix. The final local run passed 396 unit, 205 Chromium, 266 WebKit and 295 storage checks with one expected WebKit skip. The app used 153,417 of 153,600 gzip bytes.
+- [ ] Before enabling reports, show recovery and loss warnings, handle pending and orphaned downloads, and verify the learner can recover each queue independently. Check older-client export limits and physical devices.
 
 - [x] `cards.tsx` already has lesson recognition, reading self-grades, a new-word toggle and meaning review. 尴尬 is anchor 1226 (`gan1 ga4`). Test both a lesson and a later read.
 - [ ] **Conflict** — “Not yet” already shows the answer and ordinary self-grading follows reveal. Add a pre-meaning help or “can't read” branch. Capture the original attempt before playback and avoid awarding an independent success from the assisted response. Do not require learners to claim they understood before they can see the answer.
@@ -444,7 +445,7 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 - [ ] After an unsuccessful unaided reading attempt, offer audio before showing the meaning. Ask “Did you already know this word when you heard it?” only when the answer adds information.
 
 - [ ] Offer “I use it,” “I understand it,” “Sounds familiar,” “New to me,” and Skip. Let learners correct their answer later. Avoid asking again on every review.
-- [ ] Store the answer separately from reading progress. Without an earlier report, skip, unavailable audio or an old save leaves familiarity unknown. “Sounds familiar” alone does not establish comprehension.
+- [ ] Verify in the learner flow that without an earlier report, skip, unavailable audio or an old save leaves familiarity unknown. “Sounds familiar” alone does not establish comprehension.
 - [ ] For “I use it” or “I understand it,” focus on linking the sound to the written word. For tentative or new vocabulary, include a short meaning and example. Preserve ordinary practice when unknown.
 - [ ] Keep the distinction between a learner's report and a scored listening exercise. A correct reading does not automatically prove comprehension.
 

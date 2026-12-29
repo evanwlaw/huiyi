@@ -18,6 +18,7 @@
 // remove it.
 
 import { canonicalJson, isUnsaved, numberEvents, parseEvents, requireKnownRules, type ProgressEvent, type StampedEvent } from './events.ts'
+import { hasReportNews, localReportAuthor, mergeReports, readReports, readStoredReports, reportCount, reportRevision, reviseReports, type PendingReports, type ReportHistory, type ReportSection } from './familiarity.ts'
 import { headsOf } from './history.ts'
 
 const DATABASE = 'huiyi'
@@ -26,6 +27,7 @@ const TABLES = ['events', 'about']
 
 /** What the database knows about the history it holds. */
 export interface About {
+  reports?: ReportSection
   previewKey?: string // follows a repeated migration, changes on every import and reset
   generation: string // identifies this history; a reset starts a new one
   device: string // the device ID of events saved here
@@ -250,7 +252,9 @@ export interface EventStore {
    */
   save(events: readonly StampedEvent[], generation: string, timeout?: number): Promise<ProgressEvent[]>
   /** The generation to clear in; what is known of the new, empty history that replaced it. */
-  reset(generation: string, timeout?: number): Promise<About>
+  reset(generation: string, timeout?: number, known?: Saved): Promise<About>
+  /** Save a generation-scoped report batch. Retrying exact IDs is harmless. */
+  saveReports(batch: PendingReports, timeout?: number): Promise<ReportSection | undefined>
   /**
    * Everything stored, as the caller read it, a v1 log's converted events and
    * identity (none for an empty history), and whether they continue the same
@@ -268,7 +272,7 @@ export interface EventStore {
    * here yet; `replace` puts the file's history in place of this one, which
    * then counts as deleted. Refused as replaceAll is.
    */
-  importEvents(known: Saved, events: readonly ProgressEvent[], names: readonly string[], how: 'combine' | 'replace', timeout?: number): Promise<void>
+  importEvents(known: Saved, events: readonly ProgressEvent[], names: readonly string[], how: 'combine' | 'replace', timeout?: number, reports?: ReportHistory): Promise<void>
   /** Everything stored, as the caller read it, in; the copied log's date set to now. Refused as replaceAll is. */
   renewCopy(known: Saved): Promise<void>
   /**
@@ -277,7 +281,7 @@ export interface EventStore {
    * as replaced, besides those that can still be read here, and `copied` a
    * v1 log deleted with them.
    */
-  startOver(retired: readonly string[], copied: Copied | null, timeout?: number): Promise<About>
+  startOver(retired: readonly string[], copied: Copied | null, timeout?: number, recovery?: true | string): Promise<About>
   /**
    * Puts a v1 log the learner chose (moveProgress.ts, chooseCopy) in place of
    * everything stored, damaged or not: its converted events and identity in,
@@ -341,7 +345,8 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
     const about = await aboutIn(transaction)
     const ids = await result(transaction.objectStore('events').getAllKeys())
     const expected = new Set<IDBValidKey>(known.events.map((event) => event.id))
-    const same = about.generation === known.about.generation && about.lastSequence === known.about.lastSequence && ids.length === expected.size && ids.every((id) => expected.has(id))
+    const same = about.generation === known.about.generation && about.lastSequence === known.about.lastSequence &&
+      reportRevision(about.reports) === reportRevision(known.about.reports) && ids.length === expected.size && ids.every((id) => expected.has(id))
     if (!same) throw new StoreError('conflict', 'The saved progress changed in another tab.')
     return about
   }
@@ -376,9 +381,24 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
       }, timeout)
     },
 
-    reset: (generation, timeout) =>
+    saveReports(batch, timeout) {
+      const { generation, revision, history, author } = structuredClone(batch)
+      return run('readwrite', async (transaction) => {
+        const about = await current(transaction, generation)
+        const existing = readStoredReports(about.reports)
+        const incoming = readReports(history)
+        if (!hasReportNews(existing, incoming)) return about.reports
+        if (reportRevision(about.reports) !== revision) throw new StoreError('conflict', 'Spoken reports changed in another tab.')
+        const reports = { ...reviseReports(mergeReports(existing, incoming))!, author: localReportAuthor(about.reports?.author, about.device, author) }
+        await result(transaction.objectStore('about').put({ ...about, reports }, ABOUT_KEY))
+        return reports
+      }, timeout)
+    },
+
+    reset: (generation, timeout, known) =>
       run('readwrite', async (transaction) => {
         const about = await current(transaction, generation)
+        if (known && reportRevision(about.reports) !== reportRevision(known.about.reports)) throw new StoreError('conflict', 'Spoken reports changed in another tab.')
         const fresh = newHistory(retiredWith(about), { copied: about.copied })
         await result(transaction.objectStore('events').clear())
         await result(transaction.objectStore('about').put(fresh, ABOUT_KEY))
@@ -390,6 +410,7 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         const about = await unchanged(transaction, known)
         const table = transaction.objectStore('events')
         requireValid(events)
+        if (!continues && reportCount(readStoredReports(about.reports))) throw new StoreError('conflict', 'The saved spoken reports must be recovered first.')
         const last = events.at(-1)
         const fresh = newHistory(about.replaced, {
           copied: line && last ? { line, last: last.id, at: Date.now() } : null,
@@ -401,17 +422,25 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
             previewKey: about.previewKey ?? about.generation,
           } : {}),
         })
+        if (continues && about.reports !== undefined) fresh.reports = about.reports
         await result(table.clear())
         await Promise.all(events.map((event) => result(table.add(event))))
         await result(transaction.objectStore('about').put(fresh, ABOUT_KEY))
         return fresh
       }),
 
-    importEvents: (known, events, names, how, timeout) =>
+    importEvents: (known, events, names, how, timeout, reports) =>
       run('readwrite', async (transaction) => {
         const about = await unchanged(transaction, known)
         requireValid(events)
         const next = afterImport({ about, events: known.events }, events, names, how)
+        const existing = readStoredReports(about.reports)
+        if (how === 'replace') {
+          const imported = reviseReports(mergeReports(undefined, reports))
+          if (imported) next.about.reports = imported
+        } else if (hasReportNews(existing, reports)) {
+          next.about.reports = { ...reviseReports(mergeReports(existing, reports))!, author: localReportAuthor(about.reports?.author, about.device) }
+        }
         const table = transaction.objectStore('events')
         if (how === 'replace') await result(table.clear())
         await Promise.all(next.added.map((event) => result(table.put(event))))
@@ -424,10 +453,14 @@ export async function openStore(onReloadNeeded: () => void): Promise<EventStore>
         if (about.copied) await result(transaction.objectStore('about').put({ ...about, copied: { ...about.copied, at: Date.now() } }, ABOUT_KEY))
       }),
 
-    startOver: (retired, copied, timeout) =>
+    startOver: (retired, copied, timeout, recovery) =>
       run('readwrite', async (transaction) => {
         const table = transaction.objectStore('about')
-        const { replaced: earlier, own, line } = generationsIn(await result(table.getAll()))
+        const snapshot = typeof recovery === 'string' ? await rawIn(transaction) : undefined
+        if (snapshot && JSON.stringify(snapshot) !== recovery) throw new StoreError('conflict', 'The saved progress changed in another tab.')
+        const records = snapshot?.about ?? await result(table.getAll())
+        if (recovery === true && records.some((row) => reportCount(readStoredReports(row?.reports)))) throw new StoreError('conflict', 'The saved spoken reports must be recovered first.')
+        const { replaced: earlier, own, line } = generationsIn(records)
         const replaced = [...new Set([...earlier, ...own, ...line, ...retired])]
         const fresh = newHistory(replaced, { copied })
         await result(transaction.objectStore('events').clear())
@@ -489,11 +522,12 @@ export const withTimeLimit = (open: () => Promise<EventStore>, ms = TIME_LIMIT_M
     save: (events, generation) => events.some(event => event.kind === 'skip' || event.kind === 'restore')
       ? store.save(events, generation, ms)
       : inTime(store.save(events, generation), ms),
-    reset: generation => store.reset(generation, ms),
+    saveReports: (batch) => store.saveReports(batch, ms),
+    reset: (generation, _timeout, known) => store.reset(generation, ms, known),
     replaceAll: (...given) => inTime(store.replaceAll(...given), ms),
-    importEvents: (known, events, names, how) => store.importEvents(known, events, names, how, ms),
+    importEvents: (known, events, names, how, _timeout, reports) => store.importEvents(known, events, names, how, ms, reports),
     renewCopy: (...given) => inTime(store.renewCopy(...given), ms),
-    startOver: (retired, copied) => store.startOver(retired, copied, ms),
+    startOver: (retired, copied, _timeout, recovery) => store.startOver(retired, copied, ms, recovery),
     adopt: (...given) => inTime(store.adopt(...given), ms),
     close: () => store.close(),
   }
