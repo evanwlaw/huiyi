@@ -4,7 +4,8 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { cardKey, replay, type LearnerEvent } from '../src/model/learner.ts'
 import { pinyinIn, toneMarks } from '../src/references.ts'
-import { cueKeys, KEY, savedEvents } from './saved.ts'
+import { mark, onlyLessons } from './familiar.ts'
+import { clearCues, cueKeys, KEY, savedEvents } from './saved.ts'
 
 const DAY = 864e5
 const MINUTE = 6e4
@@ -226,7 +227,8 @@ test('opening 机会 holds 个 for 30 minutes from the last time on screen and l
   await page.clock.setFixedTime(NOW + 20 * MINUTE)
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  expect((await cueKeys(page)).filter(key => key.startsWith('m:'))).toEqual([])
+  // The pop-up showed 机会's meaning, and no other word's.
+  expect((await cueKeys(page)).filter(key => key.startsWith('m:'))).toEqual(['m:机会|ji1 hui4'])
   await finishLesson(page)
   expect((await log(page)).find(event => event.kind === 'lesson')).toMatchObject({ recognition: 'read_correct' })
   await at(page, NOW + 50 * MINUTE - 1)
@@ -522,4 +524,137 @@ test('every pinyin label on the 许多 choice card is covered', async ({ context
   await page.locator('.review-action').click()
   await expect(choiceCard(page).locator('.word-ruby')).toContainText('许')
   expect(await uncovered(page)).toEqual([])
+})
+
+// "Words you already know with 学" writes pinyin beside each word. 同学 is not
+// among 学校's examples, so only this list can show it.
+const classmate = read('同学', 'tong2 xue2', NOW + 10 * MINUTE)
+const known = (page: Page) => page.getByTestId('familiar-words')
+const classmateCues = async (page: Page) => (await cueKeys(page)).filter(key => key.includes('同学'))
+
+async function knows(context: BrowserContext, page: Page, seed: object[], answer: 'use' | 'new' = 'use') {
+  test.skip(!!process.env.VITE_HUIYI_FAMILIARITY_URL, 'A preview pack replaces the app’s own word list.')
+  await onlyLessons(context, ['学校'])
+  await context.clock.setFixedTime(NOW)
+  await context.addInitScript(([key, value]) => {
+    if (localStorage.getItem('test.seeded')) return
+    localStorage.setItem('test.seeded', '1')
+    localStorage.setItem(key, value)
+  }, [KEY, JSON.stringify(seed)])
+  await page.goto('/')
+  await mark(page, '学', { 同学: answer })
+  await clearCues(page) // the marking page's own cues: each surface must make its own
+  await page.reload()
+  await expect(page.locator('.review-action')).toBeVisible()
+}
+async function held(page: Page) {
+  await page.goto('/#/') // the wait runs from leaving the surface, at NOW
+  await at(page, NOW + 30 * MINUTE - 1)
+  await expect(page.locator('.review-action')).toBeDisabled()
+  expect(await due(page, '同学', 'tong2 xue2'), 'held, not rescheduled').toBe(NOW + 10 * MINUTE)
+  await at(page, NOW + 30 * MINUTE)
+  await expect(page.locator('.review-action')).toBeEnabled()
+}
+
+test('familiar words on the 学校 lesson: nothing before the answer, then 同学 waits', async ({ context, page }) => {
+  await knows(context, page, [classmate])
+  await page.locator('.cta').click()
+  await expect(page.locator('article.lesson-card')).toBeVisible()
+  await expect(known(page)).toHaveCount(0)
+  expect(await classmateCues(page)).toEqual([])
+  await show(page)
+  await expect(known(page)).toContainText('同')
+  await expect.poll(() => classmateCues(page)).toContain('e:w:同学|tong2 xue2')
+  await got(page)
+  await expect.poll(async () => (await log(page)).filter(event => event.kind === 'lesson').length).toBe(1)
+  await held(page)
+})
+
+test('a word marked New to me is not listed and stays an independent review', async ({ context, page }) => {
+  await knows(context, page, [classmate], 'new')
+  await page.locator('.cta').click()
+  await show(page)
+  await expect(known(page)).toHaveCount(0)
+  expect(await classmateCues(page)).toEqual([])
+  await got(page)
+  await expect.poll(async () => (await log(page)).filter(event => event.kind === 'lesson').length).toBe(1)
+  await at(page, NOW + 10 * MINUTE)
+  await expect(page.locator('.review-action')).toBeEnabled()
+})
+
+test('familiar words on the 学校 introduction make 同学 wait', async ({ context, page }) => {
+  await knows(context, page, [classmate])
+  await page.goto('/#/word/学校')
+  await page.getByTestId('skip-word').click()
+  await expect(page.getByTestId('skip-word')).toHaveText('Restore')
+  await page.goto('/#/')
+  await clearCues(page) // the entry is a lookup of its own
+  await page.reload()
+  await page.locator('.cta').click()
+  await expect(page.getByTestId('introduction-card')).toBeVisible()
+  await expect(known(page)).toContainText('同')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect.poll(async () => (await log(page)).filter(event => event.kind === 'introduction').length).toBe(1)
+  await held(page)
+})
+
+test('familiar words on a 学校 reading review: nothing before the answer, then 同学 waits', async ({ context, page }) => {
+  await knows(context, page, [read('学校', 'xue2 xiao4', NOW - DAY), classmate])
+  await page.locator('.review-action').click()
+  await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', '学校')
+  await expect(known(page)).toHaveCount(0)
+  expect(await classmateCues(page)).toEqual([])
+  await show(page)
+  await expect.poll(() => classmateCues(page)).toContain('e:w:同学|tong2 xue2')
+  await got(page)
+  await expect.poll(async () => (await answers(page, '学校')).length).toBe(1)
+  await held(page)
+})
+
+test('the list of marked words is a lookup of 同学, its meaning too', async ({ context, page }) => {
+  await knows(context, page, [classmate])
+  await page.goto('/#/known')
+  await expect(page.getByTestId('known-words')).toContainText('同学')
+  await expect.poll(() => classmateCues(page)).toContain('w:同学|tong2 xue2')
+  await expect.poll(() => classmateCues(page)).toContain('m:同学|tong2 xue2')
+  await held(page)
+})
+
+// The example tip and pop-up show the word's meaning; a listed word does not.
+const studentMeaning = async (page: Page) => (await cueKeys(page)).filter(key => key === 'm:学生|xue2 sheng5')
+
+test('a listed 学生 records no meaning; its pop-up does, and holds the meaning review', async ({ context, page }) => {
+  // Its meaning review falls due ten minutes from now, so the lesson comes first.
+  const unknown = { kind: 'vocab', word: '学生', pinyin: 'xue2 sheng5', answer: 'new', at: new Date(NOW - DAY + 10 * MINUTE).toISOString() }
+  await knows(context, page, [unknown])
+  await page.goto('/#/')
+  await mark(page, '学', { 学生: 'use' })
+  await clearCues(page)
+  await page.reload()
+  await page.locator('.cta').click()
+  await show(page)
+  await expect(known(page)).toContainText('生')
+  await expect.poll(async () => (await cueKeys(page)).length).toBeGreaterThan(0)
+  expect(await studentMeaning(page)).toEqual([])
+  await known(page).getByRole('button', { name: '学生', exact: true }).click()
+  await expect(page.locator('dialog.mini-entry .definitions')).toContainText('student')
+  await expect.poll(() => studentMeaning(page)).toHaveLength(1)
+  await page.keyboard.press('Escape')
+  await page.goto('/#/')
+  await page.clock.setFixedTime(NOW + 15 * MINUTE)
+  await page.reload()
+  await expect(page.getByTestId('held')).toBeVisible()
+  await expect(page.locator('.review-action')).toBeDisabled()
+})
+
+test('the hover tip on 学生 records its meaning when shown', async ({ context, page }) => {
+  await knows(context, page, [])
+  await page.locator('.cta').click()
+  await show(page)
+  const example = page.getByRole('button', { name: '学生', exact: true })
+  await expect(example).toBeVisible()
+  expect(await studentMeaning(page)).toEqual([])
+  await example.focus()
+  await expect(page.getByRole('tooltip')).toContainText('student')
+  await expect.poll(() => studentMeaning(page)).toHaveLength(1)
 })

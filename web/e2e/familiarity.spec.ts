@@ -38,8 +38,12 @@ test('the local preview captures a voluntary exact sense and restores it on relo
   await expect(sense.locator('summary')).toContainText('I understand it')
 })
 
-test('an ordinary build leaves lookup readable without an identity pack', async ({ page }) => {
-  test.skip(preview, 'The ordinary build intentionally has no identity preview.')
+/** The app without its word list: as a build whose data has none. */
+const withoutPack = (context: BrowserContext) => context.route('**/spoken_senses.json', route => route.fulfill({ status: 404 }))
+
+test('an ordinary build leaves lookup readable without an identity pack', async ({ context, page }) => {
+  test.skip(preview, 'The preview pack is served separately.')
+  await withoutPack(context)
   await openWord(page)
   await expect(page.getByTestId('word-page')).toContainText('awkward')
   await expect(page.getByTestId('familiarity-sense')).toHaveCount(0)
@@ -413,6 +417,7 @@ test('continuing without an orphaned grade preserves a report in the current his
 
 test('the current import previews report-only and mixed files, including conflicts and quarantine', async ({ context, page }, info) => {
   if (preview) await usePack(context)
+  else await withoutPack(context) // reports about meanings this copy can't name
   await seed(context, [lesson])
   await home(page)
   const gradeFile = await download(page)

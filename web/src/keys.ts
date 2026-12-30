@@ -117,13 +117,14 @@ export function acceptSpace(deliberate = false) {
  * is shown. `toggle`: the action switches something on and off, so a quick
  * second press is meant and is not ignored.
  */
-export function useShortcut(shortcut: Shortcut | undefined, action: () => void, enabled = true, toggle = false): void {
+export function useShortcut(shortcut: Shortcut | undefined, action: () => void, enabled = true, toggle = false, isMovement = false): void {
   const allowCharacters = useContext(CharacterShortcuts)
   const latest = useRef(action)
   useLayoutEffect(() => {
     latest.current = action
   })
-  const signature = shortcut && (allowCharacters || !characterKey(shortcut)) ? shortcut.keys.join('\u0000') : ''
+  // Movement keys are the chosen controls, not single-key shortcuts.
+  const signature = shortcut && (isMovement || allowCharacters || !characterKey(shortcut)) ? shortcut.keys.join('\u0000') : ''
   useLayoutEffect(() => {
     if (!signature || !enabled) return
     const wanted: Shortcut = { keys: signature.split('\u0000'), label: '' }

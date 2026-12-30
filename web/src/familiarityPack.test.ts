@@ -73,3 +73,13 @@ it('refuses duplicate or retired senses and mismatched display readings', () => 
   const [first, ...rest] = pack.rows
   expect(readFamiliarityPack({ ...pack, rows: [{ ...first, display: 'xíng' }, ...rest] }, data)).toBeUndefined()
 })
+
+it('keeps the marking page groups in file order and rejects an unknown group', () => {
+  const grouped = { ...pack, groups: ['后', '行'], senses: pack.senses.map(sense => ({ ...sense, group: sense.ref[1] })) }
+  const loaded = readFamiliarityPack(grouped, data)
+  expect(loaded?.groups.map(group => [group.character, group.senses.map(sense => sense.label)])).toEqual([
+    ['后', ['after', 'queen']], ['行', ['business', 'walk']],
+  ])
+  expect(readFamiliarityPack(pack, data)?.groups).toEqual([])
+  expect(readFamiliarityPack({ ...grouped, groups: ['行'] }, data)).toBeUndefined()
+})

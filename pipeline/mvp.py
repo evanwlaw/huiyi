@@ -10,6 +10,8 @@ characters.json and hanzi_components.json) and curation/meanings.tsv, and writes
   lesson_characters.json  every taught character, with all its readings
   redirects.json          spellings that lead to a lesson word, for search
                           (自已 → 自己)
+  spoken_senses.json      the senses a learner can mark as known by ear
+                          (curation/spoken_senses.tsv)
   mvp_info.json           settings, counts, the dependency check, input and
                           output hashes
 
@@ -47,6 +49,9 @@ from pipeline.senses import is_note, reference
 MEANINGS_PATH = REPOSITORY / "curation" / "meanings.tsv"
 MVP_DIR = OUTPUT_DIR / "mvp"
 MEANINGS_HEADER = ["word", "pinyin", "traditional", "meaning", "source"]
+SPOKEN_SENSES_PATH = REPOSITORY / "curation" / "spoken_senses.tsv"
+SPOKEN_HEADER = ["word", "traditional", "pinyin", "category", "sense", "definition", "label", "group", "source"]
+SPOKEN_CREDIT = "CC-CEDICT via MDBG · Shiberu 2026 · CC BY-SA 4.0 · HUIYI lookup adaptation"
 SAY_IT_IN_COUNT = 3
 SAY_IT_IN_LENGTHS = (2, 3)
 
@@ -606,6 +611,117 @@ def meaning_problems(
     return problems
 
 
+# --- spoken senses ------------------------------------------------------
+
+
+def parse_spoken_senses(text: str) -> list[dict[str, str]]:
+    """curation/spoken_senses.tsv text in; its rows out, in file order.
+
+    Lines starting with # are comments. Raises ValueError on a wrong header or
+    column count, an empty cell (only `group` may be), an unknown category, a
+    malformed sense token, or a token listed twice for a word and reading.
+    """
+    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
+    cells = list(csv.reader(io.StringIO("\n".join(lines)), delimiter="\t", quoting=csv.QUOTE_NONE))
+    if not cells or cells[0] != SPOKEN_HEADER:
+        raise ValueError(f"spoken_senses.tsv: header must be {SPOKEN_HEADER}")
+    rows: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for number, line in enumerate(cells[1:], start=2):
+        if len(line) != len(SPOKEN_HEADER):
+            raise ValueError(f"spoken_senses.tsv row {number}: expected {len(SPOKEN_HEADER)} columns, got {len(line)}")
+        row = dict(zip(SPOKEN_HEADER, (cell.strip() for cell in line)))
+        empty = [name for name in SPOKEN_HEADER if name != "group" and not row[name]]
+        if empty:
+            raise ValueError(f"spoken_senses.tsv row {number}: {', '.join(empty)} required")
+        if row["category"] not in ("entry", "surname"):
+            raise ValueError(f"spoken_senses.tsv row {number}: category must be entry or surname")
+        if not re.fullmatch(r"[a-z0-9-]{1,64}", row["sense"]):
+            raise ValueError(f"spoken_senses.tsv row {number}: malformed sense token {row['sense']!r}")
+        key = (row["word"], row["pinyin"], row["sense"])
+        if key in seen:
+            raise ValueError(f"spoken_senses.tsv row {number}: {' '.join(key)} listed twice")
+        seen.add(key)
+        rows.append(row)
+    return rows
+
+
+def spoken_senses_pack(
+    rows: list[dict[str, str]], lessons: list[Lesson], words: list[LessonWord], snapshot: str
+) -> tuple[dict[str, Any], list[str]]:
+    """The curated senses, the app's lessons and words and the words' hash in;
+    (spoken_senses.json's content, one message per unsupported row) out.
+
+    Each row must name exactly one dictionary entry of a lesson word that does
+    not depend on g2pW, and quote one of its definitions. The content is what
+    readFamiliarityPack (web/src/familiarityPack.ts) accepts, plus the marking
+    page's groups. A sense is marked `lesson` when its entry is the word and
+    reading a lesson is built on. Pure.
+    """
+    by_word = {word["simplified"]: word for word in words}
+    anchors = {(lesson["word"], lesson["pinyin"]) for lesson in lessons}
+    catalog: dict[tuple[str, str, str, str], dict[str, str]] = {}
+    bindings: list[dict[str, Any]] = []
+    senses: list[dict[str, Any]] = []
+    marked: set[str] = set()
+    problems: list[str] = []
+    for row in rows:
+        head, form, pinyin, category = row["word"], row["traditional"], row["pinyin"], row["category"]
+        label = f"spoken_senses.tsv: {head} {pinyin} {row['sense']}"
+        word = by_word.get(head)
+        if word is None:
+            problems.append(f"{label}: {head} is not in the lesson data")
+            continue
+        if word["depends_on_g2pw"]:
+            problems.append(f"{label}: {head} depends on g2pW")
+            continue
+        entries = [
+            entry for entry in word["entries"]
+            if entry["traditional"] == form and entry["pinyin"] == pinyin
+            and ("surname" if entry["is_surname"] else "entry") == category
+        ]
+        if len(entries) != 1:
+            problems.append(f"{label}: no entry written {form} with this reading and category, or more than one")
+            continue
+        if row["definition"] not in entries[0]["definitions"]:
+            problems.append(f"{label}: no definition {row['definition']!r}")
+            continue
+        if row["group"] and (len(row["group"]) != 1 or row["group"] not in head):
+            problems.append(f"{label}: group {row['group']} is not in the word")
+            continue
+        catalog[head, form, pinyin, category] = {
+            "head": head, "form": form, "pinyin": pinyin, "category": category, "display": entries[0]["display"],
+        }
+        location = [head, form, pinyin, category]
+        ref = ["huiyi-lookup-v2", *location, row["sense"]]
+        bindings.append({
+            "ref": ref,
+            "target": {"word": head, "pinyin": pinyin, "sense": row["sense"]},
+            "aliases": list(dict.fromkeys((head, form))),
+            "legacy": ["huiyi-lookup-v1", *location, row["definition"]],
+        })
+        sense: dict[str, Any] = {"ref": ref, "label": row["label"]}
+        if row["group"]:
+            sense["group"] = row["group"]
+        if category == "entry" and (head, pinyin) in anchors and word["pinyin"] == pinyin and (word["traditional"] or head) == form:
+            if head in marked:
+                problems.append(f"{label}: a second sense for the lesson on {head}")
+            marked.add(head)
+            sense["lesson"] = True
+        senses.append(sense)
+    pack = {
+        "snapshot": snapshot,
+        "registry": {
+            "format": "huiyi-lookup-v2", "snapshot": snapshot, "credit": SPOKEN_CREDIT,
+            "bindings": bindings, "retired": [], "searchOnly": [],
+        },
+        "rows": list(catalog.values()),
+        "senses": senses,
+        "groups": list(dict.fromkeys(row["group"] for row in rows if row["group"])),
+    }
+    return pack, problems
+
+
 # --- run ----------------------------------------------------------------
 
 
@@ -732,6 +848,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--include-g2pw", action="store_true", help="allow words whose pronunciation depends on g2pW")
     parser.add_argument("--top", type=int, default=Settings.top, help="use words ranked 1..TOP (default 5000)")
     parser.add_argument("--meanings", type=Path, default=MEANINGS_PATH, help="curated meanings (default curation/meanings.tsv)")
+    parser.add_argument("--spoken", type=Path, default=SPOKEN_SENSES_PATH, help="markable senses (default curation/spoken_senses.tsv)")
     arguments = parser.parse_args(argv)
     settings = Settings(top=arguments.top, exclude_g2pw=not arguments.include_g2pw)
     inputs = {
@@ -741,6 +858,7 @@ def main(argv: list[str] | None = None) -> int:
         "redirects.json": (arguments.input / "redirects.json").read_bytes(),
         "meanings.tsv": arguments.meanings.read_bytes(),
         "lookalikes.tsv": LOOKALIKES_PATH.read_bytes(),
+        "spoken_senses.tsv": arguments.spoken.read_bytes(),
     }
     lessons, words, characters, counts, problems = build_mvp(
         json.loads(inputs["words.json"]),
@@ -750,6 +868,11 @@ def main(argv: list[str] | None = None) -> int:
         {record["simplified"]: record for record in json.loads(inputs["hanzi_components.json"])},
         parse_lookalikes(inputs["lookalikes.tsv"].decode("utf-8")),
     )
+    lesson_words = to_json(words)
+    spoken, spoken_problems = spoken_senses_pack(
+        parse_spoken_senses(inputs["spoken_senses.tsv"].decode("utf-8")), lessons, words, sha256(lesson_words)
+    )
+    problems += spoken_problems
     if problems:
         for problem in problems:
             print(f"error  {problem}")
@@ -757,9 +880,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     outputs = {
         "lessons.json": to_json(lessons),
-        "lesson_words.json": to_json(words),
+        "lesson_words.json": lesson_words,
         "lesson_characters.json": to_json(characters),
         "redirects.json": to_json(lesson_redirects(json.loads(inputs["redirects.json"]), words)),  # type: ignore[arg-type]
+        "spoken_senses.json": to_json(spoken),
     }
     outputs["mvp_info.json"] = (json.dumps(mvp_info(settings, inputs, counts, outputs), ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     write_outputs(outputs, arguments.output)

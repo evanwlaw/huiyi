@@ -12,7 +12,7 @@ import { gzipSync } from 'node:zlib'
 
 /** Gzipped kilobytes allowed. Data: the files the app loads at start. App: the built JavaScript and CSS. */
 export const BUDGET_KB = { data: 1024, app: 200 }
-const DATA_FILES = ['lessons.json', 'lesson_words.json', 'lesson_characters.json', 'redirects.json']
+const DATA_FILES = ['lessons.json', 'lesson_words.json', 'lesson_characters.json', 'redirects.json', 'spoken_senses.json']
 
 const dataFolder = resolve(process.argv[2] ?? process.env.HUIYI_DATA ?? '../data/build/mvp')
 const distFolder = resolve(process.argv[3] ?? 'dist')

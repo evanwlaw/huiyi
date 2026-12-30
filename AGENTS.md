@@ -24,9 +24,10 @@ Verify actual behavior in code and data. Flag material conflicts before acting.
   logic, speculative abstractions and unrelated cleanup. Obtain approval for
   new dependencies, frameworks, models and sources. Follow the naming, Python
   and teaching conventions in CLAUDE.md.
-- After verification, update the relevant roadmap checkboxes and affected
-  design sections within the authorized scope. Split partial work and leave
-  unverified items open. If edits are restricted, report the pending updates.
+- After verification, update affected design sections within the authorized
+  scope. Session E owns the roadmap, the defect log and the case study, as set
+  out in CLAUDE.md. Unless they are delegated to you, report proposed changes and
+  confirmed defects in your handoff. Split partial work and leave unverified items open.
   Keep history in the case study and current behavior in design docs.
 
 ## Delegation
@@ -117,8 +118,9 @@ simulations, agent reviews and browser emulation from human and device evidence.
 
 ## Case study and Git
 
-- When preparing a commit message and **before every authorized commit**, read
-  and update the existing `~/.claude/case-studies/huiyi.md`. Keep it outside Git.
+- When preparing a commit message and **before every authorized commit**, Session E
+  or its delegate reads and updates the existing
+  `~/.claude/case-studies/huiyi.md`. Keep it outside Git.
   Update the relevant narrative, last-updated line and dated Timeline in
   chronological order. Maintain Gaps and Next as needed. Extend existing entries
   without duplicating work or erasing earlier decisions.

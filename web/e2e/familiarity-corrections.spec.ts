@@ -322,7 +322,8 @@ for (const scenario of ['no import', 'reports', 'reports at expiry', 'mixed', 'n
     await home(page)
     await page.reload()
     if (scenario === 'reports' || scenario === 'reports at expiry') {
-      await context.clock.setFixedTime(NOW + (scenario === 'reports' ? 29 : 30) * 60_000)
+      // The 的 entry stayed on screen until minute 20, so its wait ends at minute 50.
+      await context.clock.setFixedTime(NOW + (scenario === 'reports' ? 29 : 50) * 60_000)
     }
     await page.locator('.cta').click()
     const card = page.getByTestId('lesson-card')

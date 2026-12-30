@@ -10,6 +10,7 @@ import pytest
 
 from pipeline.mvp import (
     MEANINGS_PATH,
+    SPOKEN_HEADER,
     Settings,
     build_mvp,
     clean_definition,
@@ -276,9 +277,12 @@ def test_main_writes_reproducible_files(tmp_path: Path) -> None:
     components = [{"simplified": "们", "decomposition": "⿰亻门", "radical": "亻", "etymology": {"type": "pictophonetic", "phonetic": "门", "semantic": "亻", "hint": "people"}}]
     (source / "hanzi_components.json").write_text(json.dumps(components, ensure_ascii=False), "utf-8")
     (source / "redirects.json").write_text(json.dumps({"甚么": "什么", "銀行": "银行"}, ensure_ascii=False), "utf-8")
+    # The curated spoken senses name real lesson words; the fixture has none of them.
+    (source / "spoken.tsv").write_text("\t".join(SPOKEN_HEADER) + "\n", "utf-8")
     for run in ("first", "second"):
-        assert main(["--input", str(source), "--output", str(tmp_path / run), "--meanings", str(source / "meanings.tsv")]) == 0
-    for name in ("lessons.json", "lesson_words.json", "lesson_characters.json", "mvp_info.json", "LICENSE"):
+        assert main(["--input", str(source), "--output", str(tmp_path / run), "--meanings", str(source / "meanings.tsv"),
+                     "--spoken", str(source / "spoken.tsv")]) == 0
+    for name in ("lessons.json", "lesson_words.json", "lesson_characters.json", "spoken_senses.json", "mvp_info.json", "LICENSE"):
         assert (tmp_path / "first" / name).read_bytes() == (tmp_path / "second" / name).read_bytes()
     info = json.loads((tmp_path / "first" / "mvp_info.json").read_text("utf-8"))
     assert info["settings"] == {"top": 5000, "exclude_g2pw": True}

@@ -7,10 +7,14 @@ const lessons = loadData().lessons.map(({ number, word, pinyin, new: readings })
   recognition: 'placed', at: new Date(Date.UTC(2025, 0, 1) + number * 1000).toISOString(),
 }))
 
-test('seven named Home links explain even empty totals and return focus', async ({ page }) => {
+// The private fixture of the enabled build has no words to mark, so no list of them.
+const marking = process.env.HUIYI_FAMILIARITY_FIXTURE ? 0 : 1
+
+test('named Home links explain even empty totals and return focus', async ({ page }) => {
   await page.goto('/')
   const links = page.getByTestId('progress').getByRole('link')
-  await expect(links).toHaveCount(7)
+  await expect(links).toHaveCount(7 + marking)
+  if (marking) await expect(links.nth(6)).toHaveAccessibleName('Words you know by ear 0') // its list: familiar-words.spec.ts
   const notes = new Set()
   for (const link of (await links.all()).slice(0, 6)) {
     await expect(link).toHaveAccessibleName(/.+0/)

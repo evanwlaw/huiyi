@@ -9,16 +9,17 @@
 // pinyin cannot give the answer away (i18n.tsx, useAssessmentGuard).
 
 import { KeyboardContext } from './keys.ts'
-import { useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
-import { Answer, answerSyllables, CardHeader, cardFamily, Choices, Entries, Hanzi, NewWordToggle, ReadingContext, RubyWord, SOUND_MATCH, WordHanzi, type CardKind, type Choice } from './components.tsx'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { Answer, answerSyllables, CardHeader, cardFamily, Choices, Entries, Hanzi, NewWordToggle, ReadingContext, RubyWord, SOUND_MATCH, useShownRecord, WordHanzi, type CardKind, type Choice } from './components.tsx'
 import { Examples } from './examples.tsx'
+import { FamiliarWords, useFamiliarWords, type FamiliarGroup } from './familiarWords.tsx'
 import { Icon } from './icons.tsx'
 import { hanSet, useAssessmentGuard, useText, useTextAvoiding } from './i18n.tsx'
 import type { MessageKey } from './messages.ts'
 import { Controls } from './controls.tsx'
 import { maskedMeaning, type ChoiceQuestion } from './model/choices.ts'
 import type { Familiarity } from './model/familiarity.ts'
-import { lessonRecord, type UnstampedEvent } from './model/learner.ts'
+import { lessonRecord, wordKey, type UnstampedEvent } from './model/learner.ts'
 import type { Grade } from './model/scheduler.ts'
 import { readingKey, type AppData, type Lesson, type LessonWord } from './model/types.ts'
 import { practiceHelp } from './practiceHelp.ts'
@@ -62,15 +63,12 @@ function vocabEvent(word: LessonWord, isNew: boolean): UnstampedEvent {
 }
 
 /**
- * A meaning or choice question prints a word's pinyin, so its reading is seen
- * whether or not an answer follows. Recorded again on leaving.
+ * Pinyin on a card: a meaning or choice question prints it, and so does a
+ * shown answer, whether or not a grade follows. An attempt's own help is
+ * already fixed when this records.
  */
-function useShownReading(data: AppData, word: LessonWord) {
-  useLayoutEffect(() => {
-    const record = () => rememberReveal(data, { word, shows: 'reading' })
-    record()
-    return record
-  }, [data, word])
+function useShownReading(data: AppData, word: LessonWord, isShown = true) {
+  useShownRecord(isShown ? wordKey(word.simplified, word.pinyin) : '', () => rememberReveal(data, { word, shows: 'reading' }))
 }
 
 /** What to do with the answer after a missed reading, under its meaning. Nothing without a report. */
@@ -101,7 +99,11 @@ export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal, famili
   const [helpFor, setHelpFor] = useState<Familiarity>()
   const [isNew, setIsNew] = useState(false)
   const word = data.words.get(lesson.word)!
+  const known = useFamiliarWords(lesson.new, [lesson.word])
+  // Fixed at reveal, as the help is: a list arriving later must not move the buttons.
+  const [familiar, setFamiliar] = useState<FamiliarGroup[]>([])
   const newCharacters = lesson.new.map((reading) => reading.character)
+  useShownReading(data, word, step !== 'ask')
   useAssessmentGuard(step === 'ask' ? { withhold: hanSet(word.simplified) } : null)
   const grades = useGradeChoices(['missed', 'got'], (grade) => finish(grade === 'got' ? 'read_correct' : 'read_wrong'))
 
@@ -109,6 +111,7 @@ export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal, famili
   const reveal = (next: 'attempted' | 'assisted' | 'not_yet') => {
     onReveal(next === 'not_yet')
     if (next === 'not_yet') setHelpFor(report)
+    setFamiliar(known)
     setStep(next)
   }
 
@@ -155,7 +158,8 @@ export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal, famili
             </p>
           )}
           <SoundClues lesson={lesson} data={data} />
-          <Examples lesson={lesson} data={data} />
+          <FamiliarWords data={data} groups={familiar} />
+          <Examples lesson={lesson} data={data} without={familiar.flatMap((group) => group.words.map((each) => each.simplified))} />
           <NewWordToggle checked={isNew} onChange={setIsNew} />
           {step === 'attempted' ? (
             <div className="question">
@@ -181,6 +185,12 @@ export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal, famili
 export function IntroductionCard({ lesson, readings, data, onDone }: { lesson: Lesson; readings: string[]; data: AppData; onDone: Emit }) {
   const { t } = useText()
   const taught = { ...lesson, new: lesson.new.filter((each) => readings.includes(readingKey(each.character, each.pinyin))), say_it_in: lesson.say_it_in.filter((group) => readings.includes(readingKey(group.character, group.pinyin))) }
+  // Fixed at first display: nothing is asked, so the card opens with its list.
+  const known = useFamiliarWords(taught.new, [lesson.word])
+  const [familiar] = useState(known)
+  // Printed whether or not Continue saves the introduction.
+  const introduced = taught.new.map((each) => readingKey(each.character, each.pinyin)).join(' ')
+  useShownRecord(introduced, () => rememberClues(introduced.split(' ')))
   const finish = () => onDone([{ kind: 'introduction', word: lesson.word, pinyin: lesson.pinyin, readings }], 'lesson')
   return (
     <article className="card lesson-card" data-testid="introduction-card" data-family={cardFamily('new-character')}>
@@ -196,7 +206,8 @@ export function IntroductionCard({ lesson, readings, data, onDone }: { lesson: L
       })}
       <p className="note">{t('lesson.introduction', { word: <span lang="zh-CN">{lesson.word}</span> })}</p>
       <SoundClues lesson={taught} data={data} />
-      <Examples lesson={taught} data={data} />
+      <FamiliarWords data={data} groups={familiar} />
+      <Examples lesson={taught} data={data} without={familiar.flatMap((group) => group.words.map((each) => each.simplified))} />
       <Choices choices={[{ id: 'continue', label: t('lesson.continue'), onClick: finish, tone: 'primary', primary: true }]} />
     </article>
   )
@@ -234,12 +245,7 @@ function SoundClues({ lesson, data }: { lesson: Lesson; data: AppData }) {
     readingKey(sound.component, sound.component_pinyin),
     ...earlier.map((sibling) => readingKey(sibling.character, sibling.pinyin)),
   ]).join(' ')
-  useLayoutEffect(() => {
-    if (!printed) return
-    const record = () => rememberClues(printed.split(' '))
-    record()
-    return record
-  }, [printed])
+  useShownRecord(printed, () => rememberClues(printed.split(' ')))
   if (clues.length === 0) return null
   return (
     <div className="sound-clues">
@@ -300,9 +306,15 @@ export function ReadCard({
   const reveal = () => {
     const primed = checkPrimed()
     onReveal()
+    setFamiliar(known)
     setAttempt({ primed, report })
   }
+  useShownReading(data, word, shown)
   const [isNew, setIsNew] = useState(false)
+  // The lesson this word is built on, if any: its new readings get the familiar words.
+  const anchored = data.lessonsByNumber.get(data.lessonByAnchor.get(wordKey(word.simplified, word.pinyin)) ?? 0)
+  const known = useFamiliarWords(anchored?.new ?? [], [word.simplified])
+  const [familiar, setFamiliar] = useState<FamiliarGroup[]>([])
   const graded = (answer: Grade) => {
     const review: UnstampedEvent = {
       kind: 'review',
@@ -333,6 +345,7 @@ export function ReadCard({
         <>
           <Answer word={word} study />
           <PracticeHelp report={attempt.report} />
+          <FamiliarWords data={data} groups={familiar} />
           {askVocabulary && <NewWordToggle checked={isNew} onChange={setIsNew} />}
           <div className="question">
             <p className="prompt">{t('read.how')}</p>
@@ -350,6 +363,7 @@ export function MeaningCard({ word, data, onDone, checkPreview, onReveal }: { wo
   const { t } = useText()
   const [assisted, setAssisted] = useState<boolean | null>(null)
   useShownReading(data, word)
+  useShownRecord(assisted === null ? '' : wordKey(word.simplified, word.pinyin), () => rememberReveal(data, { word, shows: 'meaning' }))
   const review = (answer: Grade) => {
     if (assisted && answer === 'got') return onDone([], answer)
     onDone([{ kind: 'review', card: 'meaning', word: word.simplified, pinyin: word.pinyin, answer, first: false }], answer)
@@ -396,6 +410,7 @@ export function ChoiceCard({ data, makeQuestion, onDone, checkPreview, onReveal 
   const { t, s } = useTextAvoiding(question.character)
   const [attempt, setAttempt] = useState<{ choice: string; assisted: boolean } | null>(null)
   const picked = attempt?.choice ?? null
+  useShownRecord(picked === null ? '' : question.character, () => rememberReveal(data, { character: question.character, pinyin: question.pinyin }))
   const { helpOpen } = useContext(KeyboardContext)
   const right = picked === question.character
   // The pinyin is given; the answer is the character, so it stays out of the interface text too.

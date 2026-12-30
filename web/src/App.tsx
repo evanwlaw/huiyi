@@ -2,14 +2,17 @@ import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { clearPreviews, continuePreviews, evidenceGap, includePreviews, previewHistory, rememberReveal, setPreviewHistory } from './previewExposure.ts'
 import { ChoiceCard, IntroductionCard, LessonCard, MeaningCard, ReadCard } from './cards.tsx'
 import { FamiliarityControls, type ChangeReport } from './familiarity.tsx'
-import { useFamiliarityPack, type ReportSense } from './familiarityPack.ts'
+import { FamiliarPage } from './familiarPage.tsx'
+import { FamiliarContext, type FindFamiliar } from './familiarWords.tsx'
+import { familiarWords, markedWords } from './model/familiarWords.ts'
+import { useFamiliarityPack, type FamiliarityPack, type ReportSense } from './familiarityPack.ts'
 import { USE_NEW_STORAGE } from './config.ts'
 import { choiceQuestion } from './model/choices.ts'
 import { Keycap } from './keycaps.tsx'
 import { GuardContext, mergeGuards, NO_GUARD, TextContext, useText, type Guard } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { OtherTab, SaveError, SessionHeader } from './components.tsx'
-import { Breakdown } from './breakdown.tsx'
+import { Breakdown, KnownWords } from './breakdown.tsx'
 import { Home, type Tally, type Notice } from './home.tsx'
 import { usePreferences } from './prefs.ts'
 import { SettingsPage } from './settings.tsx'
@@ -36,7 +39,8 @@ import {
   type Session,
 } from './model/session.ts'
 import { canonicalJson, type UnrecordedEvent } from './model/events.ts'
-import { familiarityView, reportCount } from './model/familiarity.ts'
+import { familiarityView, reportCount, type Familiarity } from './model/familiarity.ts'
+import type { SenseTarget } from './model/dictionaryIdentity.ts'
 import { missedLast } from './practiceHelp.ts'
 import { StoreError } from './model/eventStore.ts'
 import type { MessageKey } from './messages.ts'
@@ -74,12 +78,17 @@ async function loadRedirects(): Promise<Map<string, string>> {
 }
 
 const HOME = { page: 'home' } as const
+/** How long Home waits for the word list; after that it is there the next time Home opens. */
+const LIST_WAIT_MS = 3000
 const EMPTY_TALLY: Tally = { learning: 0, cards: 0, lessons: 0, reads: 0, readsGot: 0, firstTries: 0, firstTriesGot: 0 }
 
 export default function App() {
   useKeyboardHints()
   const [data, setData] = useState<AppData | null>(null)
-  const pack = useFamiliarityPack(data, USE_NEW_STORAGE ? import.meta.env.VITE_HUIYI_FAMILIARITY_URL : undefined)
+  // The app's own list of markable senses; a local preview may replace it.
+  const preview: string | undefined = import.meta.env.VITE_HUIYI_FAMILIARITY_URL
+  const { pack, isLoading: isPackLoading } = useFamiliarityPack(data,
+    USE_NEW_STORAGE ? preview || `${import.meta.env.BASE_URL}spoken_senses.json` : undefined, !!preview)
   const reporting = useRef(false)
   /** Lessons answered with the Not yet button on this page; the log cannot tell it from an assisted Show answer. */
   const saidNotYet = useRef(new Set<string>())
@@ -218,6 +227,23 @@ export default function App() {
     }
   }, [events, mode, replay])
   const state = replayed.state
+  const reportHistory = journal?.mode === 'new' ? journal.reportContext?.history : undefined
+  // Home waits briefly for the word list, so that nothing on it appears late.
+  const [isListOverdue, setListOverdue] = useState(false)
+  useEffect(() => {
+    if (!data) return
+    const timer = setTimeout(() => setListOverdue(true), LIST_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [data])
+  /** The learner's one current answer about a markable sense. */
+  const answerOf = useMemo((): ((target: SenseTarget) => Familiarity | undefined) => {
+    if (!pack || !reportHistory) return () => undefined
+    return familiarityView(reportHistory, pack.resolve).answer
+  }, [pack, reportHistory])
+  const findFamiliar = useMemo((): FindFamiliar => {
+    if (!data || !pack) return () => []
+    return (character, reading, exclude) => familiarWords(data, pack.senses, answerOf, character, reading, exclude)
+  }, [data, pack, answerOf])
   /** Pronunciations shown in the current sitting (model/exposure.ts); used once the data is loaded. */
   const exposureAt = (log: LearnerEvent[], now: number, draft?: number): Exposure => includePreviews(recentExposure(log, data!, now), now, draft)
 
@@ -274,14 +300,16 @@ export default function App() {
       <CharacterShortcuts.Provider value={preferences.shortcuts === 'on'}>
         <SearchQuery.Provider value={{ query, remember, from: route.page === 'word' || route.page === 'character' ? route.from : undefined }}>
           <GuardContext.Provider value={setGuard}>
-            <TextContext.Provider value={{ language: preferences.language, ...activeGuard }}>
-              <Shell route={route} preferences={preferences} onPreferences={setPreferences} session={layout.session} top={layout.top}>
-                {practice && <Activity mode={layout.session ? 'visible' : 'hidden'}>{practice}</Activity>}
-                {reportRecovery}
-                {downloadNotice && (downloadNotice !== 'recovery.separate' || pendingReports) && <DownloadNotice notice={downloadNotice} />}
-                {children}
-              </Shell>
-            </TextContext.Provider>
+            <FamiliarContext.Provider value={findFamiliar}>
+              <TextContext.Provider value={{ language: preferences.language, ...activeGuard }}>
+                <Shell route={route} preferences={preferences} onPreferences={setPreferences} session={layout.session} top={layout.top}>
+                  {practice && <Activity mode={layout.session ? 'visible' : 'hidden'}>{practice}</Activity>}
+                  {reportRecovery}
+                  {downloadNotice && (downloadNotice !== 'recovery.separate' || pendingReports) && <DownloadNotice notice={downloadNotice} />}
+                  {children}
+                </Shell>
+              </TextContext.Provider>
+            </FamiliarContext.Provider>
           </GuardContext.Provider>
         </SearchQuery.Provider>
       </CharacterShortcuts.Provider>
@@ -516,6 +544,11 @@ export default function App() {
         <SkippedPage data={data} state={state} onSkip={onSkip} />
       ) : route.page === 'settings' ? (
         <SettingsPage preferences={preferences} onPreferences={setPreferences} />
+      ) : route.page === 'known' ? (
+        <KnownWords data={data} pack={pack} isLoading={isPackLoading} answer={answerOf} />
+      ) : route.page === 'familiar' ? (
+        <FamiliarPage data={data} pack={pack} isLoading={isPackLoading} group={route.group ?? 1} journal={journal}
+          pendingIsNoted={pendingIsNoted} busy={writingReport || refreshingAfterReportDiscard || !!pendingReports} onChange={changeReport} />
       ) : role !== 'writer' ? (
         <div className="page">
           <OtherTab role={role} />
@@ -565,6 +598,11 @@ export default function App() {
     )
   }
 
+  if (isPackLoading && !isListOverdue) return frame(<Loading />)
+  const knownSummary = (list: FamiliarityPack) => {
+    const marked = markedWords(list.senses, answerOf)
+    return { count: marked.use.length + marked.understand.length, isAnswered: list.senses.some(sense => !!answerOf(sense.target)) }
+  }
   return frame(
     <Home
       data={data}
@@ -582,6 +620,7 @@ export default function App() {
       onStart={start}
       onDownload={() => download()}
       savedReports={savedReports}
+      known={mode === 'new' && pack?.groups.length ? knownSummary(pack) : undefined}
       resetBlocked={resetBlocked}
       onReset={async () => {
         if (role !== 'writer' || !saver.current || reporting.current || latestJournal.current !== journal ||

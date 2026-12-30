@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-const PAUSE_MS = 600 // longer than a double-click
+export const PAUSE_MS = 600 // longer than a double-click
 
 /**
  * Something that changes when buttons appear or move in; false for a moment
@@ -17,6 +17,34 @@ export function useReady(shown: unknown): boolean {
     return () => clearTimeout(timer)
   }, [shown])
   return Object.is(readyFor.shown, shown)
+}
+
+/**
+ * False for a moment after a part first shows: the second tap of a double tap
+ * that brought the learner there lands on it. `useReady` covers later changes.
+ */
+export function useSettled(): boolean {
+  const [isSettled, settle] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => settle(true), PAUSE_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return isSettled
+}
+
+/**
+ * Ignores mouse and touch presses anywhere for a moment, for a press that
+ * leaves for another page: a second tap must not use what appears there.
+ * Keyboard presses (no click count) still work.
+ */
+export function ignorePointerBriefly() {
+  const ignore = (event: MouseEvent) => {
+    if (event.detail === 0) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  window.addEventListener('click', ignore, true)
+  setTimeout(() => window.removeEventListener('click', ignore, true), PAUSE_MS)
 }
 
 /** What a part of the page shows in; a ref for that part, which takes the focus when it shows something else. */
