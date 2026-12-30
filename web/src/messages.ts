@@ -196,6 +196,9 @@ export const MESSAGES = {
   'skipped.notTaught': { en: 'Not in the lessons now', zh: '现在的课程中没有这个词', py: 'xiàn zài de kè chéng zhōng méi yǒu zhè ge cí' },
   'skipped.none': { en: 'No skipped words. You can skip any word from its dictionary page.', zh: '没有跳过的词。可在词典页面跳过任何词。', py: 'méi yǒu tiào guò de cí kě zài cí diǎn yè miàn tiào guò rèn hé cí' },
   'status.skipped': { en: 'Skipped', zh: '已跳过', py: 'yǐ tiào guò' },
+  'help.sound': { en: 'Match the sound to the print: say the word slowly and point to the character for each syllable.', zh: '把声音和字对上：慢慢读这个词，每读一个音就指出对应的字。', py: 'bǎ shēng yīn hé zì duì shàng màn màn dú zhè ge cí měi dú yí gè yīn jiù zhǐ chū duì yìng de zì' },
+  'help.meaning': { en: 'Start with the meaning, then say the word while looking at the characters.', zh: '先看释义，再看着字读出这个词。', py: 'xiān kàn shì yì zài kàn zhe zì dú chū zhè ge cí' },
+  'help.example': { en: 'Start with the meaning, then find the highlighted character in the words under “Also appears in”.', zh: '先看释义，再到“相关词语”里找出标色的字。', py: 'xiān kàn shì yì zài dào xiāng guān cí yǔ lǐ zhǎo chū biāo sè de zì' },
   'lesson.introduction': { en: 'You skipped {word}, but other words use this reading.', zh: '你跳过了 {word}，但其他词会用到这个读音。', py: 'nǐ tiào guò le dàn qí tā cí huì yòng dào zhè ge dú yīn' },
   'placement.choose': {
     en: ({ count }) => `{count} ${plural(count, 'word', 'words')} selected`,

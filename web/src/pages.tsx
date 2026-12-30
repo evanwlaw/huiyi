@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, createContext, Fragment, useContext, type ReactNode } from 'react'
 import { useReady } from './careful.ts'
-import { observeAnswers, rememberCharacter, rememberPreviews, rememberReadings, rememberReveal } from './previewExposure.ts'
+import { observeAnswers, rememberCharacter, rememberPreviews, rememberReadings } from './previewExposure.ts'
 import { ShortcutList } from './keyboard.tsx'
-import { Answer, answerSyllables, Definitions, entryGroups, ReadingContext, RubyWord, SOUND_MATCH, WordHanzi } from './components.tsx'
+import { Answer, answerSyllables, Definitions, entryGroups, ReadingContext, rememberDefinitions, RubyWord, SOUND_MATCH, WordHanzi } from './components.tsx'
 import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { ESCAPE, useShortcut } from './keys.ts'
@@ -12,7 +12,7 @@ import { linkedReading, wordLessons, wordsByReading, wordStatus } from './model/
 import { search, type Reason } from './model/search.ts'
 import { isSkipped, skippedWords } from './model/skips.ts'
 import { readingKey, type AppData, type CharacterReading, type LessonCharacter, type LessonWord } from './model/types.ts'
-import { editorialGloss, glossReferences, pinyinIn, plainDefinition, readableDefinition, type Reference } from './references.ts'
+import { editorialGloss, glossReferences, plainDefinition, readableDefinition, type Reference } from './references.ts'
 import { href, navigate, type DictionaryOrigin } from './route.ts'
 
 /** A page in the workspace, with a title and Esc for home; `back` adds a link up (word and character pages to Search). */
@@ -305,19 +305,6 @@ function CourseWord({ data, state, word, before = [], after = [], onSkip, famili
 function DefinitionSource() {
   const { t } = useText()
   return <p className="note definition-source">{t('entries.source', { source: <a href={href({ page: 'sources' })}>CC-CEDICT</a> })}</p>
-}
-
-/** The definitions are on screen, and with them the pinyin of the words they name, but not what those mean. */
-function rememberDefinitions(data: AppData, { simplified, entries }: LessonWord) {
-  for (const definition of entries.flatMap((entry) => entry.definitions)) {
-    for (const { word, pinyin } of pinyinIn(definition, simplified)) {
-      const target = data.words.get(word)
-      if (target && target.pinyin.toLowerCase() === pinyin.toLowerCase()) rememberReveal(data, { word: target, shows: 'reading' })
-      const syllables = pinyin.toLowerCase().split(' ')
-      const characters = Array.from(word)
-      if (syllables.length === characters.length) rememberReadings(characters.map((character, index) => readingKey(character, syllables[index])))
-    }
-  }
 }
 
 /** `familiarity`: the reports for one lexical reading, independent of its position. */

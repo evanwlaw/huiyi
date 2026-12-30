@@ -47,7 +47,7 @@ Use this index for assignments. Check the individual requirements under each hea
 **Heritage learning**
 
 - [ ] [Step 5. Evaluate Mandarin voices and add dictionary audio](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) — two voices selected for private testing, pronunciation review and production open.
-- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — storage and local report screens verified, adaptive practice open.
+- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — storage, report screens and text-only study prompts verified locally on two lessons; audio, wider coverage and learner checks open.
 - [ ] [Step 7. Assess listening and reading separately during placement](#step-7-assess-listening-and-reading-separately-during-placement)
 - [ ] [Step 8. Teach characters through familiar words](#step-8-teach-characters-through-familiar-words)
 - [ ] [Step 9. Add a dedicated practice mode for familiar words](#step-9-add-a-dedicated-practice-mode-for-familiar-words)
@@ -400,7 +400,7 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 - [x] Tested ordinary text and [phoneme input](https://github.com/hexgrad/kokoro/blob/main/kokoro/pipeline.py) across four voices and 50 targets. Of 400 combinations, 390 were playable from 226 recordings and 164 reuses. Withheld eight for 一天 pending independent pronunciation evidence and two for 哪儿 without verified control of the rhotic ending.
 - [x] Verified offline playback, blind scoring, side-by-side replay, issue flags and score recovery in Chromium and WebKit. Measured generation time and compressed sizes and estimated pilot and library costs.
-- [x] Private playback compared two preferred Kokoro v1.1-zh voices on eight targets each. Evan wants both zm_010 and zf_001 available in Settings. The default voice, scored use and distribution remain open.
+- [x] Private playback compared two preferred Kokoro v1.1-zh voices on eight targets each. A separate private pilot has 16 clips, eight targets in each voice, and shares only 银行 and 我还没还钱。 with that comparison. No fluent listener’s verdict on its pronunciation is recorded. Evan wants both zm_010 and zf_001 available in Settings. The default voice, scored use and distribution remain open.
 - [ ] Have fluent listeners review senses, tones, reductions, clipping and naturalness for the words and sentences below. Report whole-item accuracy out of 50 by voice and method, withheld counts and naturalness on correct items. Resolve disputed readings before recommending a voice.
 
 | Listen for | Examples |
@@ -430,7 +430,7 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 ## Step 6. Adapt practice to words learners understand by sound
 
-**Partial · Wave 3 local candidate.** The provisional app budget is 200 KiB. Gzipped JS and CSS total 164,110 bytes in the ordinary build and 164,124 in the private preview. The local preview offers nine verified sense mappings for testing. The ordinary build has no bundled sense pack. Independent Chromium and WebKit checks on the combined preview confirmed that correcting and undoing a report for 行 *háng* leaves *xíng* unanswered and creates no grade.
+**Partial · Wave 4 local candidate.** The provisional app budget is 200 KiB. Gzipped JS and CSS total 165,100 bytes in the ordinary build and 165,114 in the private preview. The local preview offers nine verified sense mappings for testing. The ordinary build has no bundled sense pack. Independent Chromium and WebKit checks on the combined preview confirmed that correcting and undoing a report for 行 *háng* leaves *xíng* unanswered and creates no grade.
 
 - [x] Both dictionary URLs offer separate reports for 行 *háng* and *xíng* when the local pack is enabled. The four direct and contextual paths passed in Chromium and iPhone WebKit. Reporting “line of business” kept “to walk” unanswered and added no learning event.
 
@@ -446,16 +446,19 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 - [x] **Approved familiarity policy.** Voluntary, correctable reports from dictionary entries and lessons stay separate from vocabulary knowledge, listening scores and reading mastery.
 - [x] Offer a text-only familiarity prompt for a mapped sense in the dictionary and after lesson reveal. The private pack links two exact lessons, 尴尬 and 银行.
 - [ ] Verify with learners that the wording distinguishes the Mandarin sense from a related home-language expression. Provide a way to report an unfamiliar pronunciation.
-- [ ] Check the existing practice card’s Dictionary panel for exposure to pinyin in definitions, including 个 in 银行. Test timing before and after reveal and keep unrelated readings independent.
+- [x] Every place a practice card was found to show another word’s pinyin now [counts as seen](learning-design.md#independent-reading-checks): the open Dictionary panel (银行 names 个 *gè*), its closed line of other readings (多少 names 少 *shǎo*), example pop-ups, sound clues, and meaning or choice cards left unanswered. Before the fix, reviewing 个 ten minutes after seeing it in 银行 saved an unaided success and moved it 7 days. Tests in both engines cover the 30-minute boundary and keep 发 *fā* independent of 头发.
+- [x] A guard test reads the pinyin on five representative cards and requires each reading to be recorded. It does not cover pop-ups or tooltips.
+- [ ] `progressStore.spec.ts` “recovery F4” reads a sibling `huiyi-identity` checkout, so it fails in any clone without one. Make the test self-contained.
 
 - [ ] After an unsuccessful unaided reading attempt, offer audio before showing the meaning. Ask “Did you already know this word when you heard it?” only when the answer adds information.
 
 - [x] Offer “I use it,” “I understand it,” “Sounds familiar,” “New to me,” and Skip for mapped senses in the local preview. Learners can correct or undo a report without changing grades.
 - [ ] Verify in the learner flow that without an earlier report, skip, unavailable audio or an old save leaves familiarity unknown. “Sounds familiar” alone does not establish comprehension.
-- [ ] For “I use it” or “I understand it,” focus on linking the sound to the written word. For tentative or new vocabulary, include a short meaning and example. Preserve ordinary practice when unknown.
+- [x] After a missed reading of 尴尬 or 银行, a [text-only study prompt](learning-design.md#study-prompt-after-a-missed-reading) follows the learner’s report. “I use it” and “I understand it” link the sound to the characters. “Sounds familiar” and “New to me” start from the meaning. Without a usable report, practice stays ordinary. The other lessons have no reviewed mapping yet.
 - [ ] Keep the distinction between a learner's report and a scored listening exercise. A correct reading does not automatically prove comprehension.
 
-- [ ] **Verify** two learners who miss 尴尬 get different follow-ups. Neither gets independent reading credit from audio. An edited answer survives reload, changes future practice, and leaves existing review dates intact.
+- [x] **Verified with synthetic learners.** Two learners who miss 尴尬 get different prompts. Five runs (no report and each of the four answers) with identical grades produced the same questions, card order, saved events and due dates. A corrected report survives reload, changes the next retry and leaves review dates alone.
+- [ ] Check with real learners that the prompts help. Once audio exists, verify that it gives neither learner independent reading credit.
 
 ## Step 7. Assess listening and reading separately during placement
 

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { answerSyllables, Definitions, Entries, entryGroups } from './components.tsx'
+import { answerSyllables, Definitions, Entries, entryGroups, otherCharacterReadings } from './components.tsx'
 import { exampleDefinitions } from './examples.tsx'
 import { emptyState } from './model/learner.ts'
 import { DATA } from './model/testing.ts'
@@ -38,15 +38,23 @@ describe('dictionary entries', () => {
   })
 
   it('stay collapsed under a summary that names the other readings', () => {
-    const html = renderToStaticMarkup(createElement(Entries, { word: word('的') }))
+    const html = renderToStaticMarkup(createElement(Entries, { word: word('的'), data: DATA }))
     expect(html).toMatch(/^<details class="entries">/)
     expect(html).toContain('Other pronunciations: <span lang="zh-Latn-pinyin">dī · dí · dì</span>')
     // Each definition is its own list item.
     expect(html).toContain('<li>(bound form) a taxi; a cab (abbr. for 的士[di1 shi4])</li>')
     // A traditional form is tagged only where it differs from the word.
-    expect(renderToStaticMarkup(createElement(Entries, { word: word('了') }))).toContain('<span class="tag" lang="zh-TW">瞭</span>')
+    expect(renderToStaticMarkup(createElement(Entries, { word: word('了'), data: DATA }))).toContain('<span class="tag" lang="zh-TW">瞭</span>')
     expect(html).not.toContain('class="tag"')
   })
+})
+
+it('names the character readings the closed line prints, and none for a word without other readings', () => {
+  const entry = (pinyin: string, display: string) => ({ pinyin, display, traditional: '', definitions: [], proper_name: false, is_surname: false })
+  const 多少: LessonWord = { ...word('了'), simplified: '多少', pinyin: 'duo1 shao5', display: 'duō shao', entries: [entry('duo1 shao5', 'duō shao'), entry('duo1 shao3', 'duō shǎo')] }
+  expect(otherCharacterReadings(多少)).toEqual(['少|shao3']) // 多 duō is the word’s own
+  expect(otherCharacterReadings({ ...多少, entries: 多少.entries.slice(0, 1) })).toEqual([])
+  expect(otherCharacterReadings(word('了'))).toEqual(['了|liao3', '了|liao4'])
 })
 
 describe('definitions on the full entry', () => {

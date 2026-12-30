@@ -3,7 +3,7 @@ import { EXPOSURE_WINDOW_MS, recentExposure } from './model/exposure.ts'
 import { replay } from './model/learner.ts'
 import { isPrimed, startSession } from './model/session.ts'
 import { DATA, readEvent, START } from './model/testing.ts'
-import { clearPreviews, includePreviews, rememberExamples, rememberCharacter, rememberPreviews, rememberReadings, rememberReveal, setPreviewHistory } from './previewExposure.ts'
+import { clearPreviews, includePreviews, rememberClues, rememberExamples, rememberCharacter, rememberPreviews, rememberReadings, rememberReveal, setPreviewHistory } from './previewExposure.ts'
 
 afterEach(() => clearPreviews())
 
@@ -85,6 +85,14 @@ function withStorage(storage: object, test: () => void) {
 }
 
 const shown = (now: number, ownDraft?: number | 'lesson') => includePreviews(recentExposure([], DATA, now), now, ownDraft)
+
+it('a sound clue holds reading checks, not choices or a later lesson', () => {
+  rememberClues(['情|qing2'], START)
+  const seen = includePreviews({ words: new Set(), readings: new Set() }, START + 1)
+  expect([seen.readings.has('情|qing2'), seen.choices?.has('情|qing2') ?? false]).toEqual([true, false])
+  expect(includePreviews({ words: new Set(), readings: new Set() }, START + 1, 'lesson').readings.size).toBe(0)
+  expect(includePreviews({ words: new Set(), readings: new Set() }, START + EXPOSURE_WINDOW_MS).readings.size).toBe(0)
+})
 
 it('a reveal is a cue for later attempts but never for its own', () => {
   const word = DATA.words.get('太好了')!

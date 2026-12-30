@@ -316,6 +316,10 @@ and, when available, Try again or a confirmed discard. Keep unsaved answers
 and pending spoken reports separate. A report from another history needs
 its own download. Block Reset and Import while unsaved work needs recovery.
 
+After a missed reading, a report can add one short [study prompt](learning-design.md#study-prompt-after-a-missed-reading)
+directly under the meaning. It adds no step or button. A report made on the
+open card does not add or change the prompt, so nothing moves under a second tap.
+
 Show report counts and warnings in the import preview. When an operation
 would discard saved reports, explain the loss and require an explicit
 acknowledgment before proceeding. See [storage and backups](learning-design.md#spoken-familiarity-storage).
@@ -399,7 +403,9 @@ because the lesson data has no entry for it.
 sound clue and meaning of its subject, and the pinyin written for other words
 in its definitions. 银行 names its measure word 个 *gè*, so a reading check of
 个 waits [30 minutes](learning-design.md#independent-reading-checks), but a
-meaning check does not. Words listed without pinyin do not count.
+meaning check does not. Words listed without pinyin do not count. On a card,
+the readings on the closed Dictionary line count as soon as the answer shows,
+and the definitions count once the panel is opened.
 
 ## Appearance
 

@@ -1,7 +1,7 @@
 // Only mounted after a lesson is revealed. An example always keeps the
 // pronunciation used in this lesson, even if CC-CEDICT lists others first.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { RubyWord } from './components.tsx'
+import { rememberDefinitions, RubyWord } from './components.tsx'
 import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { composing } from './keys.ts'
@@ -122,8 +122,14 @@ function MiniEntry({ word, data, onDismiss }: { word: LessonWord; data: AppData;
   useLayoutEffect(() => {
     const element = dialog.current!
     rememberExamples(data, [word])
+    // The definitions can give other words' pinyin (机会: 个[ge4]).
+    const record = () => rememberDefinitions(data, { simplified: word.simplified, entries: [{ definitions: exampleDefinitions(word) }] })
+    record()
     element.showModal()
-    return () => element.close()
+    return () => {
+      record()
+      element.close()
+    }
   }, [data, word])
   return (
     <dialog className="mini-entry" aria-labelledby="mini-title" ref={dialog}

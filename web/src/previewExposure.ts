@@ -234,6 +234,11 @@ export function rememberExamples(data: AppData, words: LessonWord[], now = Date.
   remember(addWords({ words: new Set(), readings: new Set() }, data, words), now, 'e:')
 }
 
+/** A sound clue prints pinyin over its component and siblings: like a lesson's examples, a look at those readings. */
+export function rememberClues(readings: Iterable<string>, now = Date.now()) {
+  remember({ words: new Set(), readings: new Set(readings) }, now, 'e:')
+}
+
 /** Only the full word page displays the other dictionary readings. */
 export function rememberPreviews(data: AppData, words: LessonWord[], fullEntry = false, now = Date.now()) {
   const shown = addWords({ words: new Set(), readings: new Set() }, data, words)

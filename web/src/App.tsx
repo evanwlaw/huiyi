@@ -36,13 +36,14 @@ import {
   type Session,
 } from './model/session.ts'
 import { canonicalJson, type UnrecordedEvent } from './model/events.ts'
-import { reportCount } from './model/familiarity.ts'
+import { familiarityView, reportCount } from './model/familiarity.ts'
+import { missedLast } from './practiceHelp.ts'
 import { StoreError } from './model/eventStore.ts'
 import type { MessageKey } from './messages.ts'
 import { appStore, type ProgressStore } from './model/progressStore.ts'
 import { replayer } from './model/replayer.ts'
 import type { ImportPlan } from './model/transfer.ts'
-import { indexData, type AppData, type Lesson } from './model/types.ts'
+import { indexData, type AppData, type Lesson, type LessonWord } from './model/types.ts'
 import { isSkipped } from './model/skips.ts'
 import { AboutPage, SourcesPage, CharacterPage, SearchPage, SearchQuery, SkippedPage, WordPage, type OnSkip } from './pages.tsx'
 import { downloadCurrent, GoneAnswers, ImportPage, PendingReportRecovery, ProgressProblem } from './progressPages.tsx'
@@ -80,6 +81,8 @@ export default function App() {
   const [data, setData] = useState<AppData | null>(null)
   const pack = useFamiliarityPack(data, USE_NEW_STORAGE ? import.meta.env.VITE_HUIYI_FAMILIARITY_URL : undefined)
   const reporting = useRef(false)
+  /** Lessons answered with the Not yet button on this page; the log cannot tell it from an assisted Show answer. */
+  const saidNotYet = useRef(new Set<string>())
   const [writingReport, setWritingReport] = useState(false)
   const [refreshingAfterReportDiscard, setRefreshingAfterReportDiscard] = useState(false)
   const [redirects, setRedirects] = useState<Map<string, string>>(new Map())
@@ -325,6 +328,16 @@ export default function App() {
   )
   const entryFamiliarity = (word: string, reading: string) =>
     familiarity(pack?.forWord(word).filter(({ target }) => target.pinyin.toLowerCase() === reading))
+  /** The learner's one current answer about a lesson's exact sense, if there is one. */
+  const lessonReport = (lesson: Lesson | undefined) => {
+    const sense = lesson && pack?.forLesson(lesson)
+    return sense && mode === 'new' ? familiarityView(journal.reportContext?.history, pack!.resolve).answer(sense.target) : undefined
+  }
+  const notYetKey = (word: LessonWord) => journal.historyKey + '|' + wordKey(word.simplified, word.pinyin)
+  /** The same for a retry, only when the last reading is known to have failed. */
+  const retryReport = (item: Item, word: LessonWord) =>
+    repeatsAnswer(state, data, item) && missedLast(replayed.log, word.simplified, word.pinyin, saidNotYet.current.has(notYetKey(word)))
+      ? lessonReport(data.lessonsByNumber.get(data.lessonByAnchor.get(wordKey(word.simplified, word.pinyin)) ?? 0)) : undefined
   const lessonFamiliarity = (lesson: Lesson) => {
     const sense = pack?.forLesson(lesson)
     return sense && familiarity([sense])
@@ -442,13 +455,22 @@ export default function App() {
             lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, practiceState, data)}
             data={data}
             familiarity={lessonFamiliarity}
+            report={lessonReport(data.lessonsByNumber.get(item.lesson))}
             onDone={onDone}
             checkPrimed={word => evidenceGap(Date.now()) || isExposed(word, includePreviews({ words: new Set(), readings: new Set() }, Date.now(), 'lesson'))}
-            onReveal={() => rememberReveal(data, { word: data.words.get(data.lessonsByNumber.get(item.lesson)!.word)!, shows: 'reading' })}
+            onReveal={(notYet) => {
+              const word = data.words.get(data.lessonsByNumber.get(item.lesson)!.word)!
+              // Show answer replaces an earlier Not yet that was never saved.
+              if (notYet) saidNotYet.current.add(notYetKey(word))
+              else saidNotYet.current.delete(notYetKey(word))
+              rememberReveal(data, { word, shows: 'reading' })
+            }}
           />
         ) : item.type === 'read' ? (
           <ReadCard
             word={data.words.get(item.word)!}
+            data={data}
+            report={retryReport(item, data.words.get(item.word)!)}
             first={item.first}
             checkPrimed={() => isPrimedAttempt(state, item, data, exposureAt(replayed.log, Date.now())) || (evidenceGap(Date.now()) && !repeatsAnswer(state, data, item))}
             onReveal={() => rememberReveal(data, { word: data.words.get(item.word)!, shows: 'reading' })}
@@ -456,9 +478,9 @@ export default function App() {
             onDone={onDone}
           />
         ) : item.type === 'choose' ? (
-          <ChoiceCard checkPreview={checkPreview} onReveal={({ character, pinyin }) => rememberReveal(data, { character, pinyin })} makeQuestion={() => choiceQuestion(practiceState, data, item.character, item.pinyin)} onDone={onDone} />
+          <ChoiceCard data={data} checkPreview={checkPreview} onReveal={({ character, pinyin }) => rememberReveal(data, { character, pinyin })} makeQuestion={() => choiceQuestion(practiceState, data, item.character, item.pinyin)} onDone={onDone} />
         ) : (
-          <MeaningCard checkPreview={checkPreview} onReveal={() => rememberReveal(data, { word: data.words.get(item.word)!, shows: 'meaning' })} word={data.words.get(item.word)!} onDone={onDone} />
+          <MeaningCard checkPreview={checkPreview} onReveal={() => rememberReveal(data, { word: data.words.get(item.word)!, shows: 'meaning' })} word={data.words.get(item.word)!} data={data} onDone={onDone} />
         )}
       </SessionPage>
     )

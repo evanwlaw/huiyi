@@ -344,7 +344,7 @@ card shows some pronunciations once answered (`model/exposure.ts`):
 
 | Card | Shows |
 |---|---|
-| Lesson | Its word and the “Also appears in” examples, with pinyin. A placed lesson shows nothing. |
+| Lesson | Its word and the “Also appears in” examples, with pinyin, and the readings in its sound clues (请 names 青 *qīng* and 情 *qíng*). A placed lesson shows nothing. |
 | Reading, meaning | The word with its pinyin |
 | Choice | The word the character was asked in (logged as `context`), and the character's reading (看 *kàn* in 好看) |
 
@@ -352,7 +352,18 @@ The learner may view examples and leave before grading. The app therefore
 tracks pronunciations shown outside graded cards, even without a submission.
 
 - Lesson examples and mini entries expose the displayed words and their
-  taught readings.
+  taught readings. An opened mini entry also exposes the pinyin its
+  definitions give for other words: 机会 names 个 *gè*.
+- A sound clue exposes its component and the related characters it names.
+  Like an example, it can hold a reading check but not a character choice.
+- A meaning or choice card prints pinyin as part of its question, so the
+  word's reading counts as seen when the card appears, even if the learner
+  leaves without answering. The card's own grade is unaffected.
+- The Dictionary line on an answered card exposes the other readings it
+  names, even while closed: 多少 names *duō shǎo*, so 少 *shǎo* counts as
+  seen. A syllable the answer already shows is left out. Opening the panel
+  also exposes the pinyin its definitions give for other words, but not
+  those words' meanings.
 - Search results do the same, but only the rows on screen once typing has
   paused for half a second, and rows scrolled to after that. Typing
   *yinhang* passes through 50 results for "yi"; those do not count.
@@ -603,6 +614,35 @@ files need the database.
   in the state but are never asked or counted. `node scripts/compat.ts OLD
   NEW` (in `web/`) replays a learner who did every lesson of an earlier
   export. Against the pre-correction export, all 1,646 lessons replay without repeats and every due choice can be shown.
+
+### Study prompt after a missed reading
+
+Two learners can both miss 尴尬 for different reasons. One already says
+*gāngà* and needs to connect it to the characters. The other has never heard
+it and needs the meaning first. When a learner has reported their
+[spoken familiarity](interface.md#spoken-familiarity-and-recovery) with the
+lesson's exact sense, the answer side adds one line of advice
+(`practiceHelp.ts`):
+
+| Report | Prompt |
+|---|---|
+| I use it, I understand it | Say the word slowly and point to the character for each syllable |
+| Sounds familiar, New to me | Start with the meaning, then look for the character in the lesson's examples, or say the word again if the card has none |
+| None, undone, conflicting, retired or for another sense | Nothing |
+
+“Sounds familiar” does not show that the learner knows the meaning, so it is
+treated like a new word. The prompt appears after **Not yet** on a lesson, and
+on a retry once its answer is shown if the last reading is known to have failed.
+**Show answer** alone is not a miss. The prompt is fixed at reveal, so a report
+made on an open card applies from the next attempt. It never changes a grade,
+due date, card order or saved event.
+
+**Coverage.** Only 尴尬 and 银行 have a reviewed lesson mapping, in the optional
+local pack. The ordinary build shows no prompts.
+
+**Limit.** The saved event `not_yet` covers both **Not yet** and **Continue**
+after an assisted answer. Only the open page remembers which was pressed, so
+after a reload the retry of a **Not yet** lesson is ordinary.
 
 ### Spoken familiarity storage
 
