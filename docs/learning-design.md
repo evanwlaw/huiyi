@@ -201,6 +201,34 @@ it, which has a yes-or-no answer, and the recorded recognition has no
 partial value. The anchor word returns as a reading card, where **Close**
 applies.
 
+### Words you already know
+
+Someone who says *xuéshēng* every day can use it to remember how 学 reads.
+The learner marks everyday words on [Words you know by ear](interface.md#words-you-know-by-ear),
+which also lists what they marked, and cards then list the marked words under “Words you already know with 学”.
+
+A list appears once nothing is being asked: after the answer on a lesson, on
+an introduction card, after the answer on a reading review of a word that
+anchors a lesson. Character entries do not repeat it: their own related words
+already include these, without a cap that could leave one out. A card fixes its list when the
+answer is shown (an introduction card, when it opens), so a word list that
+loads later or a report saved in another tab moves no button. There is one list per taught
+character reading, with up to four words (`model/familiarWords.ts`):
+
+- Only words reported **I use it** or **I understand it**. “Sounds familiar”,
+  “New to me”, skipped questions, undone and conflicting reports do not count.
+- The word must have the character with that reading, using the same
+  [pronunciation check as the dictionary](data-design.md#pronunciation).
+  头发 *tóu fa* does not support 发 *fā*, and 银行 does not support 行 *xíng*.
+- Words that keep the tone come first. Words that say the syllable neutral,
+  such as 笑话 for 话 *huà*, come last. Each group is ordered by frequency.
+- The card's own word and repeats are left out. A listed word is removed
+  from “Also appears in”.
+
+With no match the card shows nothing extra. Listed pinyin is recorded as
+seen, like lesson examples.
+Reports change no grade, due date, order or event.
+
 ### Reading card: pronunciation recall
 
 The learner sees the word, reads it aloud, then presses **Show answer**
@@ -351,9 +379,32 @@ card shows some pronunciations once answered (`model/exposure.ts`):
 The learner may view examples and leave before grading. The app therefore
 tracks pronunciations shown outside graded cards, even without a submission.
 
+**The rule.** Anything that shows pinyin or a meaning records it when it
+appears, when it goes away and when the page is left (`pagehide`, which a
+reload or a new address fires without any other cleanup). The 30 minutes run
+from the last look: an entry left open for 35 minutes still counts when the
+learner leaves it. Components do this only through `useShownRecord`, and a test
+fails on a record made any other way. Lists that scroll use `observeAnswers`,
+which counts the rows on screen. Recording again never changes an attempt
+already revealed, whose help was fixed first.
+
+One exception: a revealed lesson, reading or choice answer also shows the
+word's meaning, but records only its reading or character. A meaning review can
+therefore follow at once and count as unaided.
+
+One known limit: after a Reset or a replacing import, another tab still showing
+a word can mark it as seen in the new progress. That can add help or a wait of
+up to 30 minutes for the word. It never gives credit.
+
+What each surface counts:
+
 - Lesson examples and mini entries expose the displayed words and their
-  taught readings. An opened mini entry also exposes the pinyin its
-  definitions give for other words: 机会 names 个 *gè*.
+  taught readings. An example's hover or focus tip and its mini entry also
+  expose that word's meaning; a word that is only listed does not. An opened
+  mini entry also exposes the pinyin its definitions give for other words:
+  机会 names 个 *gè*.
+- An introduction card exposes the readings it introduces, like a clue,
+  whether or not it is continued.
 - A sound clue exposes its component and the related characters it names.
   Like an example, it can hold a reading check but not a character choice.
 - A meaning or choice card prints pinyin as part of its question, so the
@@ -377,14 +428,20 @@ tracks pronunciations shown outside graded cards, even without a submission.
   and skipped rows track pinyin and meanings separately, as do settled
   search results. A label must occupy positive area inside the viewport.
   Padding and edge contact do not count. A visible pronunciation exposes
-  the word and its supported character readings. Refresh the timestamp on
-  leaving view, navigating away or restoring a visible word. Associated
-  words give their meanings without further pronunciation.
+  the word and its supported character readings. Leaving view counts as
+  going away. Associated words give their meanings without further
+  pronunciation.
 - A full entry also exposes the dictionary’s alternative readings, and the
   pinyin its definitions give for other words, but not those words' meanings.
 - A character's entry exposes its readings, the sound components and the
   “used in” words it shows with pinyin. Links that show only Hanzi leave the
   linked words unprimed.
+- “Words you already know with …” shows pinyin beside each listed word, like a
+  lesson example. The list of marked words (`#/known`) shows pinyin and
+  meaning, like a progress list.
+- Words you know by ear (`#/familiar`) shows the pinyin and meaning of the
+  group on screen. It counts for reading checks and meaning reviews of those
+  words only.
 
 Seeing 头发 (*tóu fa*) exposes that word and 头 *tóu*. It leaves a due
 发 *fā* review available. Seeing 发展 (*fā zhǎn*) holds that review.
@@ -402,7 +459,8 @@ still supplies its normal exposures through the saved event log.
 
 Each reveal is also a cue. When the learner shows an answer, the card first
 fixes this attempt's help from the existing cues, then records the reveal, then
-displays the answer. A reading card records the word and its readings, a
+displays the answer, and the rule above records it again while it stays. A
+reading card records the word and its readings, a
 meaning card the meaning, and a character choice the character with its
 reading. A lesson records its word and readings from both **Show answer** and
 **Not yet**. A later attempt within 30 minutes therefore counts as assisted,
@@ -637,8 +695,9 @@ on a retry once its answer is shown if the last reading is known to have failed.
 made on an open card applies from the next attempt. It never changes a grade,
 due date, card order or saved event.
 
-**Coverage.** Only 尴尬 and 银行 have a reviewed lesson mapping, in the optional
-local pack. The ordinary build shows no prompts.
+**Coverage.** A lesson has a mapping when its anchor word is one of the
+[markable senses](#spoken-familiarity-storage): 尴尬, 银行, 后, 没有, 男人,
+女人, 晚上, 上班, 故事 and 学校. Other lessons show no prompt.
 
 **Limit.** The saved event `not_yet` covers both **Not yet** and **Continue**
 after an assisted answer. Only the open page remembers which was pressed, so
@@ -660,7 +719,12 @@ Grade-only backups retain schema 1. Backups with reports use schema 2.
 Older clients cannot read these files and omit reports from their own
 exports. The model can isolate invalid reports while retaining valid
 grades. The IndexedDB version supports report imports with recovery and loss warnings.
-Creating a report requires a verified sense in the optional local pack.
+Creating a report requires a verified sense in `spoken_senses.json`, which
+`curation/spoken_senses.tsv` lists: 39 everyday words for the marking page and
+nine dictionary senses. All are agent-reviewed, not reviewed by a fluent
+speaker. A local preview can replace the file with `VITE_HUIYI_FAMILIARITY_URL`.
+If the file is missing or invalid, the app offers no reporting and leaves
+saved reports untouched. Older progress storage offers none either.
 A draft from another history needs a separate download.
 
 ### Downloads and imports
@@ -1274,13 +1338,14 @@ the HUIYI philosophy.
 | Placement | `#/placement` | See [Placement](#placement) |
 | Skipped words | `#/skipped` | Words the learner skipped, each with Restore |
 | Import | `#/import` | See [Downloads and imports](#downloads-and-imports) |
+| Words you know by ear | `#/known` (list); `#/familiar`, `?group=` (marking) | See [Words you already know](#words-you-already-know) |
 | Settings | `#/settings` | Interface language, pinyin placement, appearance, keyboard controls and optional shortcuts (see [interface](interface.md)) |
 
 ## Data for the app
 
 `python -m pipeline.mvp` reads the export (`words.json`,
 `characters.json`, `hanzi_components.json`, `redirects.json`) and the
-curation files (`meanings.tsv`, `lookalikes.tsv`), and writes
+curation files (`meanings.tsv`, `lookalikes.tsv`, `spoken_senses.tsv`), and writes
 to `data/build/mvp/` together with the license files:
 
 | File | Contents |
@@ -1289,6 +1354,7 @@ to `data/build/mvp/` together with the license files:
 | `lesson_words.json` | Forms, lexical and display pinyin, meaning, dictionary entries, character readings, rank, `depends_on_g2pw`, optional unpronounced `context` and accepted `alternatives` |
 | `lesson_characters.json` | Each taught character, with every reading, its meaning, the lesson that teaches it and its sound clue (`sound`), and the character's lookalikes (`similar`) |
 | `redirects.json` | Misspellings that lead to a lesson word, for search (自已 → 自己) |
+| `spoken_senses.json` | The senses a learner can mark, their identity registry and the marking page's groups |
 | `mvp_info.json` | Settings, counts (including why top words were left out), the dependency check result, and hashes of inputs, code and outputs |
 
 The output is reproducible: the same inputs and code give byte-identical
@@ -1316,6 +1382,9 @@ a g2pW-dependent export word.
 - Stored pinyin keeps dictionary tones.
 - Every curated meaning matches a real reading, and its traditional form,
   if given, matches an entry.
+- Every markable sense names one dictionary entry of a lesson word that does
+  not depend on g2pW, quotes one of its definitions and has a token unique to
+  that word and reading.
 
 ## First 30 lessons
 

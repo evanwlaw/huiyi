@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { ignorePointerBriefly } from './careful.ts'
 import { OtherTab, SaveError } from './components.tsx'
 import { useText } from './i18n.tsx'
 import { Icon, type IconName } from './icons.tsx'
@@ -68,6 +69,9 @@ function HomeAction({ mode, resume, reason, onStart }: {
 
 const MINUTE = 60_000
 
+/** A second tap must not use what the next page puts under it. */
+const onLeaveForWords = (event: MouseEvent) => { if (event.detail > 0) ignorePointerBriefly() }
+
 function NextReview({ remaining }: { remaining: number }) {
   const { t } = useText()
   const total = Math.ceil(remaining / MINUTE)
@@ -104,6 +108,7 @@ export function Home({
   onReset,
   savedReports,
   resetBlocked,
+  known,
 }: {
   data: AppData
   state: LearnerState
@@ -122,6 +127,8 @@ export function Home({
   onReset: () => void
   savedReports: number
   resetBlocked: MessageKey | null
+  /** "Words you know by ear", once the word list has loaded: how many words are marked, and whether any is answered. */
+  known?: { count: number; isAnswered: boolean }
 }) {
   const { t, s } = useText()
   // Due times and the pronunciation exposure window can pass with Home open.
@@ -129,6 +136,9 @@ export function Home({
   const now = Date.now()
   const figures = progress(state, data, now)
   const skipped = useMemo(() => skippedWords(state, data).length, [state, data])
+  // Fixed when Home opens: a list or an answer arriving later moves nothing under a finger.
+  const [isListed] = useState(!!known)
+  const [isOffered] = useState(!!known && !known.isAnswered)
   const remaining = figures.nextDueAt === null ? null : figures.nextDueAt - now
   useEffect(() => {
     const update = () => refresh(n => n + 1)
@@ -233,6 +243,17 @@ export function Home({
           </a>
         </section>
       )}
+      {writer && isOffered && (
+        <section className="placement-offer">
+          <span className="tile warm" aria-hidden="true">
+            <Icon name="speech" size={20} />
+          </span>
+          <p>{t('known.offer')}</p>
+          <a className="button" href={href({ page: 'familiar' })} onClick={onLeaveForWords}>
+            {t('known.offerLink')}
+          </a>
+        </section>
+      )}
       <section className="progress" data-testid="progress" aria-labelledby="progress-title">
         <div className="section-head">
           <h2 id="progress-title">{t('progress.title')}</h2>
@@ -258,6 +279,17 @@ export function Home({
               </dd>
             </div>
           ))}
+          {isListed && known && (
+            <div className="stat">
+              <dt>
+                <span className="tile" aria-hidden="true"><Icon name="speech" size={20} /></span>
+                <a href={href({ page: 'known' })} id="known" aria-labelledby="known known-count" onClick={onLeaveForWords}>
+                  {t('familiar.title')}
+                </a>
+              </dt>
+              <dd id="known-count">{known.count}</dd>
+            </div>
+          )}
           <div className="stat">
             <dt>
               <span className="tile" aria-hidden="true"><Icon name="skip" size={20} /></span>

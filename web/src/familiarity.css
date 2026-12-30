@@ -90,3 +90,53 @@
   opacity: 0.6;
   cursor: default;
 }
+
+.familiar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.familiar-row {
+  padding: 0.75rem 0.5rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.familiar-row:last-child {
+  border-block-end: 1px solid var(--border);
+}
+
+.familiar-row .note {
+  margin-block: 0.25rem 0.5rem;
+}
+
+.familiar-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.familiar-word .hanzi {
+  font-size: 1.55rem;
+}
+
+/* Number keys only mean something with a keyboard; the outline says which word they answer. */
+html[data-keyboard] .familiar-row[data-current] {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.familiar-row .button {
+  min-block-size: 44px;
+}
+
+.familiar-pages {
+  justify-content: space-between;
+  margin-block: 1rem;
+}
+
+/* The other rows keep the number keys' room. */
+.familiar-row:not([data-current]) .kbd {
+  visibility: hidden;
+}

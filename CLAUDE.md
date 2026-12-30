@@ -20,6 +20,7 @@ Free, open-source Hanzi trainer for heritage Mandarin speakers: people who under
 - `curation/`: reviewed language-data corrections and exceptions.
 - `data/build/`: generated application data. Only scripts write here; generated JSON and build reports are git-ignored. License files remain tracked.
 - `tests/`: pytest tests.
+- `docs/defect-log.md`: defects, root causes, recurring patterns and process improvements.
 - `docs/data-design.md`: current data design, implementation status, limitations and licensing requirements.
 
 ```bash
@@ -64,7 +65,8 @@ HUIYI is both a product and a hands-on learning experience in AI-native software
 - For learning algorithms, define what a useful result looks like, compare against a simple baseline where appropriate, and inspect representative real-data outputs. Test ambiguous readings, missing metadata and simplified/traditional variants when relevant.
 - Verify the actual learner-facing behavior, not just intermediate records or passing tests. For data changes, check reproducibility and preserve source provenance and existing eligibility rules.
 - Before declaring a phase complete, review the diff, run the relevant tests and full suite when practical, validate against real data where applicable, and update affected documentation. Report what was verified, what remains uncertain and any action I must take.
-- Do not weaken tests, delete data or hide errors to make a build pass. Stop when acceptance criteria are met; do not reopen settled work without material new evidence.
+- Learn from defects. Before substantial work, read the recurring patterns in `docs/defect-log.md` and apply the ones that fit. In the handoff, list each confirmed defect once with its impact, root cause, why tests or reviews missed it, and whether it is new or inherited.
+- Do not weaken tests, delete data or hide errors to make a build pass. When a test fails, find the cause before changing it. Stop when acceptance criteria are met; do not reopen settled work without material new evidence.
 
 For the pre-pilot curriculum check, document an agent-assisted review of the first 30 generated lessons and flagged meanings. Check the current sample of 50 distinct reliable sound families against the 90% target, including visible components and useful readings. Label the evidence as agent-assisted and never claim human validation. See [curriculum review](docs/curriculum-review.md). Evaluate conversational fit and learning effectiveness with pilot participants. Keep the hosted-release licensing checks separate.
 
@@ -78,7 +80,8 @@ For the pre-pilot curriculum check, document an agent-assisted review of the fir
 ## Documentation and case study
 
 - Follow the global `~/.claude/CLAUDE.md` documentation and communication guidelines. Keep project documentation focused on the current design, with planned behavior and limitations clearly distinguished. Avoid repeating the development history in design docs.
-- Whenever you prepare a commit message for me, also update `~/.claude/case-studies/huiyi.md` with significant decisions, reasons, problems, lessons, evidence and timeline. This is source material for my portfolio case study.
+- Session E, the coordinator, owns `docs/roadmap.md`, `docs/defect-log.md` and the case study. Its standing instructions and current status are in `~/.claude/coordination/huiyi.md`; read that file first when acting as coordinator. Other sessions propose changes to them in their handoffs unless the update is explicitly delegated to them.
+- Whenever you prepare a commit message for me, the case study `~/.claude/case-studies/huiyi.md` must be updated first, by Session E or its delegate, with significant decisions, reasons, problems, lessons, evidence and timeline. This is source material for my portfolio case study.
 
 ## Operational boundaries
 

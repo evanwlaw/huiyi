@@ -79,7 +79,7 @@ choice requires suppressing the phrase. Keep the English text in place.
 | Screen | Design |
 |---|---|
 | Home | Shanghai skyline, a short first-visit explanation, daily lesson availability, reviews due and the two session actions, optional placement, progress, data controls and a link to Sources. |
-| Home progress | Seven rows link to the corresponding lists. Each destination explains its own count, including when the list is empty. |
+| Home progress | Seven rows link to the corresponding lists, and an eighth, [Words you know by ear](#words-you-know-by-ear), when its word list has loaded. Each destination explains its own count, including when the list is empty. |
 | Practice | One centred card, with the end action, keyboard help and progress above it. The collapsed dictionary follows the answer controls. |
 | Search, word, character | Rows show the word, pinyin and meaning. The link back to Search keeps the query while browsing entries. |
 | Placement | Tapped words have a dot and a tinted background. After tapping, Skip selected words is the main action and Quick check first the optional one. Back and Edit selection preserve choices. Revisited pinyin buttons show the saved answer with a border and pressed state. Discard and exit clears the tab draft. A paused session has a resume link without its counter. Only Apply placement warns that it ends that session. |
@@ -293,7 +293,8 @@ dictionary, while the touch area around them stays at least 44 px. A border
 on that larger area would run past a 20 px character and, once links wrap,
 read as a rule between rows. Pointer hover
 or keyboard focus shows the lesson meaning beside the example without
-moving the card. Activate the word to open a centred, scrollable dictionary
+moving the card. The tip and the dialog count as seeing the word's
+[meaning](learning-design.md#independent-reading-checks). Activate the word to open a centred, scrollable dictionary
 dialog with matching definitions and a character breakdown. Escape, the
 close button and a backdrop click return to the example. View full entry
 opens the ordinary word page with a path back to practice.
@@ -323,6 +324,54 @@ open card does not add or change the prompt, so nothing moves under a second tap
 Show report counts and warnings in the import preview. When an operation
 would discard saved reports, explain the loss and require an explicit
 acknowledgment before proceeding. See [storage and backups](learning-design.md#spoken-familiarity-storage).
+
+### Words you know by ear
+
+Two pages share the name. The **list** (`#/known`) shows what the learner has
+marked; the **marking page** (`#/familiar`) is where they answer.
+
+Home shows them when the word list has loaded and progress uses the current
+storage. A Progress row counts the words marked “I use it” or “I understand it”
+and opens the list. Until any word has an answer, an offer above Progress,
+styled like the placement offer, opens the marking page. Home waits up to three
+seconds for the word list; if it arrives later, the row and offer are there the
+next time Home opens. Whether they show is fixed while Home is open, so nothing
+moves under a finger.
+
+The list has the words marked “I use it”, then those marked “I understand it”,
+in the look of the progress lists: characters, pinyin and short meaning, each
+opening its dictionary entry, with Back returning to the list. “Add or change
+answers” opens the marking page. “Sounds familiar” and “New to me” words are
+not listed, and an empty list says so. Rows on screen count as seen, as in the
+progress lists.
+
+The marking page shows one of ten groups at a time
+(for 学: 学校, 学生, 大学, 同学), with “3 of 10 groups” and links to the
+previous and next group. Each word has its pinyin, one short meaning, the four
+spoken-familiarity answers and, after a change, Undo. One press answers;
+another answer corrects it. Nothing is required. The last group ends with a
+Done link to the list where Next group was.
+
+Number keys 1–4 answer the numbered word, which is the focused one or else
+the first unanswered one, and move to the next unanswered word. Left and
+right arrows (A and D with WASD) change group, and Escape returns Home. The
+single-key shortcuts setting turns the number keys off; like card movement,
+A and D still work. Every row keeps room for the number keys, so moving
+between rows changes no button's size or place.
+
+Double taps do nothing extra. Mouse and touch presses on the answers are
+ignored for 600 ms after a group appears, and on the whole page for 600 ms
+after Done, after the Home row or offer, and after following a link on the list. A second Undo within 600 ms is ignored, here and in the
+dictionary's familiarity prompt, because undoing an undo restores the answer.
+Keyboard answers are immediate.
+
+The page says that it shows pinyin. Only the group on screen is recorded as
+seen, so reading checks and meaning reviews for those words wait 30 minutes
+from the last time the group was shown.
+
+“Words you already know with 学” on cards uses the same hover, focus and
+dictionary preview as “Also appears in”. See
+[which words it lists](learning-design.md#words-you-already-know).
 
 ### Dictionary entries
 
@@ -382,7 +431,7 @@ is also a word once. The readings come in this order:
 
 Each reading also shows up to eight course words that use it and its sound
 clue. Look-alikes follow. “In the course” lists where every reading comes, or
-“Outside the course”. When a local identity pack is enabled, each spoken
+“Outside the course”. For a word with a markable sense, each spoken
 familiarity prompt appears with its matching reading and meaning on both
 entry URLs. For 行, “line of business” belongs to háng and “to walk” to
 xíng. Only the optional prompt expands. Definitions stay visible.

@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState } from 'react'
-import { Choices } from './components.tsx'
+import { useState } from 'react'
+import { Choices, useShownRecord } from './components.tsx'
 import { Icon } from './icons.tsx'
 import { useText } from './i18n.tsx'
 import { QUICK_CHECK_DAYS, QUICK_CHECKS_PER_DAY, type Sweep } from './model/placement.ts'
@@ -80,7 +80,7 @@ function AnswerRow({ data, word, answer }: { data: AppData; word: LessonWord; an
   const { t, s } = useText()
   // Only mounted for visible rows. A revisit can refresh the exposure
   // window even after the original diagnostic prompt has expired.
-  useLayoutEffect(() => rememberCheck(data, word, 'result'), [data, word])
+  useShownRecord(word.simplified, () => rememberCheck(data, word, 'result'))
   const changed = answer.first !== answer.selected
   const corrected = changed && answer.selected === word.display
   const wrong = (value: string, first: boolean) => (

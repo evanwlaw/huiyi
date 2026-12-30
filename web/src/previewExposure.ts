@@ -341,6 +341,8 @@ export function observeAnswers(root: Element | null, data: AppData) {
   window.addEventListener('pagehide', refresh)
   return () => {
     observer.disconnect()
+    // Rows that go away with the list, as when a search changes, were on screen until now.
+    record([...visible])
     root.removeEventListener('click', refresh, true)
     window.removeEventListener('popstate', refresh, true)
     window.removeEventListener('pagehide', refresh)

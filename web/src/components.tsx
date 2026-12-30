@@ -12,9 +12,29 @@ import { CharacterShortcuts, KeyboardContext, key, useShortcut } from './keys.ts
 import { Icon } from './icons.tsx'
 import type { MessageKey } from './messages.ts'
 import type { Role } from './model/journal.ts'
+import { wordKey } from './model/learner.ts'
 import { readingKey, type AppData, type Entry, type LessonWord, type SoundMatch } from './model/types.ts'
 import { rememberReadings, rememberReveal } from './previewExposure.ts'
 import { furtherEntries, pinyinIn, readableDefinition } from './references.ts'
+
+/**
+ * The one way to record pinyin or a meaning that stays on screen: when it
+ * appears, when it goes away and on `pagehide` (a reload runs no cleanup), so
+ * the 30 minutes run from the last look. `shown` names all that `record`
+ * reads; empty while there is nothing. Each name keeps its own `record`, so
+ * what leaves is recorded even when something else takes its place.
+ */
+export function useShownRecord(shown: string, record: () => void) {
+  useLayoutEffect(() => {
+    if (!shown) return
+    record()
+    window.addEventListener('pagehide', record)
+    return () => {
+      window.removeEventListener('pagehide', record)
+      record()
+    }
+  }, [shown])
+}
 
 /** A word in large characters; characters listed in `highlight` are marked as new. */
 export function Hanzi({ word, highlight = [], size = 'large' }: { word: string; highlight?: string[]; size?: 'large' | 'small' }) {
@@ -274,17 +294,9 @@ export function Entries({ word, data }: { word: LessonWord; data: AppData }) {
   const shortcuts = useContext(CharacterShortcuts)
   const details = useRef<HTMLDetailsElement>(null)
   const [open, setOpen] = useState(false)
-  // Again on leaving: the window runs from the last time it was on screen.
-  useLayoutEffect(() => {
-    const record = () => rememberReadings(otherCharacterReadings(word))
-    record()
-    return record
-  }, [word])
-  useLayoutEffect(() => {
-    if (!open) return
-    rememberDefinitions(data, word)
-    return () => rememberDefinitions(data, word)
-  }, [open, data, word])
+  const shown = wordKey(word.simplified, word.pinyin)
+  useShownRecord(shown, () => rememberReadings(otherCharacterReadings(word)))
+  useShownRecord(open ? shown : '', () => rememberDefinitions(data, word))
   useShortcut(DICTIONARY_KEY, () => {
     const element = details.current
     if (!element) return

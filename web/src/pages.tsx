@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, createContext, Fragment, useConte
 import { useReady } from './careful.ts'
 import { observeAnswers, rememberCharacter, rememberPreviews, rememberReadings } from './previewExposure.ts'
 import { ShortcutList } from './keyboard.tsx'
-import { Answer, answerSyllables, Definitions, entryGroups, ReadingContext, rememberDefinitions, RubyWord, SOUND_MATCH, WordHanzi } from './components.tsx'
+import { Answer, answerSyllables, Definitions, entryGroups, ReadingContext, rememberDefinitions, RubyWord, SOUND_MATCH, useShownRecord, WordHanzi } from './components.tsx'
 import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { ESCAPE, useShortcut } from './keys.ts'
@@ -39,7 +39,7 @@ export const SearchQuery = createContext<{ query: string; remember: (query: stri
 function useDictionaryBack() {
   const { query, from } = useContext(SearchQuery)
   const { t } = useText()
-  if (from) return { href: href(from), label: from.page === 'skipped' ? t('skipped.title') : t(`progress.${from.topic}`) }
+  if (from) return { href: href(from), label: from.page === 'skipped' ? t('skipped.title') : from.page === 'known' ? t('familiar.title') : t(`progress.${from.topic}`) }
   return { href: href({ page: 'search', query }), label: t('nav.search') }
 }
 
@@ -320,11 +320,10 @@ function WordEntry({ data, state, word: name, onSkip, familiarity }: EntryProps 
   const { t, s } = useText()
   const back = useDictionaryBack()
   const word = data.words.get(name)
-  useEffect(() => {
-    if (!word) return
-    rememberPreviews(data, [word], true)
-    rememberDefinitions(data, word)
-  }, [data, word])
+  useShownRecord(word ? wordKey(word.simplified, word.pinyin) : '', () => {
+    rememberPreviews(data, [word!], true)
+    rememberDefinitions(data, word!)
+  })
   if (!word) {
     const known = [...new Set(name)].filter((character) => data.characters.has(character))
     return (
@@ -448,14 +447,14 @@ function CharacterEntry({ data, state, record, reading: hint, onSkip, familiarit
   const word = data.words.get(character)
   const words = useMemo(() => wordsByReading(character, data), [character, data])
   const references = useMemo(() => new Map(record.readings.map((each) => [each.pinyin, glossReferences(character, each, data)])), [character, record, data])
-  useEffect(() => {
+  useShownRecord(character, () => {
     if (word) {
       rememberPreviews(data, [word], true)
       rememberDefinitions(data, word)
     }
     rememberCharacter(record)
     for (const each of references.values()) each?.forEach((reference) => rememberReference(data, reference))
-  }, [data, word, record, references])
+  })
 
   const own = word && record.readings.find((each) => each.pinyin === word.pinyin.toLowerCase())
   const lead = record.readings.find((each) => each.pinyin === hint) ?? own ?? record.readings[0]

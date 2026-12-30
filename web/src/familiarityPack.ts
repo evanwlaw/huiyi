@@ -8,12 +8,17 @@ export interface ReportSense {
   form: string
   display: string
   label: string
+  /** The character the marking page lists the word under, if it lists it. */
+  group?: string
 }
 
 export interface FamiliarityPack {
   resolve: ResolveSense
   forWord(word: string): readonly ReportSense[]
   forLesson(lesson: Lesson): ReportSense | undefined
+  senses: readonly ReportSense[]
+  /** The marking page's groups, in the order it shows them. */
+  groups: readonly { character: string; senses: readonly ReportSense[] }[]
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -48,9 +53,14 @@ export function readFamiliarityPack(input: unknown, data: AppData): FamiliarityP
   const words = new Map<string, ReportSense[]>()
   const lessons = new Map<string, ReportSense>()
   const seen = new Set<string>()
+  const all: ReportSense[] = []
+  const order = input.groups ?? []
+  if (!Array.isArray(order) || !order.every(text) || new Set(order).size !== order.length) return
+  const groups = new Map<string, ReportSense[]>(order.map(character => [character, []]))
   for (const sense of input.senses as unknown[]) {
     if (!isObject(sense) || !Array.isArray(sense.ref) || !text(sense.label) ||
-        (sense.lesson !== undefined && sense.lesson !== true)) return
+        (sense.lesson !== undefined && sense.lesson !== true) ||
+        (sense.group !== undefined && !(text(sense.group) && groups.has(sense.group)))) return
     const identity = resolve(sense.ref)
     if (identity.status !== 'active' || !sameRef(identity.ref, sense.ref)) return
     const row = rows.get(JSON.stringify(identity.ref.slice(1, 5)))!
@@ -58,7 +68,12 @@ export function readFamiliarityPack(input: unknown, data: AppData): FamiliarityP
     if (seen.has(key)) return
     seen.add(key)
 
-    const option = { target: identity.target, display: row.display, form: row.form, label: sense.label }
+    const option: ReportSense = { target: identity.target, display: row.display, form: row.form, label: sense.label }
+    if (text(sense.group)) {
+      option.group = sense.group
+      groups.get(sense.group)!.push(option)
+    }
+    all.push(option)
     const options = words.get(row.head) ?? []
     options.push(option)
     words.set(row.head, options)
@@ -74,24 +89,34 @@ export function readFamiliarityPack(input: unknown, data: AppData): FamiliarityP
     resolve,
     forWord: word => words.get(word) ?? [],
     forLesson: lesson => lessons.get(`${lesson.word}|${lesson.pinyin}`),
+    senses: all,
+    groups: [...groups].flatMap(([character, senses]) => senses.length ? [{ character, senses }] : []),
   }
 }
 
-/** Refresh the local preview on focus. An absent or invalid pack leaves history untouched. */
-export function useFamiliarityPack(data: AppData | null, source: string | undefined): FamiliarityPack | undefined {
+/**
+ * The pack at `source`, read again on focus until it has loaded. An absent or
+ * invalid pack leaves history untouched. `live`: a local preview being edited,
+ * so a later failure withdraws the pack; the app's own file keeps the copy it
+ * has, so going offline changes nothing.
+ */
+export function useFamiliarityPack(data: AppData | null, source: string | undefined, live: boolean): { pack?: FamiliarityPack; isLoading: boolean } {
   const [pack, setPack] = useState<FamiliarityPack>()
+  const [isLoading, setLoading] = useState(!!source)
   useEffect(() => {
     if (!data || !source) {
       setPack(undefined)
+      setLoading(!!source)
       return
     }
-    if (!URL.canParse(source, window.location.href)) return
+    if (!URL.canParse(source, window.location.href)) return setLoading(false)
 
     const url = new URL(source, window.location.href)
-    if (url.origin !== window.location.origin) return
+    if (url.origin !== window.location.origin) return setLoading(false)
     let active: AbortController | undefined
     let last: string | undefined
     const refresh = async () => {
+      if (!live && last !== undefined) return
       active?.abort()
       const request = active = new AbortController()
       try {
@@ -101,10 +126,12 @@ export function useFamiliarityPack(data: AppData | null, source: string | undefi
         if (request.signal.aborted || raw === last) return
         last = raw
         setPack(readFamiliarityPack(JSON.parse(raw), data))
+        setLoading(false)
       } catch {
         if (!request.signal.aborted) {
           last = undefined
           setPack(undefined)
+          setLoading(false)
         }
       }
     }
@@ -114,6 +141,6 @@ export function useFamiliarityPack(data: AppData | null, source: string | undefi
       active?.abort()
       window.removeEventListener('focus', refresh)
     }
-  }, [data, source])
-  return pack
+  }, [data, source, live])
+  return { pack, isLoading }
 }

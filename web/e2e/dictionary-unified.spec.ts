@@ -20,6 +20,8 @@ const others = (page: Page) => entry(page).getByTestId('other-readings')
 const cues = async (page: Page) => (await cueKeys(page)).sort()
 
 test('both addresses of 行 show the same entry', async ({ page }) => {
+  // Without a preview pack, compare the entry as it is when the app has no word list.
+  if (!process.env.VITE_HUIYI_FAMILIARITY_URL) await page.route('**/spoken_senses.json', route => route.fulfill({ status: 404 }))
   await open(page, '#/word/行')
   await expect(lead(page)).toHaveText('xíng')
   // The local pack loads after the headword. Compare both routes in the same state.

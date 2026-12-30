@@ -497,7 +497,8 @@ test('Home pauses the exact question and answer, and completed answers survive r
   await expect(page.locator('button.example, .definition-tip, .mini-entry, .entries')).toHaveCount(0)
   await home.click()
   await expect(resume).toBeVisible()
-  await expect(page.locator('.stat')).toHaveCount(7)
+  // “Words you know by ear” is the eighth row; a preview pack without groups has none.
+  await expect(page.locator('.stat')).toHaveCount(process.env.VITE_HUIYI_FAMILIARITY_URL ? 7 : 8)
   await expect(page.locator('.summary, .resume-bar')).toHaveCount(0)
   await page.keyboard.press('Space')
   await expect(page.locator('.word-ruby rt')).toHaveText('')

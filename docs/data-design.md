@@ -226,6 +226,16 @@ build time or git state.
 | `build_info.json` | Input hashes, the sources behind each exported field, pronunciation source counts and the license note |
 | `build_report.txt` | Counts, checks passed and known gaps |
 
+`python -m pipeline.mvp` adds `spoken_senses.json` to the app's files from
+`curation/spoken_senses.tsv`, the senses a learner can mark as known by ear.
+Each row names a lesson word's dictionary entry, a permanent sense token, the
+current CC-CEDICT definition that locates it and a short label. Saved reports
+name the word, pinyin and token, so a token is never changed or reused. The
+labels adapt CC-CEDICT definitions and carry its CC BY-SA 4.0 obligations.
+The rows are agent-reviewed. The product owner read the 39 grouped words in
+the app and found no wrong meaning; independent fluent review is still open. The file's
+`snapshot` is the SHA-256 of `lesson_words.json`.
+
 The license files in `data/build/` are copied alongside when building
 anywhere else.
 

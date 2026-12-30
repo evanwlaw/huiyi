@@ -1,6 +1,6 @@
 // Pages by the URL's hash, so the app stays a set of static files:
 // #/ home, #/progress/wordsIntroduced, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行?as=hang2, #/about, #/sources,
-// #/placement, #/skipped, #/import, #/settings.
+// #/placement, #/skipped, #/import, #/settings, #/familiar, #/known.
 
 import { useEffect, useState } from 'react'
 
@@ -9,7 +9,7 @@ import type { progressLists } from './model/session.ts'
 export type Topic = keyof ReturnType<typeof progressLists>
 export type ProgressRoute = { page: 'progress'; topic: Topic; part?: number; reading?: string }
 
-export type DictionaryOrigin = ProgressRoute | { page: 'skipped' }
+export type DictionaryOrigin = ProgressRoute | { page: 'skipped' } | { page: 'known' }
 
 function progressRoute(topic: string, params: URLSearchParams): ProgressRoute | undefined {
   const topics: Topic[] = ['lessonsDone', 'readingsIntroduced', 'readingsRecognized', 'wordsIntroduced', 'wordsMastered', 'newVocabulary']
@@ -37,6 +37,10 @@ export type Route =
   | { page: 'skipped' }
   | { page: 'import' }
   | { page: 'settings' }
+  /** "Words you know by ear"; `group` counts from 1. */
+  | { page: 'familiar'; group?: number }
+  /** The words marked there as used or understood. */
+  | { page: 'known' }
 
 /** A location hash in ('#/word/%E9%93%B6%E8%A1%8C'); the page it names out. Anything unknown is home. */
 export function parseRoute(hash: string): Route {
@@ -50,7 +54,8 @@ export function parseRoute(hash: string): Route {
   if (name === 'word' || name === 'character') {
     try {
       const value = decodeURIComponent(rest.join('/'))
-      const from: DictionaryOrigin | undefined = params.get('from') === 'skipped' ? { page: 'skipped' } : progressRoute(params.get('from') ?? '', params)
+      const origin = params.get('from')
+      const from: DictionaryOrigin | undefined = origin === 'skipped' || origin === 'known' ? { page: origin } : progressRoute(origin ?? '', params)
       const hint = params.get('as') ?? ''
       const reading = Array.from(value).length === 1 && /^[a-zü]+[1-5]$/.test(hint) ? hint : undefined
       if (value) return name === 'word' ? { page: 'word', word: value, reading, from } : { page: 'character', character: value, reading, from }
@@ -65,6 +70,11 @@ export function parseRoute(hash: string): Route {
   if (name === 'skipped') return { page: 'skipped' }
   if (name === 'import') return { page: 'import' }
   if (name === 'settings') return { page: 'settings' }
+  if (name === 'known') return { page: 'known' }
+  if (name === 'familiar') {
+    const group = Number(params.get('group'))
+    return { page: 'familiar', group: Number.isSafeInteger(group) && group > 1 ? group : undefined }
+  }
   return { page: 'home' }
 }
 
@@ -74,9 +84,10 @@ export function href(route: Route): string {
   const list = route.page === 'progress' ? route : source?.page === 'progress' ? source : undefined
   const params = new URLSearchParams()
   if ((route.page === 'word' || route.page === 'character') && route.reading) params.set('as', route.reading)
-  if (source) params.set('from', source.page === 'skipped' ? 'skipped' : source.topic)
+  if (source) params.set('from', source.page === 'progress' ? source.topic : source.page)
   if (list?.part && list.part > 1) params.set('part', String(list.part))
   if (list?.reading) params.set('reading', list.reading)
+  if (route.page === 'familiar' && route.group && route.group > 1) params.set('group', String(route.group))
   const suffix = params.size ? '?' + params : ''
   switch (route.page) {
     case 'home':
@@ -89,6 +100,8 @@ export function href(route: Route): string {
       return `#/word/${encodeURIComponent(route.word)}${suffix}`
     case 'character':
       return `#/character/${encodeURIComponent(route.character)}${suffix}`
+    case 'familiar':
+      return `#/familiar${suffix}`
     default:
       return `#/${route.page}`
   }

@@ -332,14 +332,14 @@ test('S-tab-reload local reads still fail after a reload at minute 31: no credit
   await lookUp(context, '尴尬')
   await settle(page)
   await minute(context, 31)
+  await reload(page) // closes the other tab: its entry was on screen until now
+  await expectHeld(page)
+  await minute(context, 61 - 1 / MINUTE)
   await reload(page)
   await expectHeld(page)
-  await minute(context, 59 - 1 / MINUTE)
+  await minute(context, 61)
   await reload(page)
-  await expectHeld(page)
-  await minute(context, 59)
-  await reload(page)
-  await expectUnaided(page, 59)
+  await expectUnaided(page, 61)
 })
 
 for (const [name, failure] of FAILURES.slice(0, 3)) {
@@ -355,19 +355,19 @@ for (const [name, failure] of FAILURES.slice(0, 3)) {
   })
 }
 
-test('X4 local reads keep failing: the reveal at minute 29 holds the review until exactly 59', async ({ context }) => {
+test('X4 local reads keep failing: an answer on screen until minute 31 holds the review until exactly 61', async ({ context }) => {
   const page = await openWithFailure(context, { local: 'get' })
   await minute(context, 29)
   await show(page)
   await settle(page)
-  for (const minutes of [31, 59 - 1 / MINUTE]) {
+  for (const minutes of [31, 61 - 1 / MINUTE]) {
     await minute(context, minutes)
     await reload(page)
     await expectHeld(page)
   }
-  await minute(context, 59)
+  await minute(context, 61)
   await reload(page)
-  await expectUnaided(page, 59)
+  await expectUnaided(page, 61)
 })
 
 test('clock set back: a second reveal counts from its own time, although the first is now in the future', async ({ context }) => {
@@ -506,7 +506,7 @@ async function importFile(page: Page, how: 'combine' | 'replace') {
   await expect(page.getByTestId('import')).toContainText('Imported')
 }
 
-test('L7 combining a file keeps an abandoned reveal, until 30 minutes from the reveal', async ({ context }) => {
+test('L7 combining a file keeps an abandoned reveal, until 30 minutes from when it left the screen', async ({ context }) => {
   const page = await open(context, DUE)
   await review(page)
   await show(page)
@@ -517,12 +517,12 @@ test('L7 combining a file keeps an abandoned reveal, until 30 minutes from the r
   await importFile(page, 'combine')
   await go(page, '#/')
   await expectHeld(page)
-  await minute(context, 30 - 1 / MINUTE)
+  await minute(context, 40 - 1 / MINUTE)
   await reload(page)
   await expectHeld(page)
-  await minute(context, 30)
+  await minute(context, 40)
   await reload(page)
-  await expectUnaided(page, 30)
+  await expectUnaided(page, 40)
 })
 
 for (const away of [true, false]) {
@@ -542,9 +542,16 @@ for (const away of [true, false]) {
     await minute(context, 30 - 1 / MINUTE)
     await reload(second) // closes the first tab: this one now saves
     await expectHeld(second)
-    await minute(context, 30)
+    // A tab that stayed on the entry showed it until the reload just above.
+    const free = away ? 30 : 60
+    if (!away) {
+      await minute(context, free - 2 / MINUTE)
+      await reload(second)
+      await expectHeld(second)
+    }
+    await minute(context, free)
     await reload(second)
-    await expectUnaided(second, 30)
+    await expectUnaided(second, free)
   })
 }
 
