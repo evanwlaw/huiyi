@@ -2,7 +2,7 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Next — review the unmerged [Step 4 changes](#step-4-link-home-progress-headings-to-word-lists) on `step-4`.** Home links to six learning lists and a separate list of skipped words. The local experiments in Steps 5, 6 and 11 leave production decisions open.
+**Next — choose the next phase.** [Step 4](#step-4-link-home-progress-headings-to-word-lists) is complete and [Step 6](#step-6-adapt-practice-to-words-learners-understand-by-sound) has a text-only local preview. Home links to six learning lists and a separate list of skipped words. The local experiments in Steps 5, 6 and 11 leave production decisions open.
 
 ## Audit and scope
 
@@ -42,7 +42,7 @@ Use this index for assignments. Check the individual requirements under each hea
 **Home and navigation**
 
 - [x] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — merged and verified. [Release checks](#3e-release-verification) on physical devices and other learners’ saves remain open.
-- [x] [Step 4. Link Home progress headings to word lists](#step-4-link-home-progress-headings-to-word-lists) — verified locally, awaiting review and merge.
+- [x] [Step 4. Link Home progress headings to word lists](#step-4-link-home-progress-headings-to-word-lists) — verified in emulated browsers.
 
 **Heritage learning**
 
@@ -328,7 +328,7 @@ It proposed one versioned document (`schema`, `generation`, `revision`, `events`
 
 ## Step 4. Link Home progress headings to word lists
 
-**Implemented on `step-4`.** Each label and number opens a list with its own explanation. See [Home progress](interface.md#home-progress) and [learning evidence](learning-design.md#what-the-app-records).
+**Implemented.** Each label and number opens a list with its own explanation. See [Home progress](interface.md#home-progress) and [learning evidence](learning-design.md#what-the-app-records).
 
 - [x] `web/src/home.tsx` uses the lengths of the lists from `session.ts` (`progressLists`) and `skips.ts` (`skippedWords`). In `session.test.ts`, seven introduced character readings and seven completed lessons yield eight introduced words and one mastered word.
 - [x] `skips.test.ts` checks that a skip can reduce the lesson total. Completed lessons still count. An unfinished lesson with nothing left to teach drops out of the denominator.
@@ -430,7 +430,7 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 ## Step 6. Adapt practice to words learners understand by sound
 
-**Partial · Wave 4 local candidate.** The provisional app budget is 200 KiB. Gzipped JS and CSS total 165,100 bytes in the ordinary build and 165,114 in the private preview. The local preview offers nine verified sense mappings for testing. The ordinary build has no bundled sense pack. Independent Chromium and WebKit checks on the combined preview confirmed that correcting and undoing a report for 行 *háng* leaves *xíng* unanswered and creates no grade.
+**Partial · text-only preview.** The provisional app budget is 200 KiB. Gzipped JS and CSS total 165,100 bytes in the ordinary build and 165,114 in the private preview. The local preview offers nine verified sense mappings for testing. The ordinary build has no bundled sense pack. Independent Chromium and WebKit checks on the combined preview confirmed that correcting and undoing a report for 行 *háng* leaves *xíng* unanswered and creates no grade.
 
 - [x] Both dictionary URLs offer separate reports for 行 *háng* and *xíng* when the local pack is enabled. The four direct and contextual paths passed in Chromium and iPhone WebKit. Reporting “line of business” kept “to walk” unanswered and added no learning event.
 
@@ -448,7 +448,6 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 - [ ] Verify with learners that the wording distinguishes the Mandarin sense from a related home-language expression. Provide a way to report an unfamiliar pronunciation.
 - [x] Every place a practice card was found to show another word’s pinyin now [counts as seen](learning-design.md#independent-reading-checks): the open Dictionary panel (银行 names 个 *gè*), its closed line of other readings (多少 names 少 *shǎo*), example pop-ups, sound clues, and meaning or choice cards left unanswered. Before the fix, reviewing 个 ten minutes after seeing it in 银行 saved an unaided success and moved it 7 days. Tests in both engines cover the 30-minute boundary and keep 发 *fā* independent of 头发.
 - [x] A guard test reads the pinyin on five representative cards and requires each reading to be recorded. It does not cover pop-ups or tooltips.
-- [ ] `progressStore.spec.ts` “recovery F4” reads a sibling `huiyi-identity` checkout, so it fails in any clone without one. Make the test self-contained.
 
 - [ ] After an unsuccessful unaided reading attempt, offer audio before showing the meaning. Ask “Did you already know this word when you heard it?” only when the answer adds information.
 
@@ -560,7 +559,7 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 ## Step 12. Simplify dictionary entries and fix the Reading underline
 
-**Partial · Wave 3 local candidate.** Local checks passed 423 unit tests, 289 ordinary Chromium checks, 350 ordinary WebKit checks and 295 storage checks with one expected skip. With the private pack, 326 Chromium checks passed. WebKit passed 386 with one timing failure comparing entries before and after the pack loaded. After waiting for both prompts, that test passed 10 times per engine per build. The complete enabled WebKit suite was not repeated after the test change.
+**Partial · local preview.** Local checks passed 423 unit tests, 289 ordinary Chromium checks, 350 ordinary WebKit checks and 295 storage checks with one expected skip. With the private pack, 326 Chromium checks passed. WebKit passed 386 with one timing failure comparing entries before and after the pack loaded. After waiting for both prompts, that test passed 10 times per engine per build. The complete enabled WebKit suite was not repeated after the test change.
 
 - [x] Keep both dictionary URLs. Group visible definitions by reading, with *háng* first from 银行 and *xíng* first from 行动. Skip and reading status stay with the course reading.
 

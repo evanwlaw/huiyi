@@ -2,7 +2,7 @@
 // The app's view of the storage (progressStore.ts): saves that meet a closed
 // or changed database, and imports.
 
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { transformWithOxc } from 'vite'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
@@ -748,12 +748,15 @@ test('recovery F3 reset protects saved, noted and live-only reports', async ({ c
   expect(result).toEqual({ saveStates: ['unsaved','pending','saved'], resets: ['newer','newer','newer'], values: Array(5).fill('understand') })
 })
 
+/** The Step 4 commit: the last app version whose storage knows nothing of reports. Needs full Git history. */
+const STEP_4 = '7be06be'
+
 test('recovery F4 the real Step 4 writer keeps a pending report in its own key', async ({ context }) => {
   const page = await tab(context)
   await page.route('**/step4/*.ts', async (route) => {
     const name = new URL(route.request().url()).pathname.split('/').at(-1)!
     if (!/^[a-zA-Z]+\.ts$/.test(name)) return route.abort()
-    const source = readFileSync(fileURLToPath(new URL('../../../../huiyi-identity/web/src/model/' + name, import.meta.url)), 'utf-8')
+    const source = execFileSync('git', ['show', `${STEP_4}:./${name}`], { cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf-8' })
     return route.fulfill({ contentType: 'application/javascript', body: (await transformWithOxc(source, name)).code })
   })
   const result = await page.evaluate(async () => {
