@@ -3,6 +3,7 @@ import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { Keycap, NavigationKeys, SchemePicker, vocabularyKey } from './keycaps.tsx'
 import { CharacterShortcuts, HELP, KeyboardContext, useShortcut, type Layout } from './keys.ts'
+import { ClipContext, PLAY_KEY } from './play.tsx'
 import type { MessageKey } from './messages.ts'
 import fontLicense from './assets/fonts/Geist-Mono-OFL.txt?url'
 
@@ -13,6 +14,7 @@ export function ShortcutList({ elsewhere = false }: { elsewhere?: boolean }) {
   const { t } = useText()
   const { scheme } = useContext(KeyboardContext)
   const enabled = useContext(CharacterShortcuts)
+  const { clips } = useContext(ClipContext)
   const columns = elsewhere || scheme === 'both' ? layouts : [scheme]
   const rows: [MessageKey, (layout: Layout) => ReactNode][] = []
   const common = (action: MessageKey, name: string) => rows.push([action, () => <Keycap name={name} />])
@@ -25,7 +27,9 @@ export function ShortcutList({ elsewhere = false }: { elsewhere?: boolean }) {
     rows.push(['keys.newWord', layout => <Keycap name={vocabularyKey[layout]} />])
     common('keys.dictionary', 'E')
     common('keys.help', 'H')
+    if (clips) common('audio.play', PLAY_KEY.label)
     if (elsewhere) common('keys.search', '/')
+    if (elsewhere) common('heard.start', 'R')
   }
   common('keys.escape', 'Esc')
   common('keys.focus', 'Tab')

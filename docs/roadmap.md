@@ -2,26 +2,34 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Next — Step 9, practice for words you understand but cannot read.** Steps 1–4 are complete. Wave 5 adds the first version of [Step 8](#step-8-teach-characters-through-familiar-words) and 39 markable everyday words to the ordinary app. Nothing is publicly released. The experiments in Steps 5 and 11 leave production decisions open.
+**Now — Wave 6, read the words you can already say.** A learner marks a word known by ear, practices reading it, and sees how many marked words they can now read. It covers Steps 9 and 10 and about 100 markable words. It ships without audio, which moved to a later wave. Approved 2026-12-30, in progress. Steps 1–4 are complete, and Wave 5 added 39 markable words and the first version of [Step 8](#step-8-teach-characters-through-familiar-words). Nothing is publicly released.
 
 ## Product overview
 
-HUIYI has working lessons, reviews, progress and a dictionary. What sets it apart for heritage speakers is learning built around words they already know by ear. Its first version is in the ordinary app, for 39 everyday words, and no real learner has tried it.
+HUIYI has working lessons, reviews, progress and a dictionary. What sets it apart for heritage speakers is learning built around words they already know by ear. It is in the ordinary app for 100 everyday words, and only the owner has tried it.
 
 | Part of the product | Today | Steps |
 |---|---|---|
 | Lessons, reviews, optional Quick Check, saved progress, word lists | In the ordinary app. Not hosted | 1–4 |
 | Dictionary of lesson words | In the ordinary app. Good enough for now, polish deferred | 12 |
-| Saying which words you know by ear, and help that follows from it | In the ordinary app: 39 words in ten groups, and study prompts on ten lessons. Text only | 6 |
+| Saying which words you know by ear, and help that follows from it | In the ordinary app: 100 words in 26 groups, and study prompts on ten lessons. Text only | 6 |
 | Learning characters through words you know | First version in the ordinary app, for the words a learner marks | 8 |
-| Practicing words you understand but cannot read | Not built | 9 |
-| Personal reading progress | Not built | 10 |
-| Audio, and checking listening separately from reading | Voices chosen, 16 private clips. Nothing in the app | 5, 7 |
+| Practicing words you understand but cannot read | In the ordinary app, for the words a learner marks | 9 |
+| Personal reading progress | First version in the ordinary app: “You can read 1 of the 12 words you know by ear” | 10 |
+| Audio, and checking listening separately from reading | Recorded-speech sources chosen for a later wave. Nothing in the app | 5, 7 |
 | Wider dictionary, personal lists, slang, both scripts | Planned for 1.0, after the core | 11, 13–15 |
 | Optional accounts and sync | Last part of 1.0 | [Architecture](#architecture-decisions) |
 
-- **Recommended next, awaiting approval.** Step 9: a practice mode for words the learner marked as understood but cannot yet read, with private in-app audio played only after the answer. It uses the marks Wave 5 collects.
-- **Recommended order after that.** Steps 7 and 10, then a small pilot, then Steps 11 and 13–15.
+- **Waves.** Work is planned in waves, each with one outcome for the learner. Only Wave 6 is approved; the later ones are the recommended order.
+
+| Wave | Outcome | Steps |
+|---|---|---|
+| 6, in progress | The main idea works from start to finish: mark a word, practice reading it, see progress | 8, 9, 10 |
+| 7 | HUIYI is online at `learn.projecthui.com` for anyone to use, without an account, with recorded words to listen to and a way to report problems: audio, [Send feedback](#send-feedback), known defects fixed, real phones, source licenses, hosting | 5, release checks |
+| 8 | More to read: more words, personal lists, slang, both scripts, and a starting point based on listening as well as reading | 7, 11, 13–15 |
+| 9 | Optional accounts, sync and the 1.0 release | [Architecture](#architecture-decisions) |
+
+- **No pilot (owner decision, 2026-12-30).** There is no small-group test before release. Pilot tasks later in this document and in [pilot.md](pilot.md) are no longer planned or required for release. The safety, accessibility, licensing and device checks listed with them still apply. Until learners use the app, there is no evidence that it improves their reading, so HUIYI should not claim that it does.
 - **Deferred.** Further dictionary polish, Step 16 and Step 17. Size optimization waits for loading times from real phones.
 
 ## Audit and scope
@@ -32,8 +40,29 @@ Checked the whole roadmap against `main` at `ee0482b` on 2026-12-29, after [PR #
 - **[ ] Open** means not implemented unless labelled **Unverified** (implemented but unverified), **Conflict** (conflicting with existing functionality), or a pending verification task. **Superseded** denotes obsolete behavior or assumptions retained for context. **Partial** means partially implemented. Follow its separate checked and open requirements. Historical approvals and previous measurements are labelled explicitly.
 - **Four separate kinds of done.** A checked item covers implementation and automated or agent-assisted verification only. Open items name what else is needed: **Production approval** (rights, hosting, reviewed data or a decision before learners get it), **Human validation** (learners, fluent speakers, physical devices) or **Deferred polish** (wanted, not scheduled, blocks nothing).
 - **Original audit checks at 7de8d2c** — 586 Python tests and 149 Vitest tests in 18 files passed. TypeScript passed with `--noEmit`. Checked all four MVP output hashes against `mvp_info.json`, queried the real app indexes and reran order, family, lookalike, placement and scheduler evaluations. A direct replay confirmed the 费 schedule and transfer outcomes below. The compatibility run used the current export on both sides. It cannot certify an upgrade. No export regeneration, production build, fresh browser matrix, physical device, listener or learner study in that audit.
-- [x] **Approved scope.** Prioritize the core heritage learning experience for the pilot. Keep the original step numbers. Steps 11–15 remain planned for 1.0, including wider lookup, personal collections, slang and improved traditional dictionary support.
-- [ ] Pilot the two-learner test on a reviewed subset with safe placement, familiarity reports, differentiated practice, independent reviews and progress. The text-only part works with synthetic learners on two lessons ([Step 6](#step-6-adapt-practice-to-words-learners-understand-by-sound)); no real learner has tried it. A local text-only trial can assess reading but cannot validate listening. Extended Step 7 testing, comprehensive Step 16 coverage and Step 17 traditional-first practice may follow 1.0.
+- [x] **Approved scope.** Prioritize the core heritage learning experience first. Keep the original step numbers. Steps 11–15 remain planned for 1.0, including wider lookup, personal collections, slang and improved traditional dictionary support.
+- **Superseded by the no-pilot decision:** pilot the two-learner test on a reviewed subset with safe placement, familiarity reports, differentiated practice, independent reviews and progress. The text-only part works with synthetic learners on two lessons ([Step 6](#step-6-adapt-practice-to-words-learners-understand-by-sound)); no real learner has tried it. A local text-only trial can assess reading but cannot validate listening. Extended Step 7 testing, comprehensive Step 16 coverage and Step 17 traditional-first practice may follow 1.0.
+
+## Public hosting
+
+**Planned for Wave 7, not built.** Owner decision, 2026-12-30: the working app is hosted at `learn.projecthui.com`. No account is needed, and progress stays in the learner's browser. A server for accounts and sync comes later, in Wave 9.
+
+- [ ] Choose the host. Cloudflare is the recommended candidate: it can serve the static app, run a small endpoint for [feedback](#send-feedback), and is already the preferred candidate for the later API. Check current cost and terms first.
+- [ ] Connect the subdomain. The owner controls the domain's settings.
+- [ ] Settle the address before launch. Browsers store progress separately for each address, so moving later would leave learners' progress behind unless they export and import it.
+- [ ] Finish the source license and credit checks in the [release check](#release-check) before publishing.
+- [ ] Verify the hosted copy on real phones: first load, offline use, updates that keep progress, export and import.
+
+## Send feedback
+
+**Planned for Wave 7, not built.** Requested by the owner on 2026-12-30. A learner who sees a mistake can report it from the page they are on, without describing where they were.
+
+- [ ] Offer “Send feedback” on every page, and next to each word's details.
+- [ ] Let the learner choose what is wrong: pinyin, meaning, audio, something confusing, something broken, or other. A comment is optional.
+- [ ] Attach the page, the word with the pinyin and meaning shown, and the app version. Show the learner exactly what will be sent. Never attach learning progress.
+- [ ] Do not reveal an answer or count as an attempt when feedback is opened during practice.
+- [ ] Without a connection, say that the report was not sent and keep what the learner wrote.
+- [ ] **Decision needed in Wave 7:** where reports go. The recommended option is a small endpoint on the same host as the app. A form service or public issue tracker are the alternatives. Compare cost, privacy, spam and whether learners need an account.
 
 ## Architecture decisions
 
@@ -68,7 +97,7 @@ Use this index for assignments. Check the individual requirements under each hea
 **Heritage learning**
 
 - [ ] [Step 5. Evaluate Mandarin voices and add dictionary audio](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) — two voices chosen for Settings and 16 private clips checked by Evan; independent review, default voice, rights and production open.
-- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — reports for 39 everyday words and text-only study prompts on ten lessons in the ordinary app; audio, independent review of the meanings and learner checks open.
+- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — reports for 100 everyday words and text-only study prompts on ten lessons in the ordinary app; audio, independent review of the meanings and learner checks open.
 - [ ] [Step 7. Assess listening and reading separately during placement](#step-7-assess-listening-and-reading-separately-during-placement) — text-only sweep exists, listening open.
 - [ ] [Step 8. Teach characters through familiar words](#step-8-teach-characters-through-familiar-words) — first version built on marked words; wider coverage and learner checks open.
 - [ ] [Step 9. Add a dedicated practice mode for familiar words](#step-9-add-a-dedicated-practice-mode-for-familiar-words)
@@ -436,7 +465,16 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 - [ ] **Production approval.** Choose the default voice and approve the pronunciation approach, correction process and hosting plan. Resolve licensing, attribution and distribution before shipping clips.
 
-**Pause here.** Keep the experiment outside production code. Leave the curriculum untouched. Do not generate the full library, commit, push, or deploy. Wait for the production approval above.
+**Owner decision, 2026-12-30.** Wave 6 ships without audio. A later wave uses recordings of real speakers from two collections instead of the Kokoro voices chosen earlier:
+
+- [audio-cmn](https://github.com/hugolpz/audio-cmn) for whole words. It has recordings for 78 of the 100 markable words. Its README states CC BY-SA 4.0, which requires credit and sharing changed clips under the same license.
+- The [AllSet Learning Pronunciation Wiki](https://resources.allsetlearning.com/chinese/pronunciation/) for single syllables. Dong Chinese credits it as CC BY-NC-SA 3.0. **NC means non-commercial use only**, so these clips may not be usable once the app has ads.
+
+Before importing either one, confirm its license at the source, and decide what to play for the 22 words without a recording.
+
+Kokoro was dropped for single words because its tones were unreliable. On eight test words, the best of 99 measured voices matched the expected pitch shape on 12 of 16 syllables. The measurement is approximate and was not calibrated against listeners.
+
+**Limits.** Keep the experiment outside production code. Leave the curriculum untouched. Do not generate the full library, commit, push, or deploy. Wait for the production approval above.
 
 ### Production integration after approval
 
@@ -452,27 +490,28 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 ## Step 6. Adapt practice to words learners understand by sound
 
-**Partial · text-only version in the ordinary app.** Learners can mark 39 everyday words in ten groups that share a character (`#/familiar`), correct or undo any answer, open a list of the words they know from Progress (`#/known`), and see a study prompt after missing one of ten lessons. A private pack is still supported for previews.
+**Partial · text-only version in the ordinary app.** Learners can mark 100 everyday words in 26 groups that share a character (`#/familiar`), correct or undo any answer, open a list of the words they know from Progress (`#/known`), and see a study prompt after missing one of ten lessons. A private pack is still supported for previews.
 
 | What remains | Kind |
 |---|---|
-| Independent fluent review of the 39 meanings before release. Evan read them in the app on 2026-12-30 and found none wrong | Human validation |
+| Independent fluent review of the 100 meanings before release. Evan read the first 39 and skimmed the 61 added in Wave 6, and found none wrong. An agent compared all 100 with at least two independent dictionaries, found no wrong meaning and suggested seven wording changes, now applied | Human validation |
 | Mappings for more words ([Step 11](#step-11-expand-dictionary-coverage-beyond-lessons)) | Production approval |
 | Audio help before the meaning, which needs [Step 5](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) clips | Not built |
 | Whether the wording and prompts work for real learners, and recovery on real devices | Human validation |
 
 ### Current verification
 
-Local results for the Wave 5 application code (2026-12-30):
+Local results for the Wave 6 application code (2026-12-30):
 
 | Check | Passed | Skipped as expected |
 |---|---:|---:|
-| Python tests / unit tests | 594 / 438 | 0 |
-| Ordinary build, Chromium / WebKit | 391 / 452 | 56 / 56 |
-| Build with the private pack, Chromium / WebKit | 406 / 467 | 41 / 41 |
+| Python tests / unit tests | 601 / 460 | 0 |
+| Ordinary build without audio, Chromium / WebKit | 401 / 462 | 64 / 64 |
+| Playback and known-word practice with test clips, Chromium / WebKit | 17 / 17 | 0 |
+| Build with the private pack, Chromium / WebKit | 407 / 468 | 58 / 58 |
 | Storage, both engines | 295 | 1, Chromium-only command |
 
-With the private pack, one test failed in the full run in both engines (three runs) because it expected a Progress row that a pack without word groups does not have. The test was corrected and passed in both builds and both engines. The table counts it as passed. Two word-data builds were identical. Simulated learners and skips matched Wave 4. The app is 165 KB of 200 KB gzipped and the data 560 KB of 1,024 KB. Browser runs are emulation, on synthetic learners.
+The app is 169 KB of 200 KB gzipped and the data 565 KB of 1,024 KB. Browser runs are emulation, on synthetic learners. Real phones have not been tested.
 
 ### Reports and storage
 
@@ -528,7 +567,7 @@ With the private pack, one test failed in the full run in both engines (three ru
 
 ## Step 8. Teach characters through familiar words
 
-**Partial · first version built in Wave 5, for the 39 words a learner can mark.** After the answer on a lesson or an anchor word’s review, and on an introduction, “Words you already know with 学” lists up to four words the learner marked “I use it” or “I understand it”. See the [design](learning-design.md).
+**Partial · first version built in Wave 5, now for the 100 words a learner can mark.** After the answer on a lesson or an anchor word’s review, and on an introduction, “Words you already know with 学” lists up to four words the learner marked “I use it” or “I understand it”. See the [design](learning-design.md).
 
 - [x] `pipeline/mvp.py` supplies up to three generic `say_it_in` words per taught pair. `lookup.ts` (`wordsByReading`) scans positional `character_readings` and orders by rank. `pipeline/families.py` groups phonetic components, `lookalikes.py` ranks visual confusables and `evidence.ts` measures transfer. None establishes that a learner understands a word.
 - [x] Check neutral tones, sound changes and ambiguous matches such as 头发 before using a group. Use the current scan at MVP scale and measure before adding a reverse index. Log displayed pronunciations even when the learner never opens a link.
@@ -549,39 +588,25 @@ With the private pack, one test failed in the full run in both engines (three ru
 
 ## Step 9. Add a dedicated practice mode for familiar words
 
-**Open · no dedicated mode.**
+**Partial · built in Wave 6, without audio.** Home offers “Read known words” with the number of words the session will ask. See the [design](learning-design.md).
 
-- [x] `session.ts`, `App.tsx` and `home.tsx` provide guided and review-only planning, held readings, reinforcement, review dates and in-app resume (`5ea488b`, `33c23e9`). The active session is React state. Reload replays saved events without restoring the exact pending queue.
-- [ ] Derive a filtered queue and its count together. Distinguish due from askable after exposure holds. Decide which unintroduced targets can start without prerequisites. Never pull a future review forward. Excluding mastered words here must leave normal scheduled reads active.
-- [ ] Specify refresh semantics. Reconstruct safely from saved grades or version a draft if the exact position must survive. Revalidate target, day, lock and exposure on resume. A grade yields one review event, with separate vocabulary evidence if requested.
-
-- [ ] Add a distinct Home action, provisionally “Practice familiar words,” beside the existing practice and review choices. Explain it with “Read words you already understand when you hear them.”
-
-- [ ] Include words marked “I use it” or “I understand it” that still need reading practice. Respect explicit skips, mastery, due dates, and existing exposure safeguards. Do not infer eligibility from a placement estimate.
-- [ ] Start with an independent hanzi-only attempt. Offer audio as help, then show the written form alongside the familiar pronunciation. Use the existing scheduler for eligible results. Do not create a second review history.
-- [ ] If a session is paused, preserve Resume practice and explain how to switch. If no words qualify, explain whether the learner needs to identify familiar words or has finished eligible practice. Show the next due time when useful.
-
-- [ ] **Verify** a mixed queue with a due word, a future review, a skipped word, a mastered word, and an unknown word. Test pause, refresh, resume, and completion. Check that a single grade cannot be saved twice.
+- [x] Ask words marked “I use it” or “I understand it”, up to ten in a session, without waiting for lessons to teach their characters. Never pull a future review forward, and respect skips and the 30-minute wait after an answer was seen.
+- [x] Start with the characters alone. Shorter words come before longer ones that contain them, so 女朋友 does not give away 朋友.
+- [x] Use the existing scheduler and review history. Opening this mode changes nothing for a learner who does not use it: 152 saved events over four simulated study days matched the previous version.
+- [x] Pausing keeps the session for Resume. When no word is ready, Home says when the next one will be, or offers to mark more words.
+- [ ] **Decision needed:** a lesson answered “Not yet” leaves an earlier by-ear review date unchanged (DEF-090).
+- [ ] Offer audio after the answer, once [Step 5](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) has clips. The playback code exists and stays hidden until then.
 
 ## Step 10. Show personal literacy progress
 
-**Open · existing progress is not a personal literacy denominator.**
+**Partial · first version built in Wave 6.** Home and the list of known words say, for example, “You can read 1 of the 12 words you know by ear.” The list shows the status of each word.
 
-- [x] `firstAttempts` covers unlocked first reads only. `isMastered` tests current ladder position. Neither is a full history of independently demonstrated word knowledge.
-- [x] **Approved measurement policy.** Keep scheduler and mastery calculations unchanged. Track independent reading separately. Insufficient historical evidence stays unknown.
-- [ ] Before implementing Step 10, propose exact qualification criteria including recency, repeat successes, lapses, assistance, placement and legacy records. The ladder alone cannot justify “can read”.
-- [ ] Reuse Step 4 filters, Step 6 reports and Step 9 eligibility. Count distinct words marked “I use it” or “I understand it”, retaining the intended sense and grouping aliases. Define how multiple readings qualify before aggregation. Distinguish remaining words from those askable now.
-
-- [ ] Retain the existing progress headings and add a compact Home summary that links to the underlying word lists and the dedicated practice mode.
-
-> **You can read 24 of the 40 words you marked familiar by sound.**<br>
-> 16 still need reading practice. 5 are ready today.
-
-- [ ] Use the approved numerator and explain the evidence in the details. The example above is illustrative pending qualification criteria.
-- [ ] Exclude self-skipped words from both counts unless they independently meet the reading criterion. Explain exclusions in the breakdown. Show the eligible queue count separately.
-- [ ] Never divide by zero or extrapolate from a placement sample. With no data, explain how to identify familiar words. Only show monthly gains if history can substantiate them.
-
-- [ ] **Verify** the example above, an empty profile, changed familiarity, duplicates across scripts, and scheduled words that are not due. Counts must reconcile with their linked lists.
+- [x] **What counts as “can read”.** The learner read the word right without help on two different days, and the most recent such day was right. Only the first attempt of a day counts, and a right answer straight after a miss does not. See the [full rule](learning-design.md#words-you-can-read).
+- [x] Scheduling and mastery are unchanged.
+- [x] Skipped words are left out of both numbers unless they already count. A reading the course does not teach, such as 行 *háng*, stays in the total and is labeled.
+- [x] No percentage or estimate is made from a placement sample, and nothing is shown before a learner marks a word.
+- [ ] Reading is graded by the learner, so the count describes what they judged, not a measured skill.
+- [ ] Monthly gains are not shown. Add them only if saved history can support them.
 
 ## Step 11. Expand dictionary coverage beyond lessons
 
@@ -794,7 +819,7 @@ These phases preserve historical acceptance and evaluation results. Open items f
 - [x] Local text-only build includes search, redirects, word and character pages, About, Sources, credits, progress download, [pilot guide](pilot.md) and `web/scripts/pilot.ts`. The historical phone check included 390 px. See Phase 7 for budgets.
 - [x] License copies exist in `data/build/mvp/`. Keep g2pW excluded while training provenance remains unresolved. See [data design](data-design.md) and [README](../README.md).
 - [ ] **Hosting blocked** — resolve combined CC BY-SA dictionary and frequency, LGPL Make Me a Hanzi and Unicode Unihan terms, and check HSK provenance and notices. The inspected `data/build/LICENSE` and MVP copy describe parsing but omit the derived sound clues and lookalikes requested in the [release gate](pilot.md#release-gate). Verify actual deployed files and Sources against the approved build.
-- [ ] Run the two-week pilot with 3–6 consenting adult heritage speakers at different reading levels. Check pinyin and reload on each device. Explain exports and withdrawal, agree on private transfer and deletion, use participant codes and keep identifiable data out of Git. Collect weekly exports and feedback.
+- **Superseded by the no-pilot decision:** run the two-week pilot with 3–6 consenting adult heritage speakers at different reading levels. Check pinyin and reload on each device. Explain exports and withdrawal, agree on private transfer and deletion, use participant codes and keep identifiable data out of Git. Collect weekly exports and feedback.
 - [ ] Report review accuracy, sessions completed, new characters per day, independent first reads, later checks, assisted results, fit and examples of transfer. Keep evidence descriptive and disclose self-grading and sample limits.
 
 ### 7. Interface design

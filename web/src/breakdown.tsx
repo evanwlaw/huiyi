@@ -4,6 +4,7 @@ import { useText } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import type { FamiliarityPack } from './familiarityPack.ts'
 import type { Familiarity } from './model/familiarity.ts'
+import { EXPOSURE_WINDOW_MS } from './model/exposure.ts'
 import { markedWords } from './model/familiarWords.ts'
 import type { SenseTarget } from './model/dictionaryIdentity.ts'
 import type { LearnerState } from './model/learner.ts'
@@ -11,6 +12,10 @@ import { wordsByReading } from './model/lookup.ts'
 import { progressLists } from './model/session.ts'
 import { readingKey, type AppData } from './model/types.ts'
 import { Page } from './pages.tsx'
+import { PlayButton } from './play.tsx'
+import type { ReadStatus } from './model/canRead.ts'
+import { wordKey } from './model/learner.ts'
+import type { MessageKey } from './messages.ts'
 import { observeAnswers } from './previewExposure.ts'
 import { href, type ProgressRoute } from './route.ts'
 
@@ -27,8 +32,15 @@ function readingLabel(key: string, data: AppData) {
   )
 }
 
-/** A word in a list: its characters, what is said about it, and its entry if it has one. */
-function WordRow({ name, to, note, children }: { name: string; to?: string; note?: ReactNode; children: ReactNode }) {
+const STATUS: Record<ReadStatus, MessageKey> = {
+  readable: 'canRead.readable',
+  practice: 'canRead.practice',
+  unlisted: 'canRead.unlisted',
+  skipped: 'skipped.title',
+}
+
+/** A word in a list: its characters, what is said about it, and its entry if it has one. `after`: a control beside the link. */
+function WordRow({ name, to, note, after, children }: { name: string; to?: string; note?: ReactNode; after?: ReactNode; children: ReactNode }) {
   const label = (
     <>
       <span className="hanzi result-word" lang="zh-CN">{name}</span>
@@ -36,10 +48,11 @@ function WordRow({ name, to, note, children }: { name: string; to?: string; note
     </>
   )
   return (
-    <li>
+    <li className={after ? 'with-control' : undefined}>
       {to
         ? <a href={to}>{label}<span className="result-arrow"><Icon name="forward" size={16} /></span></a>
         : <p>{label} {note}</p>}
+      {after}
     </li>
   )
 }
@@ -48,8 +61,9 @@ function WordRow({ name, to, note, children }: { name: string; to?: string; note
  * #/known: the words marked by ear as used, then as understood. Like the
  * progress lists, it records the rows on screen.
  */
-export function KnownWords({ data, pack, isLoading, answer }: {
+export function KnownWords({ data, pack, isLoading, answer, summary }: {
   data: AppData
+  summary: { status: ReadonlyMap<string, ReadStatus>; readable: number; total: number }
   pack?: FamiliarityPack
   isLoading: boolean
   answer: (target: SenseTarget) => Familiarity | undefined
@@ -70,6 +84,8 @@ export function KnownWords({ data, pack, isLoading, answer }: {
         ) : (
           <>
             <p><a className="button known-change" href={href({ page: 'familiar' })}>{t('known.change')}</a></p>
+            {summary.total > 0 && <p data-testid="can-read">{t('canRead.sentence', { got: summary.readable, total: summary.total })}</p>}
+            {!!sections.length && <p className="note">{t('familiar.wait', { minutes: EXPOSURE_WINDOW_MS / 60_000 })}</p>}
             <div ref={list} data-testid="known-words">
               {!sections.length && <p className="note" role="status">{t('known.empty')}</p>}
               {sections.map(value => (
@@ -81,8 +97,10 @@ export function KnownWords({ data, pack, isLoading, answer }: {
                       const word = data.words.get(name)!
                       const isCourse = word.pinyin === pinyin
                       const reading = Array.from(name).length === 1 ? pinyin : undefined
+                      const status = summary.status.get(wordKey(name, pinyin))
                       return (
-                        <WordRow key={pinyin + name} name={name} to={href({ page: 'word', word: name, reading, from: { page: 'known' } })}>
+                        <WordRow key={pinyin + name} name={name} to={href({ page: 'word', word: name, reading, from: { page: 'known' } })}
+                          after={<PlayButton data={data} word={word} pinyin={pinyin} compact />}>
                           {isCourse ? (
                             <>
                               <span className="pinyin" lang="zh-Latn-pinyin" data-preview-word={name}>{display}</span>
@@ -94,6 +112,7 @@ export function KnownWords({ data, pack, isLoading, answer }: {
                               <span className="result-meaning" lang="en">{meaning}</span>
                             </>
                           )}
+                          {status && <span className="tag read-status" data-status={status}>{t(STATUS[status])}</span>}
                         </WordRow>
                       )
                     })}

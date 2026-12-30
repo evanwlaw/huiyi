@@ -92,7 +92,7 @@ function PlacementFlow({ data, state, pool, paused, onPractice, checkPrimed, onP
   const resume = paused && (
     <a className="quiet-button session-end" href="#/practice" data-testid="resume-session">
       <Icon name="back" />
-      {t(paused === 'review' ? 'home.resumeReview' : 'session.resume')}
+      {t(paused === 'review' ? 'home.resumeReview' : paused === 'heard' ? 'heard.resume' : 'session.resume')}
     </a>
   )
   return (

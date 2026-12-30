@@ -14,7 +14,7 @@ import { Icon } from './icons.tsx'
 import { OtherTab, SaveError, SessionHeader } from './components.tsx'
 import { Breakdown, KnownWords } from './breakdown.tsx'
 import { Home, type Tally, type Notice } from './home.tsx'
-import { usePreferences } from './prefs.ts'
+import { usePreferences, useVoice } from './prefs.ts'
 import { SettingsPage } from './settings.tsx'
 import { Shell } from './shell.tsx'
 import { KeyboardContext, type Layout, CharacterShortcuts, ESCAPE, useKeyboardHints, useShortcut } from './keys.ts'
@@ -33,6 +33,7 @@ import {
   sessionProgress,
   startSession,
   withoutRevealed,
+  withoutShownFirstReads,
   withoutSkipped,
   type SessionMode,
   type Item,
@@ -54,6 +55,9 @@ import { downloadCurrent, GoneAnswers, ImportPage, PendingReportRecovery, Progre
 import { clearDraft } from './placementDraft.ts'
 import { PlacementPage } from './placement.tsx'
 import { href, useRoute } from './route.ts'
+import { readingSummary } from './model/canRead.ts'
+import { loadClips, type Clips } from './clips.ts'
+import { ClipContext } from './play.tsx'
 
 async function fetchJson(name: string) {
   const response = await fetch(`${import.meta.env.BASE_URL}${name}`)
@@ -98,6 +102,8 @@ export default function App() {
   const [location, openPage] = useRoute()
   const [query, remember] = useState('')
   const [preferences, setPreferences] = usePreferences()
+  const [voice, setVoice] = useVoice()
+  const [clips, setClips] = useState<Clips>()
   const [lastLayout, rememberLayout] = useState<Layout>('arrows')
   const [helpOpen, setHelpOpen] = useState(false)
   const scheme = preferences.controls
@@ -138,7 +144,8 @@ export default function App() {
     if (!session) setHeldGuard(NO_GUARD)
   }, [session])
   useEffect(() => {
-    loadData().then(setData, (error: Error) => setLoadError(error.message))
+    // The clips' list first, so that no Play button appears late. It is small, and never an error.
+    Promise.all([loadData(), __HAS_CLIPS__ ? loadClips(import.meta.env.BASE_URL).then(setClips) : undefined]).then(([loaded]) => setData(loaded), (error: Error) => setLoadError(error.message))
     loadRedirects().then(setRedirects)
   }, [])
   useEffect(() => {
@@ -244,6 +251,21 @@ export default function App() {
     if (!data || !pack) return () => []
     return (character, reading, exclude) => familiarWords(data, pack.senses, answerOf, character, reading, exclude)
   }, [data, pack, answerOf])
+  /** The words marked "I use it" or "I understand it". */
+  const marked = useMemo(() => {
+    if (!pack || !reportHistory) return []
+    const words = markedWords(pack.senses, answerOf)
+    return [...words.use, ...words.understand].map(({ word, pinyin }) => ({ word, pinyin }))
+  }, [pack, reportHistory, answerOf])
+  // A mark undone while words are paused takes that word out of the session.
+  useEffect(() => {
+    if (route.page === 'practice' || !pack || !reportHistory) return
+    setSession((current) => {
+      if (current?.mode !== 'heard') return current
+      const queue = current.queue.filter((item) => item.type !== 'read' || marked.some(({ word }) => word === item.word))
+      return queue.length === current.queue.length ? current : { ...current, queue }
+    })
+  }, [route.page, pack, reportHistory, marked])
   /** Pronunciations shown in the current sitting (model/exposure.ts); used once the data is loaded. */
   const exposureAt = (log: LearnerEvent[], now: number, draft?: number): Exposure => includePreviews(recentExposure(log, data!, now), now, draft)
 
@@ -298,6 +320,7 @@ export default function App() {
       changeScheme: controls => setPreferences({ controls }), helpOpen, setHelpOpen,
     }}>
       <CharacterShortcuts.Provider value={preferences.shortcuts === 'on'}>
+        <ClipContext.Provider value={{ clips, voice }}>
         <SearchQuery.Provider value={{ query, remember, from: route.page === 'word' || route.page === 'character' ? route.from : undefined }}>
           <GuardContext.Provider value={setGuard}>
             <FamiliarContext.Provider value={findFamiliar}>
@@ -312,6 +335,7 @@ export default function App() {
             </FamiliarContext.Provider>
           </GuardContext.Provider>
         </SearchQuery.Provider>
+        </ClipContext.Provider>
       </CharacterShortcuts.Provider>
     </KeyboardContext.Provider>
   )
@@ -404,17 +428,22 @@ export default function App() {
       // A dictionary visit may have revealed a later scheduled check since
       // the plan was made. Recheck only after grading, never on navigation.
       const { reviews, held } = withoutRevealed(nextState, next.queue, data, exposure)
-      return held ? { ...next, queue: reviews, held: (next.held ?? 0) + held } : next
+      // Words known by ear are not asked once their pinyin has been shown, first reads included.
+      const queue = next.mode === 'heard' ? withoutShownFirstReads(reviews, data, exposure) : reviews
+      const gone = held + reviews.length - queue.length
+      return gone ? { ...next, queue, held: (next.held ?? 0) + gone } : next
     })
     const review = newEvents.find((event) => event.kind === 'review')
+    // The summary's "new words" are unlocked ones; a word known by ear is not new.
+    const isNewWord = review?.kind === 'review' && review.first && session?.mode !== 'heard'
     setTally((current) => ({
       learning: current.learning + (activityOf(item) === 'learning' ? 1 : 0),
       cards: current.cards + 1,
       lessons: current.lessons + (item.type === 'lesson' || item.type === 'introduction' ? 1 : 0),
       reads: current.reads + (review?.kind === 'review' && review.card === 'read' ? 1 : 0),
       readsGot: current.readsGot + (review?.kind === 'review' && review.card === 'read' && review.answer === 'got' ? 1 : 0),
-      firstTries: current.firstTries + (review?.kind === 'review' && review.first ? 1 : 0),
-      firstTriesGot: current.firstTriesGot + (review?.kind === 'review' && review.first && review.answer === 'got' ? 1 : 0),
+      firstTries: current.firstTries + (isNewWord ? 1 : 0),
+      firstTriesGot: current.firstTriesGot + (isNewWord && review.answer === 'got' ? 1 : 0),
     }))
   }
 
@@ -447,7 +476,7 @@ export default function App() {
     if (role !== 'writer' || (open && open.mode !== mode)) return
     const now = Date.now()
     if (!open) {
-      const plan = startSession(state, data, now, DEFAULT_SETTINGS, exposureAt(replayed.log, now), mode)
+      const plan = startSession(state, data, now, DEFAULT_SETTINGS, exposureAt(replayed.log, now), mode, marked)
       if (plan.queue.length === 0) return false
       setTally(EMPTY_TALLY)
       setNotice(null)
@@ -500,9 +529,11 @@ export default function App() {
             data={data}
             report={retryReport(item, data.words.get(item.word)!)}
             first={item.first}
+            byEar={open.mode === 'heard'}
             checkPrimed={() => isPrimedAttempt(state, item, data, exposureAt(replayed.log, Date.now())) || (evidenceGap(Date.now()) && !repeatsAnswer(state, data, item))}
             onReveal={() => rememberReveal(data, { word: data.words.get(item.word)!, shows: 'reading' })}
-            askVocabulary={asksVocabulary(state, data, item)}
+            // Marked as known by ear: the word is not new to them.
+            askVocabulary={open.mode !== 'heard' && asksVocabulary(state, data, item)}
             onDone={onDone}
           />
         ) : item.type === 'choose' ? (
@@ -543,9 +574,10 @@ export default function App() {
       ) : route.page === 'skipped' ? (
         <SkippedPage data={data} state={state} onSkip={onSkip} />
       ) : route.page === 'settings' ? (
-        <SettingsPage preferences={preferences} onPreferences={setPreferences} />
+        <SettingsPage preferences={preferences} onPreferences={setPreferences} onVoice={setVoice} />
       ) : route.page === 'known' ? (
-        <KnownWords data={data} pack={pack} isLoading={isPackLoading} answer={answerOf} />
+        <KnownWords data={data} pack={pack} isLoading={isPackLoading} answer={answerOf}
+          summary={readingSummary(state, replayed.log, marked, (word) => data.words.get(word)?.pinyin)} />
       ) : route.page === 'familiar' ? (
         <FamiliarPage data={data} pack={pack} isLoading={isPackLoading} group={route.group ?? 1} journal={journal}
           pendingIsNoted={pendingIsNoted} busy={writingReport || refreshingAfterReportDiscard || !!pendingReports} onChange={changeReport} />
@@ -600,8 +632,7 @@ export default function App() {
 
   if (isPackLoading && !isListOverdue) return frame(<Loading />)
   const knownSummary = (list: FamiliarityPack) => {
-    const marked = markedWords(list.senses, answerOf)
-    return { count: marked.use.length + marked.understand.length, isAnswered: list.senses.some(sense => !!answerOf(sense.target)) }
+    return { count: marked.length, isAnswered: list.senses.some(sense => !!answerOf(sense.target)), words: marked }
   }
   return frame(
     <Home
@@ -717,7 +748,7 @@ function ResumeBar({ mode, done, total }: { mode: SessionMode; done: number; tot
     <a className="resume-bar" href={href({ page: 'practice' })} data-testid="resume-session">
       <span className="resume-label">
         <Icon name="back" size={18} />
-        <span>{t(mode === 'review' ? 'home.resumeReview' : 'session.resume')}</span>
+        <span>{t(mode === 'review' ? 'home.resumeReview' : mode === 'heard' ? 'heard.resume' : 'session.resume')}</span>
       </span>
       <span className="progress-count" aria-label={s('session.progressText', { done, total })}>
         {t('session.progressShort', { done, total })}

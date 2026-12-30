@@ -30,7 +30,7 @@ export function PlacementResults({ data, draft, sweep, placed, results, revised,
   const row = (id: number) => <AnswerRow key={id} data={data} word={word(id)} answer={draft.answers[id]} />
   const action = !selected && sweep.shown.length ? { label: 'placement.edit', run: onEdit } as const
     : placed.length ? { label: 'placement.place', run: () => onPlace(placed) } as const
-    : { label: paused === 'review' ? 'home.resumeReview' : paused ? 'home.resume' : 'home.start', run: onPractice } as const
+    : { label: paused === 'review' ? 'home.resumeReview' : paused === 'heard' ? 'heard.resume' : paused ? 'home.resume' : 'home.start', run: onPractice } as const
 
   return (
     <section className="placement-results" data-testid="placement-result">

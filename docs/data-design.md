@@ -91,6 +91,11 @@ in order. Word frequency plays no part in choosing a word's pronunciation.
 | `unverified` | A guess remains unresolved or no reading is available. | `g2pw`, `dictionary-guess`, `null` |
 
 A word's pronunciation and its character links serve different purposes.
+老婆 is taught as *lǎopo* (`lao3 po5`), following the mainland Putonghua test's
+[light-tone list](https://www.cjpt.edu.cn/yywz/2024_03/22_17/content-18158.html),
+and keeps CC-CEDICT's `lao3 po2` as a variant. 打算 (`da3 suan5`) and 队伍
+(`dui4 wu5`) follow the same list.
+
 In 一个, 个 has a neutral tone in the word (`ge5`). The character page
 groups it under the full tone *gè* (`ge4`). Displaying the character reading alone
 would lose that distinction.
@@ -232,9 +237,30 @@ Each row names a lesson word's dictionary entry, a permanent sense token, the
 current CC-CEDICT definition that locates it and a short label. Saved reports
 name the word, pinyin and token, so a token is never changed or reused. The
 labels adapt CC-CEDICT definitions and carry its CC BY-SA 4.0 obligations.
-The rows are agent-reviewed. The product owner read the 39 grouped words in
-the app and found no wrong meaning; independent fluent review is still open. The file's
-`snapshot` is the SHA-256 of `lesson_words.json`.
+The rows are agent-reviewed. 100 words are grouped for marking. The product
+owner read the first 39 in the app and found no wrong meaning; six of their
+meanings have since been reworded. The other 61 have had agent review only, and
+independent fluent review is open for all of them.
+Where the card's first-meaning rule missed the everyday spoken sense (睡觉 "to go
+to bed" instead of "to sleep"), `curation/meanings.tsv` corrects the card. The
+file's `snapshot` is the SHA-256 of `lesson_words.json`.
+
+### Pronunciation clips
+
+**No clips are included.** The app can play them, but no source has been
+imported. A later release is planned to use recordings of real speakers from
+audio-cmn (whole words) and the AllSet Learning Pronunciation Wiki (single
+syllables), after their licenses are confirmed at the source. See the
+[roadmap](roadmap.md#step-5-evaluate-mandarin-voices-and-add-dictionary-audio).
+
+When clips exist, the app reads `audio/manifest.json` (version 1: voices, then
+each word, lexical pinyin and one content-hashed mp3 per voice). It does not
+depend on what made the files. `python -m pipeline.audio --clips <folder>`
+checks the manifest against the lesson words and copies it into
+`data/build/mvp/audio`, which Git ignores. Rebuilding the lesson data leaves
+that folder in place. The web build copies all of `data/build/mvp`, clips
+included, so confirm the rights to any installed clips before publishing a
+build.
 
 The license files in `data/build/` are copied alongside when building
 anywhere else.

@@ -111,8 +111,26 @@ export function recentExposure(events: readonly LearnerEvent[], data: AppData, n
   return exposure
 }
 
-/** A word and an exposure in; whether its pronunciation was shown: the word itself, or a single character's reading inside another word. */
+/** A word and a shown word ("女朋友|nv3 peng2 you5") in; whether the shown one spells and says the word somewhere inside it. */
+function holds(shown: string, word: LessonWord): boolean {
+  if (!shown.includes(word.simplified)) return false // quick, for most words
+  const [text, pinyin] = shown.split('|')
+  const characters = Array.from(text)
+  const syllables = pinyin.toLowerCase().split(' ')
+  if (syllables.length !== characters.length) return false
+  const length = Array.from(word.simplified).length
+  const said = word.pinyin.toLowerCase()
+  return characters.some((_, start) =>
+    characters.slice(start, start + length).join('') === word.simplified && syllables.slice(start, start + length).join(' ') === said)
+}
+
+/**
+ * A word and an exposure in; whether its pronunciation was shown: the word
+ * itself, the word inside a longer one (朋友 in 女朋友), or a single
+ * character's reading inside another word.
+ */
 export function isExposed(word: LessonWord, exposure: Exposure): boolean {
   if (exposure.words.has(wordKey(word.simplified, word.pinyin))) return true
-  return Array.from(word.simplified).length === 1 && wordReadingKeys(word).some((key) => exposure.readings.has(key))
+  if (Array.from(word.simplified).length === 1 && wordReadingKeys(word).some((key) => exposure.readings.has(key))) return true
+  return Array.from(exposure.words).some((shown) => holds(shown, word))
 }

@@ -28,14 +28,14 @@ word	traditional	pinyin	category	sense	definition	label	group	source
 别人	別人	bie2 ren5	entry	others	other people; others; other person	other people	人	CC-CEDICT 别人 [bie2 ren5]; agent-reviewed, not fluent-reviewed
 男人	男人	nan2 ren2	entry	man	a man	man	人	CC-CEDICT 男人 [nan2 ren2]; agent-reviewed, not fluent-reviewed
 女人	女人	nü3 ren2	entry	woman	woman	woman	人	CC-CEDICT 女人 [nü3 ren2]; agent-reviewed, not fluent-reviewed
-老人	老人	lao3 ren2	entry	elderly	old man or woman	old person	人	CC-CEDICT 老人 [lao3 ren2]; agent-reviewed, not fluent-reviewed
+老人	老人	lao3 ren2	entry	elderly	old man or woman	old person; the elderly	人	CC-CEDICT 老人 [lao3 ren2]; agent-reviewed, not fluent-reviewed
 说话	說話	shuo1 hua4	entry	speak	to speak	to speak; to talk	说	CC-CEDICT 说话 [shuo1 hua4]; agent-reviewed, not fluent-reviewed
 听说	聽說	ting1 shuo1	entry	hear-say	one hears (that)	I hear (that)	说	CC-CEDICT 听说 [ting1 shuo1]; agent-reviewed, not fluent-reviewed
 小说	小說	xiao3 shuo1	entry	novel	novel	novel	说	CC-CEDICT 小说 [xiao3 shuo1]; agent-reviewed, not fluent-reviewed
-说实话	說實話	shuo1 shi2 hua4	entry	truth	to speak the truth	to tell the truth	说	CC-CEDICT 说实话 [shuo1 shi2 hua4]; agent-reviewed, not fluent-reviewed
+说实话	說實話	shuo1 shi2 hua4	entry	truth	to speak the truth	honestly; to tell the truth	说	CC-CEDICT 说实话 [shuo1 shi2 hua4]; agent-reviewed, not fluent-reviewed
 你好	你好	ni3 hao3	entry	hello	hello; hi	hello	好	CC-CEDICT 你好 [ni3 hao3]; agent-reviewed, not fluent-reviewed
 好吃	好吃	hao3 chi1	entry	tasty	tasty; delicious	tasty	好	CC-CEDICT 好吃 [hao3 chi1]; agent-reviewed, not fluent-reviewed
-好看	好看	hao3 kan4	entry	good-looking	good-looking; nice-looking	good-looking	好	CC-CEDICT 好看 [hao3 kan4]; agent-reviewed, not fluent-reviewed
+好看	好看	hao3 kan4	entry	good-looking	good-looking; nice-looking	good-looking; good (to watch or read)	好	CC-CEDICT 好看 [hao3 kan4]; agent-reviewed, not fluent-reviewed
 好玩	好玩	hao3 wan2	entry	fun	fun	fun	好	CC-CEDICT 好玩 [hao3 wan2]; agent-reviewed, not fluent-reviewed
 晚上	晚上	wan3 shang5	entry	evening	evening	evening	上	CC-CEDICT 晚上 [wan3 shang5]; agent-reviewed, not fluent-reviewed
 早上	早上	zao3 shang5	entry	morning	early morning	morning	上	CC-CEDICT 早上 [zao3 shang5]; agent-reviewed, not fluent-reviewed
@@ -48,15 +48,76 @@ word	traditional	pinyin	category	sense	definition	label	group	source
 电话	電話	dian4 hua4	entry	telephone	telephone	telephone	话	CC-CEDICT 电话 [dian4 hua4]; agent-reviewed, not fluent-reviewed
 笑话	笑話	xiao4 hua5	entry	joke	joke; jest	joke	话	CC-CEDICT 笑话 [xiao4 hua5]; agent-reviewed, not fluent-reviewed
 打电话	打電話	da3 dian4 hua4	entry	call	to make a telephone call	to make a phone call	话	CC-CEDICT 打电话 [da3 dian4 hua4]; agent-reviewed, not fluent-reviewed
-没事	沒事	mei2 shi4	entry	never-mind	it's nothing	it's nothing	事	CC-CEDICT 没事 [mei2 shi4]; agent-reviewed, not fluent-reviewed
+没事	沒事	mei2 shi4	entry	never-mind	it's nothing	it's nothing; it's OK; I'm fine	事	CC-CEDICT 没事 [mei2 shi4]; agent-reviewed, not fluent-reviewed
 故事	故事	gu4 shi5	entry	story	narrative; story; tale	story	事	CC-CEDICT 故事 [gu4 shi5]; agent-reviewed, not fluent-reviewed
 同事	同事	tong2 shi4	entry	colleague	colleague; co-worker	colleague	事	CC-CEDICT 同事 [tong2 shi4]; agent-reviewed, not fluent-reviewed
 事情	事情	shi4 qing5	entry	matter	affair; matter; thing; business (CL:件[jian4],樁|桩[zhuang1])	matter; thing	事	CC-CEDICT 事情 [shi4 qing5]; agent-reviewed, not fluent-reviewed
 大家	大家	da4 jia1	entry	everyone	everyone	everyone	家	CC-CEDICT 大家 [da4 jia1]; agent-reviewed, not fluent-reviewed
 回家	回家	hui2 jia1	entry	return-home	to return home	to go home	家	CC-CEDICT 回家 [hui2 jia1]; agent-reviewed, not fluent-reviewed
-家里	家裡	jia1 li3	entry	at-home	home	at home	家	CC-CEDICT 家里 [jia1 li3]; agent-reviewed, not fluent-reviewed
-家人	家人	jia1 ren2	entry	family	family member	family member	家	CC-CEDICT 家人 [jia1 ren2]; agent-reviewed, not fluent-reviewed
+家里	家裡	jia1 li3	entry	at-home	home	at home; (my) family	家	CC-CEDICT 家里 [jia1 li3]; agent-reviewed, not fluent-reviewed
+家人	家人	jia1 ren2	entry	family	family member	family; family members	家	CC-CEDICT 家人 [jia1 ren2]; agent-reviewed, not fluent-reviewed
 学校	學校	xue2 xiao4	entry	school	school (CL:所[suo3])	school	学	CC-CEDICT 学校 [xue2 xiao4]; agent-reviewed, not fluent-reviewed
 学生	學生	xue2 sheng5	entry	student	student	student	学	CC-CEDICT 学生 [xue2 sheng5]; agent-reviewed, not fluent-reviewed
 大学	大學	da4 xue2	entry	university	university; college (CL:所[suo3])	university	学	CC-CEDICT 大学 [da4 xue2]; agent-reviewed, not fluent-reviewed
 同学	同學	tong2 xue2	entry	classmate	classmate	classmate	学	CC-CEDICT 同学 [tong2 xue2]; agent-reviewed, not fluent-reviewed
+今天	今天	jin1 tian1	entry	today	today	today	天	CC-CEDICT 今天 [jin1 tian1]; agent-reviewed, not fluent-reviewed
+明天	明天	ming2 tian1	entry	tomorrow	tomorrow	tomorrow	天	CC-CEDICT 明天 [ming2 tian1]; agent-reviewed, not fluent-reviewed
+昨天	昨天	zuo2 tian1	entry	yesterday	yesterday	yesterday	天	CC-CEDICT 昨天 [zuo2 tian1]; agent-reviewed, not fluent-reviewed
+天气	天氣	tian1 qi4	entry	weather	weather	weather	天	CC-CEDICT 天气 [tian1 qi4]; agent-reviewed, not fluent-reviewed
+每天	每天	mei3 tian1	entry	every-day	every day	every day	天	CC-CEDICT 每天 [mei3 tian1]; agent-reviewed, not fluent-reviewed
+孩子	孩子	hai2 zi5	entry	child	child	child	子	CC-CEDICT 孩子 [hai2 zi5]; agent-reviewed, not fluent-reviewed
+儿子	兒子	er2 zi5	entry	son	son	son	子	CC-CEDICT 儿子 [er2 zi5]; agent-reviewed, not fluent-reviewed
+房子	房子	fang2 zi5	entry	home	house	house; apartment	子	CC-CEDICT 房子 [fang2 zi5]; agent-reviewed, not fluent-reviewed
+桌子	桌子	zhuo1 zi5	entry	table	table	table; desk	子	CC-CEDICT 桌子 [zhuo1 zi5]; agent-reviewed, not fluent-reviewed
+杯子	杯子	bei1 zi5	entry	cup	cup	cup; glass	子	CC-CEDICT 杯子 [bei1 zi5]; agent-reviewed, not fluent-reviewed
+开心	開心	kai1 xin1	entry	happy	to feel happy	happy	心	CC-CEDICT 开心 [kai1 xin1]; agent-reviewed, not fluent-reviewed
+小心	小心	xiao3 xin1	entry	careful	to be careful	be careful	心	CC-CEDICT 小心 [xiao3 xin1]; agent-reviewed, not fluent-reviewed
+担心	擔心	dan1 xin1	entry	worry	to worry	to worry	心	CC-CEDICT 担心 [dan1 xin1]; agent-reviewed, not fluent-reviewed
+放心	放心	fang4 xin1	entry	at-ease	to be at ease	to not worry; feel at ease	心	CC-CEDICT 放心 [fang4 xin1]; agent-reviewed, not fluent-reviewed
+什么	什麼	shen2 me5	entry	what	what?	what	么	CC-CEDICT 什么 [shen2 me5]; agent-reviewed, not fluent-reviewed
+怎么	怎麼	zen3 me5	entry	how	how?	how; why	么	CC-CEDICT 怎么 [zen3 me5]; agent-reviewed, not fluent-reviewed
+这么	這麼	zhe4 me5	entry	so	this way; like this	so; like this	么	CC-CEDICT 这么 [zhe4 me5]; agent-reviewed, not fluent-reviewed
+那么	那麼	na4 me5	entry	like-that	like that; in that way; to that extent	so; like that; then	么	CC-CEDICT 那么 [na4 me5]; agent-reviewed, not fluent-reviewed
+为什么	為什麼	wei4 shen2 me5	entry	why	why?	why	么	CC-CEDICT 为什么 [wei4 shen2 me5]; agent-reviewed, not fluent-reviewed
+哪里	哪裏	na3 li3	entry	where	where?	where	里	CC-CEDICT 哪里 [na3 li3]; agent-reviewed, not fluent-reviewed
+这里	這裡	zhe4 li3	entry	here	here; this place	here	里	CC-CEDICT 这里 [zhe4 li3]; agent-reviewed, not fluent-reviewed
+那里	那裏	na4 li5	entry	there	there; that place	there	里	CC-CEDICT 那里 [na4 li5]; agent-reviewed, not fluent-reviewed
+里面	裡面	li3 mian4	entry	inside	inside	inside	面	CC-CEDICT 里面 [li3 mian4]; agent-reviewed, not fluent-reviewed
+外面	外面	wai4 mian4	entry	outside	outside (also pr. [wai4 mian5] for this sense)	outside	面	CC-CEDICT 外面 [wai4 mian4]; agent-reviewed, not fluent-reviewed
+前面	前面	qian2 mian4	entry	front	in front	in front; ahead	面	CC-CEDICT 前面 [qian2 mian4]; agent-reviewed, not fluent-reviewed
+后面	後面	hou4 mian5	entry	behind	behind; near the end; at the back	behind; at the back; later	面	CC-CEDICT 后面 [hou4 mian5]; agent-reviewed, not fluent-reviewed
+见面	見面	jian4 mian4	entry	meet	to meet; to see each other	to meet up	面	CC-CEDICT 见面 [jian4 mian4]; agent-reviewed, not fluent-reviewed
+出去	出去	chu1 qu4	entry	go-out	to go out	to go out	出	CC-CEDICT 出去 [chu1 qu4]; agent-reviewed, not fluent-reviewed
+出来	出來	chu1 lai2	entry	come-out	to come out	to come out	出	CC-CEDICT 出来 [chu1 lai2]; agent-reviewed, not fluent-reviewed
+出门	出門	chu1 men2	entry	leave-home	to leave home	to go out; leave the house	出	CC-CEDICT 出门 [chu1 men2]; agent-reviewed, not fluent-reviewed
+起来	起來	qi3 lai5	entry	get-up	to stand up; to get up	to get up	起	CC-CEDICT 起来 [qi3 lai5]; agent-reviewed, not fluent-reviewed
+起床	起床	qi3 chuang2	entry	get-out-of-bed	to get out of bed; to get up	to get out of bed	起	CC-CEDICT 起床 [qi3 chuang2]; agent-reviewed, not fluent-reviewed
+一起	一起	yi1 qi3	entry	together	together; in company (with)	together	起	CC-CEDICT 一起 [yi1 qi3]; agent-reviewed, not fluent-reviewed
+对不起	對不起	dui4 bu5 qi3	entry	sorry	I'm sorry; excuse me; I beg your pardon	sorry	起	CC-CEDICT 对不起 [dui4 bu5 qi3]; agent-reviewed, not fluent-reviewed
+睡觉	睡覺	shui4 jiao4	entry	sleep	to go to bed	to sleep	觉	CC-CEDICT 睡觉 [shui4 jiao4]; agent-reviewed, not fluent-reviewed
+觉得	覺得	jue2 de5	entry	think	to think that ...; to feel that ...	to think; to feel (that)	觉	CC-CEDICT 觉得 [jue2 de5]; agent-reviewed, not fluent-reviewed
+感觉	感覺	gan3 jue2	entry	feeling	feeling; impression; sensation	feeling; to feel	觉	CC-CEDICT 感觉 [gan3 jue2]; agent-reviewed, not fluent-reviewed
+朋友	朋友	peng2 you5	entry	friend	friend	friend	友	CC-CEDICT 朋友 [peng2 you5]; agent-reviewed, not fluent-reviewed
+男朋友	男朋友	nan2 peng2 you5	entry	boyfriend	boyfriend	boyfriend	友	CC-CEDICT 男朋友 [nan2 peng2 you5]; agent-reviewed, not fluent-reviewed
+女朋友	女朋友	nü3 peng2 you5	entry	girlfriend	girlfriend	girlfriend	友	CC-CEDICT 女朋友 [nü3 peng2 you5]; agent-reviewed, not fluent-reviewed
+老师	老師	lao3 shi1	entry	teacher	teacher	teacher	老	CC-CEDICT 老师 [lao3 shi1]; agent-reviewed, not fluent-reviewed
+老板	老闆	lao3 ban3	entry	boss	boss; proprietor	boss	老	CC-CEDICT 老板 [lao3 ban3]; agent-reviewed, not fluent-reviewed
+老公	老公	lao3 gong1	entry	husband	(coll.) husband	husband	老	CC-CEDICT 老公 [lao3 gong1]; agent-reviewed, not fluent-reviewed
+老婆	老婆	lao3 po5	entry	wife	(coll.) wife	wife	老	CC-CEDICT 老婆; light tone from the PSC list, see pronunciations.tsv; agent-reviewed, not fluent-reviewed
+开车	開車	kai1 che1	entry	drive	to drive a car (or train etc)	to drive	车	CC-CEDICT 开车 [kai1 che1]; agent-reviewed, not fluent-reviewed
+汽车	汽車	qi4 che1	entry	car	car	car	车	CC-CEDICT 汽车 [qi4 che1]; agent-reviewed, not fluent-reviewed
+火车	火車	huo3 che1	entry	train	train	train	车	CC-CEDICT 火车 [huo3 che1]; agent-reviewed, not fluent-reviewed
+下车	下車	xia4 che1	entry	get-off	to get off or out of (a bus, train, car etc)	to get out of a car; get off a bus	车	CC-CEDICT 下车 [xia4 che1]; agent-reviewed, not fluent-reviewed
+不要	不要	bu4 yao4	entry	dont	don't!; must not	don't; don't want	不	CC-CEDICT 不要 [bu4 yao4]; agent-reviewed, not fluent-reviewed
+不用	不用	bu4 yong4	entry	no-need	need not	no need to	不	CC-CEDICT 不用 [bu4 yong4]; agent-reviewed, not fluent-reviewed
+不行	不行	bu4 xing2	entry	not-ok	won't do	not OK; that won't work	不	CC-CEDICT 不行 [bu4 xing2]; agent-reviewed, not fluent-reviewed
+不是	不是	bu4 shi4	entry	is-not	is not	is not; no	不	CC-CEDICT 不是 [bu4 shi4]; agent-reviewed, not fluent-reviewed
+一点	一點	yi1 dian3	entry	a-bit	a bit; a little bit	a little bit	点	CC-CEDICT 一点 [yi1 dian3]; agent-reviewed, not fluent-reviewed
+有点	有點	you3 dian3	entry	somewhat	a little	a little; kind of	点	CC-CEDICT 有点 [you3 dian3]; agent-reviewed, not fluent-reviewed
+快点	快點	kuai4 dian3	entry	hurry	to do sth more quickly	hurry up; faster	点	CC-CEDICT 快点 [kuai4 dian3]; agent-reviewed, not fluent-reviewed
+时候	時候	shi2 hou5	entry	moment	time	time; moment (when)	时	CC-CEDICT 时候 [shi2 hou5]; agent-reviewed, not fluent-reviewed
+小时	小時	xiao3 shi2	entry	hour	hour	hour	时	CC-CEDICT 小时 [xiao3 shi2]; agent-reviewed, not fluent-reviewed
+时间	時間	shi2 jian1	entry	time	(concept of) time	time	时	CC-CEDICT 时间 [shi2 jian1]; agent-reviewed, not fluent-reviewed
+吃饭	吃飯	chi1 fan4	entry	eat	to have a meal	to eat (a meal)	饭	CC-CEDICT 吃饭 [chi1 fan4]; agent-reviewed, not fluent-reviewed
+做饭	做飯	zuo4 fan4	entry	cook	to prepare a meal	to cook	饭	CC-CEDICT 做饭 [zuo4 fan4]; agent-reviewed, not fluent-reviewed
+饭店	飯店	fan4 dian4	entry	restaurant	restaurant	restaurant; hotel	饭	CC-CEDICT 饭店 [fan4 dian4]; agent-reviewed, not fluent-reviewed

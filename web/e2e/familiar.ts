@@ -4,10 +4,11 @@ import { join } from 'node:path'
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 
 /** A generated file as the app serves it. Read from disk: a response is gone if the page leaves while it is being read. */
-const generated = <T>(name: string) => JSON.parse(readFileSync(join(process.env.HUIYI_DATA ?? '../data/build/mvp', name), 'utf-8')) as T
+export const generated = <T>(name: string) => JSON.parse(readFileSync(join(process.env.HUIYI_DATA ?? '../data/build/mvp', name), 'utf-8')) as T
 
-/** The marking page's groups, in its order (curation/spoken_senses.tsv). */
-export const GROUPS = ['有', '人', '说', '好', '上', '年', '话', '事', '家', '学']
+/** The marking page's groups, in its order. */
+export const GROUPS = generated<{ groups: string[] }>('spoken_senses.json').groups
+
 const LABEL = { use: 'I use it', understand: 'I understand it', sounds: 'Sounds familiar', new: 'New to me' }
 
 export const row = (page: Page, word: string) => page.locator(`[data-testid="familiar-word"][data-word="${word}"]`)
