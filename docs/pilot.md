@@ -118,6 +118,7 @@ into a spreadsheet.
 | read, choose, meaning | The same share by card: reading a word aloud (self-graded), picking the missing character (graded by the app), recalling the meaning (self-graded) |
 | first tries | Share of independent first attempts at words unlocked by known characters that were right |
 | primed first tries | The same for attempts at words a card had shown with their pinyin in the previous 30 minutes ("You say 不 in: 不是 *bú shì*"): a recent reminder, not independent evidence |
+| by-ear first tries | The same for first reads of words the learner knows by ear, asked before every character in them had been taught. Not evidence of reading new combinations |
 | looked-up reviews | Number of scheduled reading checks where the learner had seen the pronunciation, usually in the dictionary, before showing the answer. They do not move the schedule unless missed |
 | marked new | Words the learner marked "New word to me" |
 

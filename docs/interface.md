@@ -338,15 +338,30 @@ seconds for the word list; if it arrives later, the row and offer are there the
 next time Home opens. Whether they show is fixed while Home is open, so nothing
 moves under a finger.
 
+With at least one word marked, Home has a third action under Start practice and
+Review only: **Read known words · 8**, with the number the session will ask
+(key R). It is outlined, not filled. When it cannot be used it stays in place,
+and a line below says why: when the words are ready, that none needs reading
+now (with a link to mark more), or that another session is paused. While its
+own session is paused it reads **Resume known words**. A mouse or touch press
+on it, to start or resume, makes the app ignore further presses for 600 ms, so
+the second tap of a double tap cannot reveal or grade the card that appears
+there; the keyboard is not delayed. Under the Progress row,
+a sentence says [how many of the marked words can be read](learning-design.md#words-you-can-read).
+
 The list has the words marked “I use it”, then those marked “I understand it”,
 in the look of the progress lists: characters, pinyin and short meaning, each
 opening its dictionary entry, with Back returning to the list. “Add or change
 answers” opens the marking page. “Sounds familiar” and “New to me” words are
 not listed, and an empty list says so. Rows on screen count as seen, as in the
-progress lists.
+progress lists. The same sentence as on Home heads the list, and each row is
+tagged **Can read**, **Still to practice**, **Not in practice yet** or
+**Skipped words**, so the tags add up to the sentence. A row with a clip has an
+icon-only Play button beside its link. A note above the rows says that the page
+shows pinyin, so reading checks for these words wait 30 minutes.
 
-The marking page shows one of ten groups at a time
-(for 学: 学校, 学生, 大学, 同学), with “3 of 10 groups” and links to the
+The marking page shows one group at a time
+(for 学: 学校, 学生, 大学, 同学), with “3 of N groups” and links to the
 previous and next group. Each word has its pinyin, one short meaning, the four
 spoken-familiarity answers and, after a change, Undo. One press answers;
 another answer corrects it. Nothing is required. The last group ends with a
@@ -372,6 +387,27 @@ from the last time the group was shown.
 “Words you already know with 学” on cards uses the same hover, focus and
 dictionary preview as “Also appears in”. See
 [which words it lists](learning-design.md#words-you-already-know).
+
+### Play
+
+A Play button sits under the word on an answered lesson or reading card and on
+a dictionary entry, beside another reading of that entry, and at the end of a
+row in the list of marked words. It is a labelled button with the app's sound
+icon, at least 44 px, and P on cards and entries. It exists only when there is
+a clip for that exact word, reading and voice; see
+[Hearing a word](learning-design.md#hearing-a-word).
+
+- One clip plays at a time. Another Play, the next card or leaving the page
+  stops it, including a clip still loading.
+- The second tap of a double tap that brought the button on screen does nothing
+  (600 ms).
+- A failure shows “Audio is unavailable.” in a fixed message for four seconds,
+  so no button moves.
+- Whether a button exists is fixed when its place appears. A clip list arriving
+  later adds nothing under a finger.
+
+Settings offers **Voice** (Female or Male) when clips exist. It is kept on this
+device (`huiyi.voice`).
 
 ### Dictionary entries
 
@@ -622,7 +658,8 @@ Changing cards resets the cursor. Pausing preserves it.
 Space confirms the highlighted option. Without one, Space can start,
 reveal or continue, and cannot pick a grade, character or placement word.
 Direct answer letters and numbers are inactive. The single-key shortcuts
-setting controls N, Q, E, / and H. Letter shortcuts work in either case.
+setting controls N, Q, E, /, H, P (Play) and R (Read known words on Home).
+Letter shortcuts work in either case.
 Native Tab navigation and focused controls take priority. Ignore typing,
 IME composition, held keys and system modifiers. Menus and dialogs own
 their keys, including H to dismiss help. A 250 ms guard protects successive primary

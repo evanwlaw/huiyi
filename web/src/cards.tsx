@@ -14,6 +14,7 @@ import { Answer, answerSyllables, CardHeader, cardFamily, Choices, Entries, Hanz
 import { Examples } from './examples.tsx'
 import { FamiliarWords, useFamiliarWords, type FamiliarGroup } from './familiarWords.tsx'
 import { Icon } from './icons.tsx'
+import { PlayButton } from './play.tsx'
 import { hanSet, useAssessmentGuard, useText, useTextAvoiding } from './i18n.tsx'
 import type { MessageKey } from './messages.ts'
 import { Controls } from './controls.tsx'
@@ -135,6 +136,7 @@ export function LessonCard({ lesson, data, onDone, checkPrimed, onReveal, famili
         syllables={step === 'ask' ? null : answerSyllables(word)}
         highlight={word.simplified.length > 1 ? newCharacters : []}
       />
+      {step !== 'ask' && <PlayButton data={data} word={word} pinyin={word.pinyin} shortcut />}
       {step === 'ask' ? (
         <div className="question">
           <ReadingContext word={word} />
@@ -284,6 +286,7 @@ export function ReadCard({
   data,
   report,
   first,
+  byEar = false,
   checkPrimed,
   onReveal,
   askVocabulary,
@@ -293,6 +296,8 @@ export function ReadCard({
   data: AppData
   report?: Familiarity
   first: boolean
+  /** In a session of words known by ear: the characters may never have been taught. */
+  byEar?: boolean
   checkPrimed: () => boolean
   onReveal: () => void
   askVocabulary: boolean
@@ -306,7 +311,8 @@ export function ReadCard({
   const reveal = () => {
     const primed = checkPrimed()
     onReveal()
-    setFamiliar(known)
+    // Reading by ear lists no other known words: their pinyin would hold them back from this session.
+    setFamiliar(byEar ? [] : known)
     setAttempt({ primed, report })
   }
   useShownReading(data, word, shown)
@@ -333,12 +339,13 @@ export function ReadCard({
   const kind: CardKind = first ? 'first-read' : 'word-review'
   return (
     <article className="card read-card" data-testid="read-card" data-family={cardFamily(kind)} data-kind={kind}>
-      <CardHeader kind={kind} />
+      <CardHeader kind={kind} label={byEar && first ? t('heard.kind') : undefined} />
       <WordHanzi word={word.simplified} syllables={shown ? answerSyllables(word) : null} />
+      {shown && <PlayButton data={data} word={word} pinyin={word.pinyin} shortcut />}
       {!shown ? (
         <div className="question">
           <ReadingContext word={word} />
-          <p className="prompt">{first ? t('read.askFirst') : t('read.ask')}</p>
+          <p className="prompt">{t(!first ? 'read.ask' : byEar ? 'heard.ask' : 'read.askFirst')}</p>
           <Choices choices={[{ id: 'show', label: t('lesson.showAnswer'), onClick: () => reveal(), tone: 'primary', primary: true }]} />
         </div>
       ) : (

@@ -9,13 +9,15 @@ import type { MessageKey } from './messages.ts'
 import { EXPOSURE_WINDOW_MS, recentExposure } from './model/exposure.ts'
 import type { Role } from './model/journal.ts'
 import type { LearnerEvent, LearnerState } from './model/learner.ts'
-import { activityOf, DEFAULT_SETTINGS, progress, startSession, type Session, type SessionMode } from './model/session.ts'
+import { activityOf, DEFAULT_SETTINGS, heardSession, progress, startSession, type HeardWord, type Session, type SessionMode } from './model/session.ts'
+import { readingSummary } from './model/canRead.ts'
 import { skippedWords } from './model/skips.ts'
 import type { AppData } from './model/types.ts'
 import { includePreviews, onPreviewsChanged } from './previewExposure.ts'
 import { href, navigate, type Topic } from './route.ts'
 
 const SEARCH_KEY = key('/')
+const HEARD_KEY = key('R')
 
 export type Notice = MessageKey | { message: string }
 
@@ -40,29 +42,42 @@ const FIGURES: { topic: Topic; icon: IconName }[] = [
 
 /** Why a button is off because the other kind of session is paused: shown on the page, not only announced. */
 function blockedByPause(reason: MessageKey | null): boolean {
-  return reason === 'home.finishPractice' || reason === 'home.finishReview'
+  return reason === 'home.finishPractice' || reason === 'home.finishReview' || reason === 'heard.finish'
 }
 
-function HomeAction({ mode, resume, reason, onStart }: {
+const ACTIONS: Record<SessionMode, { className: string; start: MessageKey; resume: MessageKey; keycap: string }> = {
+  guided: { className: 'home-action cta', start: 'home.start', resume: 'home.resume', keycap: PRIMARY.label },
+  review: { className: 'home-action review-action', start: 'home.review', resume: 'home.resumeReview', keycap: ENTER.label },
+  heard: { className: 'home-action heard-action', start: 'heard.start', resume: 'heard.resume', keycap: HEARD_KEY.label },
+}
+
+function HomeAction({ mode, resume, reason, count, onStart }: {
   mode: SessionMode
+  count?: number
   resume: boolean
   reason: MessageKey | null
   onStart: (mode: SessionMode) => void
 }) {
   const { t, s } = useText()
-  const guided = mode === 'guided'
-  const label = guided ? (resume ? 'home.resume' : 'home.start') : (resume ? 'home.resumeReview' : 'home.review')
+  const action = ACTIONS[mode]
+  const label = resume ? action.resume : action.start
   const reasonId = `home-${mode}-reason`
+  // The word reading's reasons are always printed below the buttons, with their numbers.
+  const isPrinted = mode === 'heard' || blockedByPause(reason)
   return (
     <>
-      <button type="button" className={guided ? 'home-action cta' : 'home-action review-action'}
-        disabled={!!reason} aria-describedby={reason ? reasonId : undefined} title={reason ? s(reason) : undefined}
-        onClick={() => onStart(mode)}>
-        <span>{t(label)}</span>
-        {!reason && <Keycap name={guided ? PRIMARY.label : ENTER.label} decorative />}
+      <button type="button" className={action.className}
+        disabled={!!reason} aria-describedby={reason ? reasonId : undefined} title={reason && mode !== 'heard' ? s(reason) : undefined}
+        onClick={(event) => {
+          // The card appears under this button: the second tap of a double tap must not use it.
+          if (mode === 'heard' && event.detail > 0) ignorePointerBriefly()
+          onStart(mode)
+        }}>
+        <span>{t(label)}{count !== undefined && count > 0 && !resume && <span className="action-count"> · {count}</span>}</span>
+        {!reason && <Keycap name={action.keycap} decorative />}
         <Icon name="forward" />
       </button>
-      {reason && !blockedByPause(reason) && <span id={reasonId} hidden>{s(reason)}</span>}
+      {reason && !isPrinted && <span id={reasonId} hidden>{s(reason)}</span>}
     </>
   )
 }
@@ -128,7 +143,7 @@ export function Home({
   savedReports: number
   resetBlocked: MessageKey | null
   /** "Words you know by ear", once the word list has loaded: how many words are marked, and whether any is answered. */
-  known?: { count: number; isAnswered: boolean }
+  known?: { count: number; isAnswered: boolean; words: HeardWord[] }
 }) {
   const { t, s } = useText()
   // Due times and the pronunciation exposure window can pass with Home open.
@@ -163,14 +178,29 @@ export function Home({
   const plannedReviews = plan.queue.filter(item => activityOf(item) === 'review').length
   const waiting = Math.max(0, reviewsToday - held - plannedReviews)
   const writer = role === 'writer'
-  const practiceReason = paused?.mode === 'review' ? 'home.finishReview' : !guided.queue.length ? 'home.noPractice' : null
-  const reviewReason = paused?.mode === 'guided' ? 'home.finishPractice'
+  const practiceReason = paused?.mode === 'review' ? 'home.finishReview' : paused?.mode === 'heard' ? 'heard.finish' : !guided.queue.length ? 'home.noPractice' : null
+  const reviewReason = paused?.mode === 'guided' ? 'home.finishPractice' : paused?.mode === 'heard' ? 'heard.finish'
     : !paused && plannedReviews === 0 ? 'home.noReviews' : null
+  // The third action, for words known by ear. Whether it is there is fixed when Home opens, like their row.
+  const [isHeardListed] = useState(!!known && known.count > 0)
+  const isHeardShown = isHeardListed && !!known && known.count > 0
+  const heard = isHeardShown ? heardSession(state, data, now, exposure, known.words) : null
+  const heardPaused = paused?.mode === 'heard'
+  const heardReason = paused && !heardPaused ? 'heard.blocked' : !heardPaused && !heard?.queue.length ? (heard?.held ? 'heard.ready' : 'heard.none') : null
+  // The first minute at which a held word is free again.
+  let readyIn = 0
+  if (isHeardShown && heardReason === 'heard.ready') {
+    do readyIn++
+    while (readyIn < EXPOSURE_WINDOW_MS / MINUTE && !heardSession(state, data, now + readyIn * MINUTE,
+      includePreviews(recentExposure(log, data, now + readyIn * MINUTE), now + readyIn * MINUTE), known.words).queue.length)
+  }
+  const summary = known && readingSummary(state, log, known.words, word => data.words.get(word)?.pinyin)
   useEffect(() => {
     if (tally) window.scrollTo(0, 0)
   }, [tally])
   useShortcut(PRIMARY, () => onStart('guided'), writer && !practiceReason)
   useShortcut(ENTER, () => onStart('review'), writer && !reviewReason)
+  useShortcut(HEARD_KEY, () => onStart('heard'), writer && isHeardShown && !heardReason)
   useShortcut(SEARCH_KEY, () => navigate({ page: 'search', query: '' }))
   const lessonsPercent = figures.lessonsTotal ? (figures.lessonsDone / figures.lessonsTotal) * 100 : 0
   return (
@@ -219,9 +249,17 @@ export function Home({
               <div className="home-actions">
                 <HomeAction mode="guided" resume={paused?.mode === 'guided'} reason={practiceReason} onStart={onStart} />
                 <HomeAction mode="review" resume={paused?.mode === 'review'} reason={reviewReason} onStart={onStart} />
+                {isHeardShown && <HomeAction mode="heard" resume={heardPaused} reason={heardReason} count={heard?.queue.length} onStart={onStart} />}
               </div>
               {blockedByPause(practiceReason) && <p className="note home-reason" id="home-guided-reason">{t(practiceReason!)}</p>}
               {blockedByPause(reviewReason) && <p className="note home-reason" id="home-review-reason">{t(reviewReason!)}</p>}
+              {isHeardShown && heardReason === 'heard.blocked' && <p className="note home-reason" id="home-heard-reason">{t(heardReason)}</p>}
+              {isHeardShown && heardReason === 'heard.ready' && <p className="note" id="home-heard-reason" data-testid="heard-ready">{t(heardReason, { minutes: readyIn })}</p>}
+              {isHeardShown && heardReason === 'heard.none' && (
+                <p className="note" id="home-heard-reason" data-testid="heard-none">
+                  {t(heardReason)} <a href={href({ page: 'familiar' })} onClick={onLeaveForWords}>{t('heard.mark')}</a>
+                </p>
+              )}
               {!paused && !plan.queue.length && !held && <p className="note">{t('home.done')}</p>}
             </>
           )}
@@ -280,7 +318,7 @@ export function Home({
             </div>
           ))}
           {isListed && known && (
-            <div className="stat">
+            <div className="stat stat-known">
               <dt>
                 <span className="tile" aria-hidden="true"><Icon name="speech" size={20} /></span>
                 <a href={href({ page: 'known' })} id="known" aria-labelledby="known known-count" onClick={onLeaveForWords}>
@@ -288,6 +326,7 @@ export function Home({
                 </a>
               </dt>
               <dd id="known-count">{known.count}</dd>
+              {summary && summary.total > 0 && <dd className="can-read" data-testid="can-read">{t('canRead.sentence', { got: summary.readable, total: summary.total })}</dd>}
             </div>
           )}
           <div className="stat">

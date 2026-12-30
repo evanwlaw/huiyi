@@ -33,7 +33,7 @@ declare const process: {
   exit(code?: number): never
 }
 
-declare const Buffer: { from(text: string): never }
+declare const Buffer: { from(text: string): never; from(bytes: ArrayBuffer): never }
 
 declare module 'node:child_process' {
   export function execFileSync(file: string, args: string[], options: { cwd: string; encoding: 'utf-8' }): string

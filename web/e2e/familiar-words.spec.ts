@@ -2,7 +2,7 @@
 // and seeing them as the way into a character. Real characters and data.
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
-import { mark, onlyLessons, row } from './familiar.ts'
+import { GROUPS, mark, onlyLessons, row } from './familiar.ts'
 import { clearCues, cueKeys, KEY, savedEvents } from './saved.ts'
 
 test.skip(!!process.env.VITE_HUIYI_FAMILIARITY_URL, 'A preview pack replaces the app’s own word list.')
@@ -39,7 +39,7 @@ test('Home leads to the groups; one press answers, another corrects, and the ans
   await start(context, page)
   await page.getByRole('link', { name: 'Mark words' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Words you know by ear')
-  await expect(page.getByText('1 of 10 groups')).toBeVisible()
+  await expect(page.getByText(`1 of ${GROUPS.length} groups`)).toBeVisible()
   await expect(page.getByTestId('familiar-word')).toHaveCount(4)
   await expect(row(page, '没有')).toContainText("don't have; there isn't")
   await expect(row(page, '没有').locator('rt')).toHaveText(['méi', 'yǒu'])
@@ -53,7 +53,7 @@ test('Home leads to the groups; one press answers, another corrects, and the ans
   await expect(row(page, '有钱')).toContainText('Saved · I use it')
 
   await page.getByRole('link', { name: 'Next group' }).click()
-  await expect(page.getByText('2 of 10 groups')).toBeVisible()
+  await expect(page.getByText(`2 of ${GROUPS.length} groups`)).toBeVisible()
   await page.getByRole('link', { name: 'Previous group' }).click()
   await page.reload()
   await expect(row(page, '有钱')).toContainText('Saved · I use it')
@@ -72,9 +72,9 @@ test('number keys answer the numbered word and move on; arrows change group', as
   await expect(row(page, '学生')).toContainText('Saved · I understand it')
   await expect(row(page, '大学')).toBeFocused()
   await page.keyboard.press('ArrowLeft')
-  await expect(page.getByText('9 of 10 groups')).toBeVisible()
+  await expect(page.getByText(`9 of ${GROUPS.length} groups`)).toBeVisible()
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByText('10 of 10 groups')).toBeVisible()
+  await expect(page.getByText(`10 of ${GROUPS.length} groups`)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.cta')).toBeVisible()
 })
@@ -275,12 +275,12 @@ test('the last group ends with Done, and a double tap on it does nothing on the 
   await start(context, page)
   for (const [language, name] of [['zh', '完成'], ['zh-pinyin', '完成']]) {
     await page.evaluate(value => localStorage.setItem('huiyi.language', value), language)
-    await page.goto('/#/familiar?group=10')
+    await page.goto('/#/familiar?group=' + GROUPS.length)
     await page.reload()
     await expect(page.locator('.familiar-pages').getByRole('link', { name })).toBeVisible()
   }
   await page.evaluate(() => localStorage.setItem('huiyi.language', 'en'))
-  await page.goto('/#/familiar?group=10')
+  await page.goto('/#/familiar?group=' + GROUPS.length)
   await page.reload()
   await expect(page.getByRole('link', { name: 'Next group' })).toHaveCount(0)
   await settle(page)
@@ -302,9 +302,9 @@ test('A and D change group with WASD and single-key shortcuts off, as on a card'
   await start(context, page)
   await page.goto('/#/familiar')
   await page.keyboard.press('d')
-  await expect(page.getByText('2 of 10 groups')).toBeVisible()
+  await expect(page.getByText(`2 of ${GROUPS.length} groups`)).toBeVisible()
   await page.keyboard.press('a')
-  await expect(page.getByText('1 of 10 groups')).toBeVisible()
+  await expect(page.getByText(`1 of ${GROUPS.length} groups`)).toBeVisible()
 })
 
 test('a second Undo tapped at once does nothing, on the marking page and in a word entry', async ({ context, page }) => {
@@ -500,7 +500,7 @@ test.describe('with a mouse, into the list', () => {
       await expect(page).toHaveURL(address)
     }
     await press(offer(page), /#\/familiar$/)
-    await page.goto('/#/familiar?group=10')
+    await page.goto('/#/familiar?group=' + GROUPS.length)
     await press(page.getByRole('link', { name: 'Done' }), /#\/known$/)
     await press(page.getByRole('link', { name: 'Add or change answers' }), /#\/familiar$/)
     await page.goto('/#/')

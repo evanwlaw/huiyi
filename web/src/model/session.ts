@@ -6,7 +6,7 @@ import { addWords, isExposed, NO_EXPOSURE, type Exposure } from './exposure.ts'
 import { cardKey, localDay, wordKey, type LearnerState } from './learner.ts'
 import { isMastered, type CardState, type Grade } from './scheduler.ts'
 import { isSkipped, toTeach } from './skips.ts'
-import { readingKey, wordReadingKeys, type AppData, type Lesson } from './types.ts'
+import { readingKey, wordReadingKeys, type AppData, type Lesson, type LessonWord } from './types.ts'
 
 export interface Settings {
   newLessonsPerDay: number
@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
 /** How many words to show the learner at most for relearning, before moving it later. */
 const RELEARN_GAP = 3
 
-export type SessionMode = 'guided' | 'review'
+export type SessionMode = 'guided' | 'review' | 'heard' // heard: reading the words the learner knows by ear
 export type ActivityKind = 'learning' | 'review'
 
 type CardItem =
@@ -260,6 +260,53 @@ export function unlockedWords(state: LearnerState, data: AppData): string[] {
   return words.sort((a, b) => (a.frequency_rank ?? Infinity) - (b.frequency_rank ?? Infinity)).map((word) => word.simplified)
 }
 
+/** A word the learner said they use or understand, with the reading they said it about. */
+export interface HeardWord {
+  word: string
+  pinyin: string
+}
+
+/** A session of words known by ear is short: the rest wait for the next one. */
+export const HEARD_PER_SESSION = 10
+
+/**
+ * The state, the data, a time, the pronunciations shown in the sitting and
+ * the words the learner marked in; the session of those words to read out,
+ * and how many wait because their pinyin was just shown. A marked word is
+ * asked when its reading card is due (most overdue first) or it has none yet
+ * (most frequent first, as an ordinary first read, whether or not its
+ * characters have been taught). Nothing is asked before its date. Only the
+ * course's own reading has a card, and skipped words stay out.
+ */
+export function heardSession(state: LearnerState, data: AppData, now: number, exposure: Exposure, marked: readonly HeardWord[]): Session {
+  const due: Array<[number, Item]> = []
+  const fresh: LessonWord[] = []
+  let held = 0
+  for (const each of marked) {
+    const word = data.words.get(each.word)
+    if (!word || word.pinyin !== each.pinyin || isSkipped(state, word)) continue
+    const card = state.cards.get(cardKey('read', word.simplified, word.pinyin))
+    if (card && card.due > now) continue
+    // Relearning is meant to repeat an answer just seen (repeatsAnswer).
+    if (!(card && card.step < 0) && isExposed(word, exposure)) held++
+    else if (card) due.push([card.due, { type: 'read', word: word.simplified, first: false }])
+    else fresh.push(word)
+  }
+  const rank = (word: LessonWord) => word.frequency_rank ?? Number.MAX_SAFE_INTEGER
+  const queue: Item[] = [
+    ...due.sort((a, b) => a[0] - b[0]).map(([, item]) => item),
+    ...fresh.sort((a, b) => rank(a) - rank(b)).map((word): Item => ({ type: 'read', word: word.simplified, first: true })),
+  ]
+  // Shorter words before longer ones, which would show them (点 before 一点, 朋友 before 女朋友).
+  const length = (item: Item) => (item.type === 'read' ? Array.from(item.word).length : 0)
+  return { mode: 'heard', queue: queue.slice(0, HEARD_PER_SESSION).sort((a, b) => length(a) - length(b)), wordsLeft: 0, held }
+}
+
+/** A queue of words known by ear; without first reads whose pinyin has been shown since it was planned. */
+export function withoutShownFirstReads(queue: Item[], data: AppData, exposure: Exposure): Item[] {
+  return queue.filter((item) => item.type !== 'read' || !item.first || !isPrimed(item, data, exposure))
+}
+
 /**
  * The state, data, time, settings and the pronunciations shown in the
  * current sitting (exposure.ts, recentExposure) in; today's session out. A
@@ -277,7 +324,9 @@ export function startSession(
   settings: Settings = DEFAULT_SETTINGS,
   exposure: Exposure = NO_EXPOSURE,
   mode: SessionMode = 'guided',
+  marked: readonly HeardWord[] = [],
 ): Session {
+  if (mode === 'heard') return heardSession(state, data, now, exposure, marked)
   const due = dueItems(state, data, now)
   const unassisted = due.filter(item => repeatsAnswer(state, data, item) || !previewedAnswer(item, data, exposure))
   const fresh = unassisted.filter(

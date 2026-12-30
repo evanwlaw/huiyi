@@ -5,7 +5,7 @@ say *wǒmen* and *bù shì*, and learners who studied the language before.
 It shows them how familiar words are written and checks whether they can
 read them. It introduces one or more character readings through a common
 word the learner may already know. Reading is then tested on words they have not
-practised yet.
+practiced yet.
 
 This document describes lessons, cards, sessions, what the app records and
 the data it uses. The [roadmap](roadmap.md) gives the build order and the
@@ -58,8 +58,9 @@ pass through the eligible scheduled cards in the same assessment order and
 with the same session cap and exposure checks. Grades go through the usual
 scheduler. A missed review is due immediately and remains eligible for a
 subsequent session. Review only adds no curriculum units or unlocked words.
-Both modes have one shared active session. Home pauses it, and returning to
-the card restores its state.
+These modes and [reading known words](#reading-the-words-you-know-by-ear)
+share one active session. Home pauses it, and returning to the card restores
+its state.
 
 Home counts all due reviews, including those held for a later sitting.
 When none are due, it shows the time to the earliest future review that
@@ -229,6 +230,96 @@ With no match the card shows nothing extra. Listed pinyin is recorded as
 seen, like lesson examples.
 Reports change no grade, due date, order or event.
 
+### Reading the words you know by ear
+
+A learner marks 学生 “I understand it”. Home then offers **Read known words**,
+a short session that shows 学生 without pinyin on the usual reading card. No
+lesson is needed first: most markable words do not anchor a lesson, and the
+point is to connect speech the learner already has with its written form.
+
+A marked word (**I use it** or **I understand it**) is asked when:
+
+- the course teaches that reading of the spelling (行 *háng* has no card),
+  and the word is not skipped;
+- it has a reading card that is due, or none yet; a card is never asked before
+  its date;
+- its pinyin was not shown in the last 30 minutes, which includes having just
+  marked it. A word being relearned is the exception, as elsewhere.
+
+Due words come first, most overdue first, then words without a card, most
+frequent first. A session holds at most 10, asked shortest first, so that
+朋友 comes before 女朋友 shows it. Home's count and the queue come from the same function
+(`heardSession`, `model/session.ts`). When every candidate is waiting, Home
+says in how many minutes the first is free.
+
+A word without a card records the ordinary first read
+(`kind: review, card: read, first: true`), and from then on follows the
+[scheduler](#scheduler) and appears in ordinary reviews. It teaches no
+character: 学 stays untaught, a later lesson that uses 学生 keeps its card, and
+the word is not unlocked a second time. It does count towards the day's
+allowance of unlocked words, because it adds one card to review. A missed word
+returns three cards later. The card does not ask “New word to me”, and calls
+itself a word known by ear, not a new word. Its answer side does not list the
+learner's other known words, as lessons and ordinary reviews do: their pinyin
+would hold them back from the session that promised to ask them.
+
+A mark undone while the session is paused takes its word out of the queue.
+A word whose pinyin is shown during the session is left for later.
+
+### Words you can read
+
+Home and the list of marked words say “You can read 1 of the 12 words you know
+by ear.” A word counts when the learner's first unaided attempt of the day was
+right on at least two different days, and the most recent such day was right
+(`model/canRead.ts`). Attempts are reading cards and the word's own lesson.
+
+- Only **Got it** is right. **Close** and **Missed** are not.
+- Only the first attempt of a day counts. The day is the local date saved with
+  the answer.
+- A right answer straight after a miss (**Close**, **Missed**) or **Not yet**
+  does not count, even on a later day: the learner may have looked at the
+  answer in between, and a missed word is asked without the 30-minute check.
+  A right retry in the same session uses up that rule, so a learner who
+  finishes the session loses nothing: a later day's right answer counts.
+- A looked-up (primed) attempt, **Not yet**, placement and skips never count.
+  After **Not yet** or a looked-up miss, nothing later that day counts either.
+- The most recent day is decided by when the attempts happened, not by their
+  dates, which can run backwards after travel.
+
+The denominator is the marked words, one per spelling and reading. A skipped
+word is left out of both numbers unless it already counts. A reading the course
+does not teach stays in the denominator and is listed as “Not in practice yet”.
+This describes self-graded reading of particular words. It is not a measure of
+learning gains or of the characters in them.
+
+### Hearing a word
+
+The app plays audio clips if `audio/manifest.json` is beside its data files.
+Whether it is there is fixed when the app is built (or the dev server started):
+without it the app never asks for the file, so add clips before building.
+Without it, or if it is invalid, there are no Play buttons and nothing else
+changes. A clip belongs to an exact spelling and lexical reading; with none
+for the chosen voice there is no button, and no other word, reading or voice
+stands in. The app does not depend on what made the files.
+
+```json
+{"version": 1,
+ "voices": [{"id": "zf_001", "label": "female"}],
+ "clips": [{"word": "学生", "pinyin": "xue2 sheng5", "files": {"zf_001": "zf_001/<hash>.mp3"}}]}
+```
+
+No clips are included yet, so the app currently shows no Play buttons.
+
+**Play appears only where the reading is already printed and no answer is being
+asked for:** after the answer on lesson and reading cards, on dictionary
+entries, and in the list of marked words. There is no autoplay, and no clip is
+fetched before Play is pressed.
+
+Hearing counts as seeing. The pronunciation is recorded when sound starts, and
+again when it ends, is stopped or the page is left, so the 30-minute wait runs
+from the last time it was heard. A clip that fails to start records nothing.
+It changes no attempt already graded and saves no event.
+
 ### Reading card: pronunciation recall
 
 The learner sees the word, reads it aloud, then presses **Show answer**
@@ -355,7 +446,8 @@ That holds only for an independent attempt. A first attempt is marked
 pronunciation, by the same rule as for reading checks (see [Independent
 reading checks](#independent-reading-checks)): the lesson that unlocks it
 ("不 also appears in: 不是 *bú shì*"), an earlier lesson of the sitting (不了 is
-an example of lesson 2 and unlocked by lesson 7),
+an example of lesson 2 and unlocked by lesson 7), a longer shown word that
+contains it with the same syllables,
 or, for a single character, a shown word that uses its reading (们 after
 lesson 41 shows 我们 *wǒmen*). A primed attempt counts neither as transfer
 evidence nor for the quick-check start, and the pilot report lists it
@@ -364,6 +456,10 @@ primed by the lesson that unlocks them: 1,427 appear among its examples,
 and the other 490 are all the single-character words, whose reading the
 lesson has just shown. A single character is therefore never transfer
 evidence when tried straight after its lesson.
+
+A first read of a word known by ear can involve characters never taught. It is
+not evidence of reading a new combination, so the pilot report counts it apart
+(“by-ear first tries”).
 
 ### Independent reading checks
 
@@ -374,6 +470,7 @@ card shows some pronunciations once answered (`model/exposure.ts`):
 |---|---|
 | Lesson | Its word and the “Also appears in” examples, with pinyin, and the readings in its sound clues (请 names 青 *qīng* and 情 *qíng*). A placed lesson shows nothing. |
 | Reading, meaning | The word with its pinyin |
+| Play (where offered) | The word it says |
 | Choice | The word the character was asked in (logged as `context`), and the character's reading (看 *kàn* in 好看) |
 
 The learner may view examples and leave before grading. The app therefore
@@ -529,7 +626,10 @@ The link expires like a cue. Cues are never read from a file.
   corrected, only the second reveal is remembered.
 
 A word counts as shown when the word itself was, or, for a single
-character, when a shown word used that reading of it. The session uses
+character, when a shown word used that reading of it. A word also counts as
+shown inside a longer one when both the characters and their syllables match
+at that place (朋友 *péng you* in 女朋友 *nǚ péng you*, but not 大夫 *dài fu* in
+士大夫 *shì dà fū*). The session uses
 this in four ways:
 
 - **Within a session**, reading cards come first, single characters
@@ -1338,7 +1438,7 @@ the HUIYI philosophy.
 | Placement | `#/placement` | See [Placement](#placement) |
 | Skipped words | `#/skipped` | Words the learner skipped, each with Restore |
 | Import | `#/import` | See [Downloads and imports](#downloads-and-imports) |
-| Words you know by ear | `#/known` (list); `#/familiar`, `?group=` (marking) | See [Words you already know](#words-you-already-know) |
+| Words you know by ear | `#/known` (list); `#/familiar`, `?group=` (marking) | See [Words you already know](#words-you-already-know) and [Words you can read](#words-you-can-read) |
 | Settings | `#/settings` | Interface language, pinyin placement, appearance, keyboard controls and optional shortcuts (see [interface](interface.md)) |
 
 ## Data for the app

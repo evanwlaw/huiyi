@@ -35,6 +35,7 @@ export interface PilotMetrics {
   primedReviews: CardFigures // scheduled reading checks looked up before the answer
   firstTries: CardFigures // first attempts at unlocked words not shown in the previous 30 minutes, one per word even with two devices; none for words ever skipped, which the learner chose
   primedFirstTries: CardFigures // first attempts at words shown with their pinyin in the previous 30 minutes
+  earFirstTries: CardFigures // first reads of words known by ear before every character had been taught; not evidence of reading new combinations
   wordsMarkedNew: number
 }
 
@@ -74,15 +75,19 @@ export function pilotMetrics(all: readonly (LearnerEvent | ProgressEvent)[]): Pi
   const firstTries: CardFigures = { answered: 0, got: 0 }
   const primedFirstTries: CardFigures = { answered: 0, got: 0 }
   const primedReviews: CardFigures = { answered: 0, got: 0 }
+  const earFirstTries: CardFigures = { answered: 0, got: 0 }
   const tried = new Set<string>()
+  const taughtCharacters = new Set<string>()
   for (const event of sorted) {
+    if (event.kind === 'lesson' || event.kind === 'introduction') for (const reading of event.readings) taughtCharacters.add(reading.split('|')[0])
     if (event.kind !== 'review') continue
     if (event.first) {
       const key = wordKey(event.word, event.pinyin)
       if (skipped.has(key) || tried.has(key)) continue
       tried.add(key)
     }
-    const figures = event.first ? (event.primed ? primedFirstTries : firstTries) : event.primed ? primedReviews : byCard[event.card]
+    const isByEar = event.first && Array.from(event.word).some((character) => !taughtCharacters.has(character))
+    const figures = isByEar ? earFirstTries : event.first ? (event.primed ? primedFirstTries : firstTries) : event.primed ? primedReviews : byCard[event.card]
     figures.answered++
     if (event.answer === 'got') figures.got++
   }
@@ -112,6 +117,7 @@ export function pilotMetrics(all: readonly (LearnerEvent | ProgressEvent)[]): Pi
     primedReviews,
     firstTries,
     primedFirstTries,
+    earFirstTries,
     wordsMarkedNew: [...vocabulary.values()].filter((answer) => answer === 'new').length,
   }
 }

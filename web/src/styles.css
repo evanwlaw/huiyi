@@ -2755,3 +2755,39 @@ html[data-pinyin] .navigation nav a {
 .save-error .button {
   margin-block-start: 0.5rem;
 }
+
+/* Words known by ear: the third Home action, the sentence under their row, and Play. */
+.heard-action {
+  --button-bg: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+}
+.stat-known { flex-wrap: wrap; row-gap: 4px; }
+.stat .can-read {
+  flex-basis: 100%;
+  text-align: start;
+  white-space: normal;
+  font-weight: 400;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.play { display: flex; justify-content: center; }
+.play-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 44px; min-height: 44px; }
+.play-button[data-playing] { border-color: var(--accent-strong); }
+.results li.with-control { display: flex; align-items: center; gap: var(--space-2); }
+.results li.with-control > a { flex: 1; min-width: 0; }
+/* Fixed, so that a failure moves no button. */
+.audio-toast {
+  position: fixed;
+  z-index: 20;
+  inset-inline: 0;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: fit-content;
+  margin-inline: auto;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface, Canvas);
+  color: var(--text-primary);
+  pointer-events: none;
+}

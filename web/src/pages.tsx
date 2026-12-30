@@ -4,6 +4,7 @@ import { observeAnswers, rememberCharacter, rememberPreviews, rememberReadings }
 import { ShortcutList } from './keyboard.tsx'
 import { Answer, answerSyllables, Definitions, entryGroups, ReadingContext, rememberDefinitions, RubyWord, SOUND_MATCH, useShownRecord, WordHanzi } from './components.tsx'
 import { useText } from './i18n.tsx'
+import { PlayButton } from './play.tsx'
 import { Icon } from './icons.tsx'
 import { ESCAPE, useShortcut } from './keys.ts'
 import type { MessageKey } from './messages.ts'
@@ -353,6 +354,7 @@ function WordEntry({ data, state, word: name, onSkip, familiarity }: EntryProps 
         </h1>
         {/* The heading's label is hanzi only and its ruby splits the reading: say the visible pinyin once, whole. */}
         {answerSyllables(word) && <p className="visually-hidden" lang="zh-Latn-pinyin">{word.display}</p>}
+        <PlayButton data={data} word={word} pinyin={word.pinyin} shortcut />
         <Answer word={word} />
         <ReadingContext word={word} />
         <Definitions entries={own} meaning={word.meaning} forms={[word.traditional || word.simplified]} />
@@ -362,6 +364,7 @@ function WordEntry({ data, state, word: name, onSkip, familiarity }: EntryProps 
             {others.map(({ display, entries }) => (
               <section key={display} className="reading">
                 <h3 className="pinyin" lang="zh-Latn-pinyin">{display}</h3>
+                <PlayButton data={data} word={word} pinyin={entries[0].pinyin} />
                 <Definitions entries={entries} meaning="" forms={[word.traditional || word.simplified]} />
               </section>
             ))}
@@ -521,6 +524,7 @@ function CharacterEntry({ data, state, record, reading: hint, onSkip, familiarit
           <WordHanzi word={character} syllables={[display(lead)]} />
         </h1>
         <p className="visually-hidden" lang="zh-Latn-pinyin">{display(lead)}</p>
+        {word && <PlayButton data={data} word={word} pinyin={lead === own ? word.pinyin : lead.pinyin} shortcut />}
         <div className="reading" data-reading-row={lead.pinyin}>{body(lead)}</div>
         {others.length > 0 && (
           <section className="other-readings" data-testid="other-readings">
@@ -528,6 +532,7 @@ function CharacterEntry({ data, state, record, reading: hint, onSkip, familiarit
             {others.map((reading) => (
               <section key={reading.pinyin} className="reading" data-reading-row={reading.pinyin}>
                 <h3 className="pinyin" lang="zh-Latn-pinyin">{display(reading)}</h3>
+                {word && <PlayButton data={data} word={word} pinyin={reading === own ? word.pinyin : reading.pinyin} />}
                 {body(reading)}
               </section>
             ))}
