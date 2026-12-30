@@ -1039,6 +1039,7 @@ button.link {
   margin: 0;
 }
 .stat {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1082,9 +1083,29 @@ button.link {
   height: 100%;
   background: var(--accent-strong);
 }
-.progress > .note {
-  margin-top: var(--space-3);
+.stat a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-muted);
+  text-underline-offset: 4px;
 }
+.stat a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.stat a:hover { color: var(--accent-strong); }
+.progress-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.progress-pages a { padding-block: 12px; }
+.breakdown .result-word { overflow-wrap: anywhere; flex-shrink: 1; }
+.breakdown .result-text { flex: 1 1 50%; overflow-wrap: anywhere; }
 
 .tool-row {
   display: flex;
@@ -1681,9 +1702,15 @@ html[data-pinyin-position='under'] .ruby-word ruby {
   min-height: 48px;
   min-width: 44px;
   border: 0;
-  border-bottom: 1px solid var(--control-border);
 }
-.example:hover, .example:focus-visible { border-bottom-color: var(--accent-text); }
+/* A link's line is drawn on its hanzi, not on the larger touch area around
+   them, so it stays with its own characters and row when links wrap. */
+.example ruby,
+.hanzi-link {
+  text-decoration: underline 1px var(--control-border);
+  text-underline-offset: 0.2em;
+}
+.example:hover ruby, .example:focus-visible ruby, .hanzi-link:hover { text-decoration-color: var(--accent-text); }
 .example .ruby-word, .definition-tip .ruby-word, .mini-characters .ruby-word { font-size: 1.55rem; }
 .definition-tip {
   position: absolute;
@@ -1990,8 +2017,7 @@ body:has(dialog[open]) { overflow: hidden; }
   margin: 0;
   text-align: right;
 }
-.word-characters,
-.character-page .reading {
+.word-characters {
   text-align: left;
   font-size: 0.95rem;
   list-style: none;
@@ -1999,35 +2025,118 @@ body:has(dialog[open]) { overflow: hidden; }
   margin: var(--space-3) 0 0;
 }
 .word-characters li {
-  padding: var(--space-1) 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
 }
-.hanzi-link {
-  font-family: var(--font-zh);
+.word-page > .support-label,
+.other-readings > .support-label,
+.course > .support-label {
+  text-align: left;
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+  margin: var(--space-4) 0 0;
+}
+.word-page .word-characters {
+  margin-top: var(--space-2);
+}
+/* The dictionary's further definitions continue the meaning above them. */
+.further {
+  text-align: left;
+  font-size: 0.95rem;
+  margin-top: var(--space-3);
+}
+.further .definitions li:only-child {
+  list-style: none;
+  margin-inline-start: -1.4rem;
+}
+/* Another reading: the same content as the first, set as running text. */
+.other-readings {
+  margin: 0;
+}
+.other-readings .reading {
+  text-align: left;
+  margin-top: var(--space-3);
+}
+.other-readings .reading + .reading {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+.other-readings h3,
+.course > h3 {
+  margin: 0;
   font-size: 1.25rem;
-  text-decoration: none;
-  border-bottom: 1px solid var(--control-border);
+  font-weight: 500;
+}
+.other-readings .answer,
+.other-readings .meaning,
+.other-readings .context {
+  text-align: left;
+  margin: var(--space-1) 0 0;
+}
+.other-readings .meaning {
+  max-width: none;
+  font-size: 1rem;
+}
+.other-readings .further {
+  margin-top: var(--space-1);
+}
+.meaning .pinyin,
+.facts .pinyin {
+  font-size: inherit;
+}
+.meaning a {
   display: inline-block;
   min-width: 44px;
   line-height: 44px;
   text-align: center;
+  font-family: var(--font-zh);
 }
-.character-page .reading {
+.definition-source {
+  text-align: left;
+  margin: var(--space-3) 0 0;
+}
+.definition-source a {
+  display: inline-block;
+  min-width: 44px;
+  line-height: 44px;
+}
+/* The course, after everything the dictionary says. */
+.course {
+  text-align: left;
+}
+.course > .facts {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: var(--space-2);
+}
+.course > h3 {
   border-top: 1px solid var(--border);
   padding-top: var(--space-3);
+  margin-top: var(--space-3);
 }
-.character-page .reading h2 {
-  font-size: 1rem;
-  font-weight: 500;
+.course > .skip-action {
+  margin: var(--space-3) 0 0;
 }
-.reading .pinyin {
-  font-size: 1.1rem;
+.hanzi-link {
+  font-family: var(--font-zh);
+  font-size: 1.25rem;
+  display: inline-block;
+  min-width: 44px;
+  line-height: max(44px, 1.6em);
+  text-align: center;
 }
-.reading-lesson {
+.reading-support {
+  text-align: left;
+  margin-top: var(--space-3);
+}
+.reading-support p {
+  margin: 0;
+}
+.reading-words-label {
+  display: block;
   color: var(--text-muted);
   font-size: 0.85rem;
-}
-.reading p {
-  margin: var(--space-1) 0;
 }
 .reading-words a {
   display: inline-block;

@@ -3,7 +3,7 @@ import { loadData } from '../scripts/data.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
 import { unlockedWords } from '../src/model/session.ts'
 import { readingKey } from '../src/model/types.ts'
-import { savedEvents } from './saved.ts'
+import { cueKeys, savedEvents } from './saved.ts'
 
 // The Phase 7 shell (docs/design/DESIGN.md): appearance, interface language,
 // pinyin, the shared navigation and the responsive layouts, on the real build.
@@ -497,7 +497,7 @@ test('Home pauses the exact question and answer, and completed answers survive r
   await expect(page.locator('button.example, .definition-tip, .mini-entry, .entries')).toHaveCount(0)
   await home.click()
   await expect(resume).toBeVisible()
-  await expect(page.locator('.stat')).toHaveCount(6)
+  await expect(page.locator('.stat')).toHaveCount(7)
   await expect(page.locator('.summary, .resume-bar')).toHaveCount(0)
   await page.keyboard.press('Space')
   await expect(page.locator('.word-ruby rt')).toHaveText('')
@@ -960,8 +960,7 @@ const firstRead = { 'huiyi.events.v1': JSON.stringify([placed]) }
 
 /** The words recorded as shown outside graded cards, in this tab. */
 const previews = (page: Page): Promise<string[]> =>
-  page.evaluate(() => JSON.parse(sessionStorage.getItem('huiyi.preview-readings') ?? '[]')
-    .flatMap(([key]: [string]) => (key.startsWith('w:') ? [key.slice(2).split('|')[0]] : [])))
+  cueKeys(page).then(keys => keys.flatMap(key => (key.startsWith('w:') ? [key.slice(2).split('|')[0]] : [])))
 
 test('search records the results the learner could see, not those passed while typing or below the fold', async ({ browser }) => {
   const page = await open(browser, { width: 1024, height: 700, hash: '#/search' })
@@ -1016,7 +1015,7 @@ for (const lookup of ['search', 'character', 'after reveal']) {
     const page = await open(browser, { width: 1024, storage: firstRead,
       hash: lookup === 'character' ? '#/character/个' : '' })
     if (lookup === 'character') {
-      await expect(page.locator('.reading h2 .pinyin').first()).toHaveText('gè')
+      await expect(page.locator('.character-page .word-ruby rt')).toHaveText('gè')
       await page.locator('.masthead .brand').click()
     }
     await page.locator('.cta').click()
@@ -1310,7 +1309,7 @@ test('abandoned placement exposes the shown reading without saving progress', as
   await page.goto('/#/')
   await page.reload()
   expect(await savedEvents(page)).toHaveLength(1)
-  expect(await page.evaluate(() => sessionStorage.getItem('huiyi.preview-readings'))).toContain('w:' + word + '|')
+  expect((await cueKeys(page)).join('\n')).toContain('w:' + word + '|')
   await page.goto('/#/placement')
   await expect(flow.locator('.hanzi-large')).toHaveText(word!)
   for (let step = 0; step < 3; step++) await flow.getByRole('button', { name: 'Back', exact: true }).click()
@@ -1323,7 +1322,7 @@ test('abandoned placement exposes the shown reading without saving progress', as
   await flow.getByRole('link', { name: 'Discard and exit' }).click()
   await expect(page.locator('.welcome')).toBeVisible()
   expect(await page.evaluate(() => sessionStorage.getItem('huiyi.placement.v1'))).toBeNull()
-  expect(await page.evaluate(() => sessionStorage.getItem('huiyi.preview-readings'))).toContain('w:' + word + '|')
+  expect((await cueKeys(page)).join('\n')).toContain('w:' + word + '|')
   expect(await savedEvents(page)).toHaveLength(1)
   await page.context().close()
 })
@@ -1426,8 +1425,7 @@ for (const mixed of [true, false]) {
       const entry = words.find(w => w.simplified === missed)!
       await expect(rows.locator('.check-meaning')).toHaveText(entry.meaning)
       await expect(rows.locator('strong')).toContainText(entry.display)
-      const exposures = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('huiyi.preview-readings')!)
-        .filter(([key]: [string]) => key.startsWith('p:result:w:')).length)
+      const exposures = async () => (await cueKeys(page)).filter(key => key.startsWith('p:result:w:')).length
       expect(await exposures()).toBe(1)
       await rows.getByRole('link', { name: 'View full entry for ' + missed }).press('Enter')
       await expect.poll(() => previews(page)).toContain(missed)

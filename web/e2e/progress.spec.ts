@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { allowHanging, failSaves, KEY, savedEvents } from './saved.ts'
+import { allowHanging, cueKeys, failSaves, KEY, savedEvents } from './saved.ts'
 
 const DAY = 86_400_000
 const START = Date.parse('2026-12-18T09:00:00')
@@ -628,8 +628,8 @@ test.describe('Step 3 safeguards', () => {
       await page.locator('.word-toggle').first().click()
       await page.goto('/#/word/不')
       await expect(page.getByTestId('skip-word')).toBeVisible()
-      const previews = () => page.evaluate(() => sessionStorage.getItem('huiyi.preview-readings'))
-      expect(await previews()).toContain('不')
+      const previews = async () => (await cueKeys(page)).join('\n') || null
+      await expect.poll(previews).toContain('不')
       await page.goto('about:blank')
       const other = await context.newPage()
       if (action === 'reset') {

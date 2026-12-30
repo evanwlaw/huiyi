@@ -116,3 +116,49 @@ it('downloads a late commit and a still-pending answer once each after a failed 
   expect(file.events.slice(0, -1)).toEqual(saved.events)
   expect(file.events.at(-1)).toMatchObject({ id: 'new-2', after: ['new-1'] })
 })
+
+it('round-trips report-only and mixed pending backups without local tokens', async () => {
+  const report = { id: 'r1', author: 'device', target: { word: '尷尬', pinyin: 'gan1 ga4', sense: 'awkward' }, after: [], value: 'understand' }
+  const reports = { version: 1 as const, records: [report], revision: 'local-revision' }
+  const saved = empty({ reports })
+  const text = fileText(saved, [], START)
+  expect(text).not.toContain('local-revision')
+  expect(JSON.parse(text).schema).toBe(2)
+  const file = await readFile(text)
+  expect(file.events).toEqual([])
+  expect(file.reports?.records).toEqual([report])
+  expect(planImport(saved, file)).toMatchObject({ relation: 'same', answers: 0, added: 0, hasNews: false })
+  expect(planImport(empty(), file)).toMatchObject({ relation: 'empty', answers: 0, added: 0, hasNews: true })
+  expect(planImport(saved, { names: ['G'], replaced: [], events: [] })).toMatchObject({ reportsOnlyHere: 1 })
+  const mixed = await readFile(fileText(empty(), stamped('不是', 9, 'waiting'), START, reports))
+  expect(mixed.events).toHaveLength(1)
+  expect(mixed.reports?.records).toEqual([report])
+})
+
+it('quarantines report damage without weakening grade or version validation', async () => {
+  const saved = await moved()
+  const schema1 = JSON.parse(fileText(saved, [], START))
+  const reports = { version: 8, records: [{ bad: true }] }
+  expect(await reasonOf(JSON.stringify({ ...schema1, reports }))).toBe('newer')
+  const text = JSON.stringify({ ...schema1, schema: 2, reports })
+  const file = await readFile(text)
+  expect(file.events).toEqual(saved.events)
+  expect(file.reportWarnings).toEqual([{ reason: 'section', original: reports }])
+  const roundTrip = await readFile(fileText({ ...saved, about: { ...saved.about, reports: { ...file.reports!, revision: 'secret' } } }, [], START))
+  expect(roundTrip.reportWarnings).toEqual(file.reportWarnings)
+  expect(await reasonOf(JSON.stringify({ ...schema1, schema: 2, reports, events: [{ bad: true }] }))).toBe('format')
+  expect(await reasonOf(JSON.stringify({ ...schema1, schema: 3, reports }))).toBe('newer')
+})
+
+it('does not expose the local revision token even when a stored section is damaged', async () => {
+  const reports = { version: 1 as const, revision: 'never-in-file', records: null as unknown as unknown[] }
+  const text = fileText(empty({ reports }), [], START)
+  expect(text).not.toContain('never-in-file')
+  expect((await readFile(text)).reportWarnings).toEqual([{ reason: 'section', original: { version: 1, records: null } }])
+})
+
+it('retains unrecognized report section fields instead of silently discarding them', async () => {
+  const reports = { version: 1, records: [], otherEvidence: 'recover this' }
+  const file = await readFile(JSON.stringify({ app: 'huiyi', schema: 2, names: [], replaced: [], events: [], reports }))
+  expect(file.reportWarnings).toEqual([{ reason: 'section', original: reports }])
+})

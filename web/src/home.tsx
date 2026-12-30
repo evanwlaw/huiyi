@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { OtherTab, SaveError } from './components.tsx'
 import { useText } from './i18n.tsx'
 import { Icon, type IconName } from './icons.tsx'
@@ -9,9 +9,10 @@ import { EXPOSURE_WINDOW_MS, recentExposure } from './model/exposure.ts'
 import type { Role } from './model/journal.ts'
 import type { LearnerEvent, LearnerState } from './model/learner.ts'
 import { activityOf, DEFAULT_SETTINGS, progress, startSession, type Session, type SessionMode } from './model/session.ts'
+import { skippedWords } from './model/skips.ts'
 import type { AppData } from './model/types.ts'
-import { includePreviews } from './previewExposure.ts'
-import { href, navigate } from './route.ts'
+import { includePreviews, onPreviewsChanged } from './previewExposure.ts'
+import { href, navigate, type Topic } from './route.ts'
 
 const SEARCH_KEY = key('/')
 
@@ -27,12 +28,13 @@ export interface Tally {
   firstTriesGot: number
 }
 
-const FIGURES: { label: MessageKey; icon: IconName; value: (figures: ReturnType<typeof progress>) => number }[] = [
-  { label: 'progress.readingsIntroduced', icon: 'sparkle', value: (figures) => figures.readingsIntroduced },
-  { label: 'progress.readingsRecognized', icon: 'target', value: (figures) => figures.readingsRecognized },
-  { label: 'progress.wordsIntroduced', icon: 'layers', value: (figures) => figures.wordsIntroduced },
-  { label: 'progress.wordsMastered', icon: 'check', value: (figures) => figures.wordsMastered },
-  { label: 'progress.newVocabulary', icon: 'speech', value: (figures) => figures.newVocabulary },
+const FIGURES: { topic: Topic; icon: IconName }[] = [
+  { topic: 'lessonsDone', icon: 'book' },
+  { topic: 'readingsIntroduced', icon: 'sparkle' },
+  { topic: 'readingsRecognized', icon: 'target' },
+  { topic: 'wordsIntroduced', icon: 'layers' },
+  { topic: 'wordsMastered', icon: 'check' },
+  { topic: 'newVocabulary', icon: 'speech' },
 ]
 
 /** Why a button is off because the other kind of session is paused: shown on the page, not only announced. */
@@ -100,6 +102,8 @@ export function Home({
   onStart,
   onDownload,
   onReset,
+  savedReports,
+  resetBlocked,
 }: {
   data: AppData
   state: LearnerState
@@ -116,12 +120,15 @@ export function Home({
   onRetry: () => void
   onDownload: () => void
   onReset: () => void
+  savedReports: number
+  resetBlocked: MessageKey | null
 }) {
   const { t, s } = useText()
   // Due times and the pronunciation exposure window can pass with Home open.
   const [, refresh] = useState(0)
   const now = Date.now()
   const figures = progress(state, data, now)
+  const skipped = useMemo(() => skippedWords(state, data).length, [state, data])
   const remaining = figures.nextDueAt === null ? null : figures.nextDueAt - now
   useEffect(() => {
     const update = () => refresh(n => n + 1)
@@ -129,9 +136,11 @@ export function Home({
     const delay = remaining === null ? MINUTE : remaining % MINUTE || MINUTE
     const timer = window.setTimeout(update, delay)
     window.addEventListener('focus', update)
+    const stopWatching = onPreviewsChanged(update) // another tab showed an answer
     return () => {
       window.clearTimeout(timer)
       window.removeEventListener('focus', update)
+      stopWatching()
     }
   }, [now, remaining])
   const exposure = includePreviews(recentExposure(log, data, now), now)
@@ -208,7 +217,7 @@ export function Home({
           )}
           {writer && held > 0 && (
             <p className="note" data-testid="held">
-              {t('home.held', { count: held, minutes: EXPOSURE_WINDOW_MS / 60_000 })}
+              {t(plan.heldAnswers ? 'home.heldAnswers' : 'home.held', { count: held, minutes: EXPOSURE_WINDOW_MS / 60_000 })}
             </p>
           )}
         </div>
@@ -229,33 +238,36 @@ export function Home({
           <h2 id="progress-title">{t('progress.title')}</h2>
         </div>
         <dl>
-          <div className="stat stat-lead">
-            <dt>
-              <span className="tile" aria-hidden="true">
-                <Icon name="book" size={20} />
-              </span>
-              <span>{t('progress.lessonsDone')}</span>
-            </dt>
-            <dd>
-              {t('progress.of', { done: figures.lessonsDone, total: figures.lessonsTotal })}
-              <span className="meter" aria-hidden="true">
-                <span style={{ inlineSize: `${lessonsPercent}%` }} />
-              </span>
-            </dd>
-          </div>
-          {FIGURES.map((figure) => (
-            <div className="stat" key={figure.label}>
+          {FIGURES.map(({ topic, icon }) => (
+            <div className={topic === 'lessonsDone' ? 'stat stat-lead' : 'stat'} key={topic}>
               <dt>
-                <span className="tile" aria-hidden="true">
-                  <Icon name={figure.icon} size={20} />
-                </span>
-                <span>{t(figure.label)}</span>
+                <span className="tile" aria-hidden="true"><Icon name={icon} size={20} /></span>
+                <a href={href({ page: 'progress', topic })} id={topic} aria-labelledby={`${topic} ${topic}-count`}>
+                  {t(`progress.${topic}`)}
+                </a>
               </dt>
-              <dd>{figure.value(figures)}</dd>
+              <dd id={`${topic}-count`}>
+                {topic === 'lessonsDone' ? (
+                  <>
+                    {t('progress.of', { done: figures.lessonsDone, total: figures.lessonsTotal })}
+                    <span className="meter" aria-hidden="true">
+                      <span style={{ inlineSize: `${lessonsPercent}%` }} />
+                    </span>
+                  </>
+                ) : figures[topic]}
+              </dd>
             </div>
           ))}
+          <div className="stat">
+            <dt>
+              <span className="tile" aria-hidden="true"><Icon name="skip" size={20} /></span>
+              <a id="skipped" href={href({ page: 'skipped' })} aria-label={s('tools.skipped', { count: skipped })}>
+                {t('skipped.title')}
+              </a>
+            </dt>
+            <dd id="skipped-count">{skipped}</dd>
+          </div>
         </dl>
-        <p className="note">{t('progress.note')}</p>
       </section>
       <section className="tools" aria-labelledby="tools-title">
         <div className="section-head">
@@ -278,18 +290,14 @@ export function Home({
               {t('tools.import')}
             </a>
           )}
-          {state.skipped.size > 0 && (
-            <a className="button" href={href({ page: 'skipped' })}>
-              <Icon name="layers" size={16} />
-              {t('tools.skipped', { count: state.skipped.size })}
-            </a>
-          )}
           {writer && (
             <button
               type="button"
               className="button danger"
+              disabled={!!resetBlocked}
+              aria-describedby={resetBlocked ? 'reset-recovery-reason' : undefined}
               onClick={() => {
-                if (window.confirm(s('tools.confirmReset'))) onReset()
+                if (window.confirm(savedReports > 0 ? s('familiarity.reset', { count: savedReports }) : s('tools.confirmReset'))) onReset()
               }}
             >
               <Icon name="reset" size={16} />
@@ -297,6 +305,8 @@ export function Home({
             </button>
           )}
         </div>
+        {resetBlocked && <p className="note" id="reset-recovery-reason">{t(resetBlocked)}</p>}
+        {savedReports > 0 && <p className="note">{t('recovery.older')}</p>}
         {problem && <p className="note" data-testid="storage-note">{t(mode === 'old' ? 'app.notMoved' : 'app.notMovedBack', { message: problem })}</p>}
       </section>
       <p className="credits">

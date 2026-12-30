@@ -95,6 +95,17 @@ In 一个, 个 has a neutral tone in the word (`ge5`). The character page
 groups it under the full tone *gè* (`ge4`). Displaying the character reading alone
 would lose that distinction.
 
+The app checks this link before displaying it in progress and dictionary
+lookups. It compares the lexical syllable at the same position, ignoring
+case. For a neutral syllable mapped to a full tone, it accepts a single
+matching citation reading or the classifier reduction above. When several
+tones could fit, the export’s positional key alone cannot settle the
+choice. For example, 头发 (*tóu fa*, 頭髮) has a positional `fa1` key,
+but 发 has both `fa1` and `fa4`. Omit that association and keep the
+supported 头 link. The app uses the same rule to infer which character
+readings a word has shown. Explicit dictionary pronunciations still
+count. The export and historical learner keys stay intact.
+
 Agreement can still produce errors. See [pronunciation rules](#pronunciation-rules)
 and [review checks](#review-checks). An `inferred` reading still depends on
 g2pW: `consensus` means agreement with its prediction, and a

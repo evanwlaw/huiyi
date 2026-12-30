@@ -71,11 +71,11 @@ it('restores only a valid draft for the same unfinished lesson pool', () => {
 it('holds a shown check in practice and a new diagnostic while allowing its own first response', () => {
   const target = word(taps[0])
   const exposed = (time: number, seed?: number) => isExposed(target, includePreviews(recentExposure([], DATA, time), time, seed))
-  rememberCheck(target, 1, START)
+  rememberCheck(DATA, target, 1, START)
   expect(exposed(START)).toBe(true)
   expect(exposed(START, 1)).toBe(false)
   expect(exposed(START, 2)).toBe(true)
   expect(exposed(START + EXPOSURE_WINDOW_MS)).toBe(false)
-  rememberPreviews([target], false, START)
+  rememberPreviews(DATA, [target], false, START)
   expect(exposed(START, 1)).toBe(true)
 })

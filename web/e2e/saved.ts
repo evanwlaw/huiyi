@@ -64,3 +64,19 @@ export const allowHanging = (page: Page) =>
     if (localStorage.getItem('test.hang') === null) return
     IDBFactory.prototype.open = () => ({}) as IDBOpenDBRequest
   })
+
+/** The pronunciation cues kept for this browser (previewExposure.ts) and when each was made, without their learner history. */
+export const cueRecord = (page: Page) =>
+  page.evaluate(() => Object.entries(localStorage)
+    .filter(([name]) => name.startsWith('huiyi.cue.'))
+    .map(([name, time]): [string, number] => [name.slice(name.indexOf('/') + 1), Number(time)]))
+
+export const cueKeys = async (page: Page) => (await cueRecord(page)).map(([key]) => key)
+
+/** Forgets every stored cue, as when the browser's storage is cleared. */
+export const clearCues = (page: Page) =>
+  page.evaluate(() => {
+    for (const store of [localStorage, sessionStorage]) {
+      Object.keys(store).filter(name => /^huiyi\.(tab)?cue\./.test(name)).forEach(name => store.removeItem(name))
+    }
+  })

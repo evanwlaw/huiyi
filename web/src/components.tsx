@@ -1,6 +1,6 @@
 // Pieces shared by the cards and pages.
 
-import { useContext, useRef, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useFocusReturn } from './careful.ts'
 import { KeyboardHelp } from './keyboard.tsx'
 import type { ActivityKind } from './model/session.ts'
@@ -12,7 +12,9 @@ import { CharacterShortcuts, KeyboardContext, key, useShortcut } from './keys.ts
 import { Icon } from './icons.tsx'
 import type { MessageKey } from './messages.ts'
 import type { Role } from './model/journal.ts'
-import type { Entry, LessonWord, SoundMatch } from './model/types.ts'
+import { readingKey, type AppData, type Entry, type LessonWord, type SoundMatch } from './model/types.ts'
+import { rememberReadings, rememberReveal } from './previewExposure.ts'
+import { furtherEntries, pinyinIn, readableDefinition } from './references.ts'
 
 /** A word in large characters; characters listed in `highlight` are marked as new. */
 export function Hanzi({ word, highlight = [], size = 'large' }: { word: string; highlight?: string[]; size?: 'large' | 'small' }) {
@@ -203,16 +205,86 @@ export function entryGroups(word: LessonWord): { display: string; entries: Entry
 
 const DICTIONARY_KEY = key('E')
 
+/** One reading's records: a different traditional form or a name is tagged, each definition is on its own line. */
+function EntryRecords({ word, entries }: { word: LessonWord; entries: Entry[] }) {
+  const { t } = useText()
+  return entries.map((entry, index) => (
+    <div key={index} className="entry">
+      {((entry.traditional && entry.traditional !== word.simplified) || entry.proper_name || entry.is_surname) && (
+        <p className="entry-tags">
+          {entry.traditional && entry.traditional !== word.simplified && (
+            <span className="tag" lang="zh-TW">{entry.traditional}</span>
+          )}
+          {entry.proper_name && <span className="tag">{t('tag.name')}</span>}
+          {entry.is_surname && <span className="tag">{t('tag.surname')}</span>}
+        </p>
+      )}
+      <ol className="definitions" lang="en">
+        {entry.definitions.map((definition, number) => (
+          <li key={number}>{definition}</li>
+        ))}
+      </ol>
+    </div>
+  ))
+}
+
+/** The definitions are on screen, and with them the pinyin of the words they name, but not what those mean. */
+export function rememberDefinitions(data: AppData, { simplified, entries }: { simplified: string; entries: Pick<Entry, 'definitions'>[] }) {
+  for (const definition of entries.flatMap((entry) => entry.definitions)) {
+    for (const { word, pinyin } of pinyinIn(definition, simplified)) {
+      const target = data.words.get(word)
+      if (target && target.pinyin.toLowerCase() === pinyin.toLowerCase()) rememberReveal(data, { word: target, shows: 'reading' })
+      const syllables = pinyin.toLowerCase().split(' ')
+      const characters = Array.from(word)
+      if (syllables.length === characters.length) rememberReadings(characters.map((character, index) => readingKey(character, syllables[index])))
+    }
+  }
+}
+
+/** A word's readings other than its own, as the closed Dictionary line names them. */
+const otherReadings = (word: LessonWord) =>
+  entryGroups(word).filter((group) => group.display.toLowerCase() !== word.display.toLowerCase())
+
 /**
- * The full dictionary record, collapsed under a quiet "Dictionary" line that
- * names any other readings (also háng · héng), so the main meaning stays the
- * focus. Expanded, entries are grouped by reading, each definition on its
- * own line. Only ever on an answer side or a word page.
+ * The character readings that line adds to the word's own: 多少 "duō shǎo"
+ * adds 少 shǎo. Its 多 duō is what the answer already prints.
  */
-export function Entries({ word, open = false }: { word: LessonWord; open?: boolean }) {
+export function otherCharacterReadings(word: LessonWord): string[] {
+  const characters = Array.from(word.simplified)
+  const own = word.pinyin.toLowerCase().split(' ')
+  const aligned = own.length === characters.length
+  return otherReadings(word).flatMap(({ entries }) => {
+    const syllables = entries[0].pinyin.toLowerCase().split(' ')
+    if (syllables.length !== characters.length) return []
+    return characters.flatMap((character, index) =>
+      aligned && syllables[index] === own[index] ? [] : [readingKey(character, syllables[index])])
+  })
+}
+
+/**
+ * The dictionary record on a card's answer side, collapsed under a quiet
+ * "Dictionary" line that names any other readings (also háng · héng), so the
+ * main meaning stays the focus. Expanded, entries are grouped by reading.
+ * The E key belongs to this disclosure only; the full entry is always open.
+ * Closed, it already shows those other readings; open, also the pinyin its
+ * definitions give other words (银行: 个[ge4]). Both count as seen.
+ */
+export function Entries({ word, data }: { word: LessonWord; data: AppData }) {
   const { t } = useText()
   const shortcuts = useContext(CharacterShortcuts)
   const details = useRef<HTMLDetailsElement>(null)
+  const [open, setOpen] = useState(false)
+  // Again on leaving: the window runs from the last time it was on screen.
+  useLayoutEffect(() => {
+    const record = () => rememberReadings(otherCharacterReadings(word))
+    record()
+    return record
+  }, [word])
+  useLayoutEffect(() => {
+    if (!open) return
+    rememberDefinitions(data, word)
+    return () => rememberDefinitions(data, word)
+  }, [open, data, word])
   useShortcut(DICTIONARY_KEY, () => {
     const element = details.current
     if (!element) return
@@ -222,9 +294,9 @@ export function Entries({ word, open = false }: { word: LessonWord; open?: boole
   }, word.entries.length > 0, true)
   if (word.entries.length === 0) return null
   const groups = entryGroups(word)
-  const others = groups.filter((group) => group.display.toLowerCase() !== word.display.toLowerCase()).map((group) => group.display)
+  const others = otherReadings(word).map((group) => group.display)
   return (
-    <details ref={details} className="entries" open={open}>
+    <details ref={details} className="entries" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary aria-keyshortcuts={shortcuts ? DICTIONARY_KEY.label : undefined}>
         <span className="entries-action">
           <Icon name="book" size={16} />
@@ -239,34 +311,48 @@ export function Entries({ word, open = false }: { word: LessonWord; open?: boole
         {groups.map((group) => (
           <section key={group.display} className="entry-group">
             <p className="entry-reading pinyin" lang="zh-Latn-pinyin">{group.display}</p>
-            {group.entries.map((entry, index) => (
-              <div key={index} className="entry">
-                {((entry.traditional && entry.traditional !== word.simplified) || entry.proper_name || entry.is_surname) && (
-                  <p className="entry-tags">
-                    {entry.traditional && entry.traditional !== word.simplified && (
-                      <span className="tag" lang="zh-TW">{entry.traditional}</span>
-                    )}
-                    {entry.proper_name && <span className="tag">{t('tag.name')}</span>}
-                    {entry.is_surname && <span className="tag">{t('tag.surname')}</span>}
-                  </p>
-                )}
-                <ol className="definitions" lang="en">
-                  {entry.definitions.map((definition, number) => (
-                    <li key={number}>{definition}</li>
-                  ))}
-                </ol>
-              </div>
-            ))}
+            <EntryRecords word={word} entries={group.entries} />
           </section>
         ))}
-        {/* The word page starts open, and needs no link to itself. */}
-        {!open && (
-          <a className="full-entry" href={href({ page: 'word', word: word.simplified })}>
-            {t('example.full')}<Icon name="forward" size={18} />
-          </a>
-        )}
+        <a className="full-entry" href={href({ page: 'word', word: word.simplified })}>
+          {t('example.full')}<Icon name="forward" size={18} />
+        </a>
       </div>
     </details>
+  )
+}
+
+/**
+ * What the dictionary says about one reading beyond the meaning above it, on
+ * the full entry, always open. `forms`: the traditional forms already shown
+ * with that meaning; a record with another form, or a name, is tagged.
+ */
+export function Definitions({ entries, meaning, forms }: { entries: Entry[]; meaning: string; forms: string[] }) {
+  const { t } = useText()
+  // With several forms each record says which is its own: 了 and 瞭.
+  const isOther = ({ traditional }: Entry) => traditional !== '' && (forms.length > 1 || !forms.includes(traditional))
+  const further = furtherEntries(entries, meaning, (entry) => isOther(entry) || entry.proper_name || entry.is_surname)
+  if (further.length === 0) return null
+  // 当 as 當 before its variant 噹, and the ordinary senses of 大学 before the title of the same name.
+  const rank = (entry: Entry) => entry.proper_name || entry.is_surname ? 2 : entry.traditional === forms[0] ? 0 : 1
+  further.sort((a, b) => rank(a) - rank(b))
+  return (
+    <div className="further" data-testid="definitions">
+      {further.map((entry, index) => (
+        <div key={index} className="entry">
+          {(isOther(entry) || entry.proper_name || entry.is_surname) && (
+            <p className="entry-tags">
+              {isOther(entry) && <span className="tag" lang="zh-TW">{entry.traditional}</span>}
+              {entry.proper_name && <span className="tag">{t('tag.name')}</span>}
+              {entry.is_surname && <span className="tag">{t('tag.surname')}</span>}
+            </p>
+          )}
+          <ol className="definitions" lang="en">
+            {entry.definitions.map((definition, number) => <li key={number}>{readableDefinition(definition)}</li>)}
+          </ol>
+        </div>
+      ))}
+    </div>
   )
 }
 

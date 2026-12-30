@@ -24,8 +24,9 @@ everything described here.
    card shows *de* under 的. A reading check is also **held back** to a
    later sitting when its pronunciation was shown in the last 30 minutes,
    or would be by an earlier card of the same session (see [Independent
-   reading checks](#independent-reading-checks)). Words being relearned
-   are never held back.
+   reading checks](#independent-reading-checks)). Direct previews of character
+   answers and word meanings also hold their matching reviews. A card of any
+   kind that is being relearned stays available.
 2. **Words unlocked earlier but not yet tried**, if a previous session
    stopped at its daily limit.
 3. **New lessons.** Each lesson introduces one or more character readings
@@ -186,11 +187,13 @@ The answer side shows:
 Anchor words are among the most frequent in the language, so most learners
 already know them and the common case costs no extra press.
 
-A placement question can expose an anchor while its lesson is paused.
-Check placement previews at **Show answer**. A recent match takes the
-study path above. A later placement visit cannot change a revealed attempt.
-This guard is specific to placement. Ordinary lesson examples still use
-the existing reading-card safeguards.
+At **Show answer**, check the last 30 minutes of placement prompts and
+direct pronunciation previews from progress, search and dictionary pages,
+and an earlier reveal of this lesson that was not finished.
+For example, seeing *de* in Skipped words and restoring 的 leads to study
+and **Continue**. The lesson records `not_yet`. A later lookup cannot
+change an already revealed attempt. Ordinary lesson examples still prime
+reading and transfer checks without changing lesson self-ratings.
 
 An unassisted lesson card offers **Missed** and **Got it** but no **Close**: its
 question is whether the learner could already read the word before seeing
@@ -341,7 +344,7 @@ card shows some pronunciations once answered (`model/exposure.ts`):
 
 | Card | Shows |
 |---|---|
-| Lesson | Its word and the “Also appears in” examples, with pinyin. A placed lesson shows nothing. |
+| Lesson | Its word and the “Also appears in” examples, with pinyin, and the readings in its sound clues (请 names 青 *qīng* and 情 *qíng*). A placed lesson shows nothing. |
 | Reading, meaning | The word with its pinyin |
 | Choice | The word the character was asked in (logged as `context`), and the character's reading (看 *kàn* in 好看) |
 
@@ -349,7 +352,18 @@ The learner may view examples and leave before grading. The app therefore
 tracks pronunciations shown outside graded cards, even without a submission.
 
 - Lesson examples and mini entries expose the displayed words and their
-  taught readings.
+  taught readings. An opened mini entry also exposes the pinyin its
+  definitions give for other words: 机会 names 个 *gè*.
+- A sound clue exposes its component and the related characters it names.
+  Like an example, it can hold a reading check but not a character choice.
+- A meaning or choice card prints pinyin as part of its question, so the
+  word's reading counts as seen when the card appears, even if the learner
+  leaves without answering. The card's own grade is unaffected.
+- The Dictionary line on an answered card exposes the other readings it
+  names, even while closed: 多少 names *duō shǎo*, so 少 *shǎo* counts as
+  seen. A syllable the answer already shows is left out. Opening the panel
+  also exposes the pinyin its definitions give for other words, but not
+  those words' meanings.
 - Search results do the same, but only the rows on screen once typing has
   paused for half a second, and rows scrolled to after that. Typing
   *yinhang* passes through 50 results for "yi"; those do not count.
@@ -358,15 +372,103 @@ tracks pronunciations shown outside graded cards, even without a submission.
   when its pinyin options appear, even if the learner leaves without
   answering. Distractors are not attributed to other words. Returning to
   that same diagnostic does not count its own prompts against it.
-- A full word page also exposes the dictionary’s alternative readings.
-- A character page exposes its readings and the readings of its sound
-  components. Links that show only Hanzi leave the linked words unprimed.
+- Home progress lists expose the character readings visible on screen,
+  including the reading above a list of associated words. Word, lesson
+  and skipped rows track pinyin and meanings separately, as do settled
+  search results. A label must occupy positive area inside the viewport.
+  Padding and edge contact do not count. A visible pronunciation exposes
+  the word and its supported character readings. Refresh the timestamp on
+  leaving view, navigating away or restoring a visible word. Associated
+  words give their meanings without further pronunciation.
+- A full entry also exposes the dictionary’s alternative readings, and the
+  pinyin its definitions give for other words, but not those words' meanings.
+- A character's entry exposes its readings, the sound components and the
+  “used in” words it shows with pinyin. Links that show only Hanzi leave the
+  linked words unprimed.
 
-The app keeps word and character reading keys with timestamps in this tab
-(`huiyi.preview-readings` in session storage, with an in-memory fallback).
-These expire for assessment purposes after 30 minutes. They confer no
-progress and create no grade events. A reset clears them. The completed
-lesson still supplies its normal exposures through the saved event log.
+Seeing 头发 (*tóu fa*) exposes that word and 头 *tóu*. It leaves a due
+发 *fā* review available. Seeing 发展 (*fā zhǎn*) holds that review.
+When deriving character readings from words, previews, scheduled cards
+and replayed reveals use the [same pronunciation check as the dictionary](data-design.md#pronunciation).
+An ambiguous neutral syllable cannot establish a full tone by itself.
+An explicitly shown alternate reading still counts. For example, the
+full entry for 多少 includes *duō shǎo* alongside *duō shao*.
+
+The app keeps a timestamped key for each word, character reading and meaning
+it shows. These keys are called cues. A cue counts for 30 minutes from the last
+time its answer was on screen. It confers no progress, creates no grade event
+and is never part of the saved or downloadable history. The completed lesson
+still supplies its normal exposures through the saved event log.
+
+Each reveal is also a cue. When the learner shows an answer, the card first
+fixes this attempt's help from the existing cues, then records the reveal, then
+displays the answer. A reading card records the word and its readings, a
+meaning card the meaning, and a character choice the character with its
+reading. A lesson records its word and readings from both **Show answer** and
+**Not yet**. A later attempt within 30 minutes therefore counts as assisted,
+even after a reload with no grade: planning holds a review that is still due,
+and an abandoned lesson can only be finished as "Not yet". A lookup after the
+original reveal cannot change that earlier attempt.
+
+**Where cues are kept.** Each cue belongs to the learner history that was open
+when it was made, and is written separately to three places:
+
+| Place | Name | Who can read it |
+|---|---|---|
+| Local storage | `huiyi.cue.<history key>/<cue>` | Every tab, also after a reload |
+| Session storage | `huiyi.tabcue.<history key>/<cue>` | This tab, also after a reload |
+| Page memory | | This page, until it is reloaded or closed |
+
+When another tab shows an answer, the browser delivers that cue in a `storage`
+event, which arrives even while this page cannot read local storage. The page
+keeps it in its memory and session storage. A check uses the newest time it can
+find for each cue, so one failing store, or one unreadable item, neither hides
+the others nor shortens a cue. A write is attempted even when reading fails.
+Only a reveal happening now may replace a time that cannot be read.
+
+**When cues cannot be read.** A failed read is not an empty store: another tab
+may have shown an answer that this page cannot see. From the first failed read,
+including the first one after opening, there is an *evidence gap* of at most 30
+minutes. During it, ordinary reading, meaning, character and lesson attempts
+and Quick Check answers count as assisted. Nothing is held back on that
+account, so study goes on. A right answer leaves the card's step and due date
+unchanged; a miss still counts as a miss. The gap ends as soon as every local
+cue of this history can be read. A failure that lasts does not start another
+gap, and session storage remembers the start across reloads. A new failure
+after a recovery starts a new gap. The end of a gap never expires a known cue:
+an answer shown at minute 29 of a gap still counts until minute 59. If neither
+store accepts a write when the page loads, the first 30 minutes after loading
+are treated the same way.
+
+**Reset and import.** Cues never cross from one learner history to another. A
+reset, a replacing import and an import into empty progress leave the old cues
+unreadable in every tab, and the tab that did it deletes them. A cue already
+made under the new history is never erased by that cleanup. A successful
+**Combine both** or **Add** into existing progress keeps cues for the same
+learner. In an empty browser, **Import** also keeps cues when the combined file
+contains only spoken familiarity reports and its learning event stream is empty.
+A file with learning events follows the regular rules even if it has zero graded
+answers. Explicit Replace still clears the old cues. When cues continue, the app
+writes a link from the new history key to the previous one. Every tab can then
+read the previous key's cues with their original times, including after reload.
+The link expires like a cue. Cues are never read from a file.
+
+**Limits.** The app cannot count an answer it has no record of:
+
+- If both the local reads and session storage fail, nothing remembers when the
+  gap began, so each reload starts another 30-minute gap. Study continues, but
+  attempts in it earn no unaided credit.
+- If a tab cannot write to local storage, other tabs receive no event and
+  cannot know about its reveal.
+- If every store refuses a reveal and works again before the page reloads, the
+  retry looks unaided.
+- If another tab shows an answer late in a gap and its event is not received,
+  as when this tab was closed, an attempt after the gap looks unaided while
+  reads keep failing.
+- If the device clock is set back, an answer shown before the change does not
+  count until the clock passes its time. Showing the same answer again counts
+  from the new time, which replaces the earlier one: if the clock is then
+  corrected, only the second reveal is remembered.
 
 A word counts as shown when the word itself was, or, for a single
 character, when a shown word used that reading of it. The session uses
@@ -394,10 +496,22 @@ this in four ways:
   had been held back. "Missed" still counts as a miss. The pilot report
   leaves these reviews out of review accuracy and counts them separately.
 
-Held-back checks stay due and come back in the next sitting; the home
-screen says how many are waiting. Relearning (a missed word, or a lesson
-answered "Not yet") is never held back: repeating an answer just seen is
-its purpose. Thirty minutes is a heuristic for "the same sitting", the
+**Character and meaning reviews.** Before filling the session and after
+each answer, defer a choice when a direct preview paired the character
+with that reading. Defer a meaning review when the preview showed that
+word’s meaning. Pinyin alone leaves the meaning review eligible. A paused
+question keeps its options and context. Capture help when the learner
+picks a character or presses **Show meaning**. An assisted success
+finishes the prompt without a review event, so the card keeps its due
+date. A miss still records a lapse. Looking up the answer after that
+decision leaves the original attempt intact.
+
+Held-back checks stay due and come back in the next sitting. The home
+screen says how many are waiting. A card being relearned (a missed reading,
+meaning or character choice, or a lesson answered "Not yet") is never held back
+or counted as assisted, whether it returns later in the session or in a new one:
+repeating an answer just seen is its purpose. The miss has already lowered its
+step, and a right answer moves it up by the ordinary rules. Thirty minutes is a heuristic for "the same sitting", the
 gap the pilot report also uses; a pronunciation seen earlier in the day,
 or on an earlier day, counts as spaced exposure, which the design accepts.
 
@@ -411,16 +525,25 @@ leaves out a "known" answer with the same time stamp, word and reading as
 a placed lesson, so the next check asks; an answer the learner gave later
 is kept.
 
-**Progress figures** on the home screen:
-- **Introduced**: seen in a lesson or tried once.
-- **Recognized** (character readings): the choice card has been answered
-  correctly at growing intervals until the next review is at least 16 days
-  away.
-- **Mastered** (words): the same for the reading card. That takes three
-  spaced successes after the first day.
+**Home progress.** `progressLists` in `model/session.ts` derives six learning
+lists from the replayed state and current lessons. `skippedWords` in
+`model/skips.ts` supplies the separate skip list. Each Home number is the
+length of its list.
 
-These are engineering definitions for progress figures, not measures of
-long-term retention.
+| List | What counts |
+|---|---|
+| Lessons done | Each recorded completion and any other lesson whose new readings have all been introduced. Each row names the lesson and its anchor word. |
+| Character readings introduced | Each character and reading in the introduced set after replay, including placement and reading-only lessons. 行 *háng* and 行 *xíng* count separately. |
+| Character readings recognized | Current choice cards at step 3 or higher, including retired cards. |
+| Words introduced | Current word reading cards, including placed words awaiting their first check. |
+| Words mastered | Current word reading cards at step 3 or higher, based on self-grades. |
+| Words new to you | The latest vocabulary report for the current word reading says “new”, even after the meaning card retires. |
+| Skipped words | One row per word and reading with an active skip, even if it no longer matches a lesson. Skipping adds no evidence of mastery. |
+
+Step 3 is the 16-day interval on the review ladder. It says nothing about
+the time remaining until a review or how long the learner will remember.
+A skip keeps existing evidence. It removes an unfinished lesson from the
+denominator only when the lesson has nothing left to teach.
 
 **Retirement.** Once mastered, a choice card or meaning card is not
 reviewed again: the character and the word keep being met on reading
@@ -492,6 +615,54 @@ files need the database.
   NEW` (in `web/`) replays a learner who did every lesson of an earlier
   export. Against the pre-correction export, all 1,646 lessons replay without repeats and every due choice can be shown.
 
+### Study prompt after a missed reading
+
+Two learners can both miss 尴尬 for different reasons. One already says
+*gāngà* and needs to connect it to the characters. The other has never heard
+it and needs the meaning first. When a learner has reported their
+[spoken familiarity](interface.md#spoken-familiarity-and-recovery) with the
+lesson's exact sense, the answer side adds one line of advice
+(`practiceHelp.ts`):
+
+| Report | Prompt |
+|---|---|
+| I use it, I understand it | Say the word slowly and point to the character for each syllable |
+| Sounds familiar, New to me | Start with the meaning, then look for the character in the lesson's examples, or say the word again if the card has none |
+| None, undone, conflicting, retired or for another sense | Nothing |
+
+“Sounds familiar” does not show that the learner knows the meaning, so it is
+treated like a new word. The prompt appears after **Not yet** on a lesson, and
+on a retry once its answer is shown if the last reading is known to have failed.
+**Show answer** alone is not a miss. The prompt is fixed at reveal, so a report
+made on an open card applies from the next attempt. It never changes a grade,
+due date, card order or saved event.
+
+**Coverage.** Only 尴尬 and 银行 have a reviewed lesson mapping, in the optional
+local pack. The ordinary build shows no prompts.
+
+**Limit.** The saved event `not_yet` covers both **Not yet** and **Continue**
+after an assisted answer. Only the open page remembers which was pressed, so
+after a reload the retry of a **Not yet** lesson is ordinary.
+
+### Spoken familiarity storage
+
+The model keeps voluntary reports in a separate section of the existing
+IndexedDB `about` record. They never enter grade replay. A report preserves
+the spelling, numbered reading and sense. Only an active mapping can
+supply familiarity. Concurrent answers that disagree leave the result
+unknown until a correction covers both. A skipped question adds no report.
+
+Pending reports use `huiyi.unsaved-reports.v1`. Discarding one queue leaves
+the other intact. A refused reconnect preserves the writer’s old snapshot
+so an answer cannot follow a reset into a different history.
+
+Grade-only backups retain schema 1. Backups with reports use schema 2.
+Older clients cannot read these files and omit reports from their own
+exports. The model can isolate invalid reports while retaining valid
+grades. The IndexedDB version supports report imports with recovery and loss warnings.
+Creating a report requires a verified sense in the optional local pack.
+A draft from another history needs a separate download.
+
 ### Downloads and imports
 
 Home downloads the log as one file (`model/transfer.ts`), with skips,
@@ -524,9 +695,12 @@ stored copy once. Two stored copies of an ID must agree on device, sequence
 and predecessors. A download taken before saving can still receive its
 permanent numbering. An explicit predecessor does not excuse a sequence gap.
 
-After reset or import each tab clears its placement draft and preview readings
-when it sees the new history key, including on return. A merge changes that
-key even though it keeps the writer generation. Recopying a continuing v1
+After any reset or import each tab clears its placement draft and selection when
+it sees the new history key, including on return. Answers shown in the last 30
+minutes stop counting too, except after combining with existing progress or
+combining a report-only file into empty progress (see
+[Independent reading checks](#independent-reading-checks)). A merge changes the
+history key even though it keeps the writer generation. Recopying a continuing v1
 log preserves the key even though the writer generation changes.
 
 Every history has a random name, its *generation*. The file carries it and the
@@ -1046,7 +1220,7 @@ time. **Awaiting a try-out** by a person (roadmap Phase 5).
 
 A learner who already reads 不 should not have to practice it. **Skip this
 word** on a lesson word's dictionary page, or **Skip selected words** after tapping words in
-placement, leaves a word out until it is restored. **Skipped words** on Home lists
+placement, leaves a word out until it is restored. **Skipped words** at the end of Home progress lists
 them, each with **Restore**.
 
 | Situation | What happens |
@@ -1090,10 +1264,11 @@ the HUIYI philosophy.
 | Page | Address | Contents |
 |---|---|---|
 | Home | `#/` | Daily plan, Start or Resume practice, placement, progress and data controls |
+| Home progress | `#/progress/wordsIntroduced` and the other five lists | Individual explanation and members. A character reading opens its associated words. |
 | Practice | `#/practice` | Current in-memory card. Home pauses it, End session finishes it and a reload returns home with saved answers intact. |
 | Search | `#/search?q=` | Words by characters, traditional form, a common misspelling (自已 → 自己, from the export's redirects), pinyin with or without tones (*yinhang*, *yin2hang2*) or a whole English word in the meaning |
 | Word | `#/word/银行` | The word's pinyin, meaning and entries; the lesson that teaches or unlocks it; the learner's status; each character, linked |
-| Character | `#/character/行` | Every reading with its meaning, lesson and words; sound clue; lookalikes |
+| Character | `#/character/行` | The same entry as `#/word/行`: every reading with its meaning, lesson and words; sound clue; lookalikes. `?as=hang2` puts one reading first |
 | About | `#/about` | Audience, philosophy, learning approach, progress, keyboard shortcuts and link to Sources |
 | Sources | `#/sources` | Sources, authors, usage, licenses, reference materials, build tools and distribution caveats |
 | Placement | `#/placement` | See [Placement](#placement) |

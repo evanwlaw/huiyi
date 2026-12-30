@@ -10,7 +10,7 @@ import { startSweep } from './placement.ts'
 import { replayer } from './replayer.ts'
 import { DAY_MS } from './scheduler.ts'
 import { DEFAULT_SETTINGS, progress, startSession, unlockedWords, withoutSkipped } from './session.ts'
-import { toTeach } from './skips.ts'
+import { skippedWords, toTeach } from './skips.ts'
 import { DATA, lessonEvent, lessonNumbered, readEvent, START } from './testing.ts'
 import { readingKey, wordReadingKeys } from './types.ts'
 
@@ -253,4 +253,13 @@ it('defers a choice with only ambiguous distractors without moving its date', ()
   state.introduced.set('的|de5', 1)
   expect(progress(state, data, due).dueNow).toBe(1)
   expect(state.cards.get('choose|他|ta1')!.due).toBe(before)
+})
+
+it('lists each active reading once, even with duplicate skips and an obsolete reading', () => {
+  const state = stateOf(recorded([0, skip('不')], [1, skip('不')], [2, { kind: 'skip', word: '不', pinyin: 'bu2' }]))
+  const rows = skippedWords(state, DATA)
+  expect(rows.map(row => wordKey(row.simplified, row.pinyin))).toEqual(['不|bu4', '不|bu2'])
+  expect(rows).toHaveLength(state.skipped.size)
+  expect(rows[0]).toBe(DATA.words.get('不'))
+  expect(rows[1]).not.toHaveProperty('meaning')
 })

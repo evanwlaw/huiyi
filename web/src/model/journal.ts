@@ -19,6 +19,8 @@
 // answer, or reloaded after a failed save, saves them when the app next opens.
 
 import { stampEvents, type ProgressEvent, type StampedEvent, type UnrecordedEvent } from './events.ts'
+import { familiarityView, type Familiarity, type PendingReports, type ResolveSense } from './familiarity.ts'
+import type { SenseTarget } from './dictionaryIdentity.ts'
 import { StoreError } from './eventStore.ts'
 import { samePrefix, withUnsaved, type Loaded, type ProgressStore, type Role } from './progressStore.ts'
 import type { ImportPlan } from './transfer.ts'
@@ -27,6 +29,8 @@ export type { Role } from './progressStore.ts'
 
 export interface Journal extends Loaded {
   role: Role
+  pendingReports?: PendingReports
+  reportError?: string
   pending: StampedEvent[] // recorded in this tab, not saved yet
   error: string | null // why the last save failed
   isGone: boolean // the history the pending answers belong to was deleted or replaced: they can only be downloaded
@@ -45,7 +49,11 @@ function goesOn(before: Loaded, after: Loaded): boolean {
   return before.events.every((event) => ids.has(event.id))
 }
 
+export type ReportSave = 'skipped' | 'saved' | 'pending' | 'unsaved'
+
 export interface OpenJournal {
+  report(target: SenseTarget, value: Familiarity | null | undefined, resolve: ResolveSense): Promise<ReportSave>
+  undoReport(target: SenseTarget, resolve: ResolveSense): Promise<ReportSave>
   /** This tab's new role in; it takes effect with the log read again, as another tab may have saved: never a writer with an old log. */
   setRole(role: Role): Promise<void>
   /** Reads the log again, keeping pending events; also to try again after it could not be read. */
@@ -66,6 +74,8 @@ export interface OpenJournal {
   importFile(plan: ImportPlan, how: 'combine' | 'replace'): Promise<void>
   /** Drops pending answers whose history is gone, and reads the log again. */
   discard(): Promise<void>
+  /** Discards only the pending spoken report, after the caller confirms. */
+  discardReports(): Promise<void>
   /** Stops all reports: the page is going away. */
   close(): void
 }
@@ -113,6 +123,13 @@ export function openJournal(store: ProgressStore, onChange: (journal: Journal) =
       journal ??= { ...loaded, role, pending: [], error: null, isGone: false }
       const left = role === 'writer' && journal.pending.length === 0 ? store.noted() : null
       change({ ...loaded, role, isGone: left ? left.isGone : journal.isGone || isGone, ...(left && { pending: left.events }) })
+      if (role === 'writer' && loaded.reportContext) {
+        const pending = journal.pendingReports ?? store.notedReports(true)
+        if (pending) {
+          change({ pendingReports: pending })
+          void saveReports()
+        }
+      }
       if (left && !left.isGone) void save()
     } catch (error) {
       if (open) onUnreadable(error as Error)
@@ -138,7 +155,41 @@ export function openJournal(store: ProgressStore, onChange: (journal: Journal) =
     return journal
   }
 
+  const saveReports = () => inTurn(saveReportNow)
+
+  async function saveReportNow(): Promise<boolean> {
+    const batch = journal?.pendingReports
+    if (!batch || journal?.role !== 'writer') return false
+    try {
+      const loaded = await store.appendReports(batch)
+      store.clearNotedReports(batch)
+      change({ ...loaded, problem: journal.problem, pendingReports: undefined, reportError: undefined })
+      return true
+    } catch (error) {
+      change({ reportError: (error as Error).message })
+      return false
+    }
+  }
+
+  function submitReport(target: SenseTarget, resolve: ResolveSense, action: Familiarity | null | 'undo'): Promise<ReportSave> {
+    return inTurn(async () => {
+      const current = requireWriter()
+      const context = current.reportContext
+      if (!context) throw new StoreError('invalid', 'Spoken reports need the newer progress storage.')
+      if (current.pendingReports) throw new StoreError('conflict', 'Recover the pending spoken report first.')
+      const view = familiarityView(context.history, resolve)
+      const report = action === 'undo' ? view.undo(context.author, target) : view.edit(context.author, target, action)!
+      const batch = { generation: context.generation, revision: context.revision, historyKey: current.historyKey, author: context.author, history: { version: 1 as const, records: [report] } }
+      const noted = store.noteReports(batch)
+      change({ pendingReports: batch })
+      if (await saveReportNow()) return 'saved'
+      return noted ? 'pending' : 'unsaved'
+    })
+  }
+
   return {
+    report: (target, value, resolve) => value === undefined ? Promise.resolve('skipped') : submitReport(target, resolve, value),
+    undoReport: (target, resolve) => submitReport(target, resolve, 'undo'),
     setRole(role) {
       wanted = role
       return read()
@@ -150,7 +201,10 @@ export function openJournal(store: ProgressStore, onChange: (journal: Journal) =
       void save()
       return journal!
     },
-    retry: save,
+    async retry() {
+      await save()
+      await saveReports()
+    },
     async recordNow(events) {
       requireWriter()
       const stamped = stampEvents(events, Date.now())
@@ -165,8 +219,10 @@ export function openJournal(store: ProgressStore, onChange: (journal: Journal) =
     reset: () =>
       inTurn(async () => {
         requireWriter()
-        await store.reset()
-        change({ pending: [], error: null, isGone: false })
+        const pendingReports = journal!.pendingReports
+        await store.reset(pendingReports !== undefined)
+        if (pendingReports) store.clearNotedReports(pendingReports)
+        change({ pendingReports: undefined, reportError: undefined, pending: [], error: null, isGone: false })
         await readNow()
       }),
     async importFile(plan, how) {
@@ -174,14 +230,22 @@ export function openJournal(store: ProgressStore, onChange: (journal: Journal) =
       await save()
       await inTurn(async () => {
         if (journal!.pending.length > 0) throw new Error(journal!.error ?? 'Earlier answers are not saved yet.')
+        if (journal!.pendingReports) throw new Error(journal!.reportError ?? 'Recover the pending spoken report first.')
         await store.import(plan, how)
         await readNow()
       })
     },
     discard: () =>
       inTurn(async () => {
+        requireWriter()
         change({ pending: [], error: null, isGone: false })
         await readNow()
+      }),
+    discardReports: () =>
+      inTurn(async () => {
+        const batch = requireWriter().pendingReports
+        if (batch) store.clearNotedReports(batch, true)
+        change({ pendingReports: undefined, reportError: undefined })
       }),
     close() {
       open = false

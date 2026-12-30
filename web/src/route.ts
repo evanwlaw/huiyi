@@ -1,15 +1,36 @@
 // Pages by the URL's hash, so the app stays a set of static files:
-// #/ home, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行, #/about, #/sources,
+// #/ home, #/progress/wordsIntroduced, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行?as=hang2, #/about, #/sources,
 // #/placement, #/skipped, #/import, #/settings.
 
 import { useEffect, useState } from 'react'
 
+import type { progressLists } from './model/session.ts'
+
+export type Topic = keyof ReturnType<typeof progressLists>
+export type ProgressRoute = { page: 'progress'; topic: Topic; part?: number; reading?: string }
+
+export type DictionaryOrigin = ProgressRoute | { page: 'skipped' }
+
+function progressRoute(topic: string, params: URLSearchParams): ProgressRoute | undefined {
+  const topics: Topic[] = ['lessonsDone', 'readingsIntroduced', 'readingsRecognized', 'wordsIntroduced', 'wordsMastered', 'newVocabulary']
+  const name = topics.find(each => each === topic)
+  if (!name) return
+  const part = Number(params.get('part'))
+  return {
+    page: 'progress', topic: name,
+    part: Number.isSafeInteger(part) && part > 1 ? part : undefined,
+    reading: name.startsWith('readings') ? params.get('reading') || undefined : undefined,
+  }
+}
+
 export type Route =
+  | ProgressRoute
   | { page: 'home' }
   | { page: 'practice' }
   | { page: 'search'; query: string }
-  | { page: 'word'; word: string }
-  | { page: 'character'; character: string }
+  /** `reading`: the character reading the learner came from, shown first. Only its form is checked here. */
+  | { page: 'word'; word: string; reading?: string; from?: DictionaryOrigin }
+  | { page: 'character'; character: string; reading?: string; from?: DictionaryOrigin }
   | { page: 'about' }
   | { page: 'sources' }
   | { page: 'placement' }
@@ -20,14 +41,19 @@ export type Route =
 /** A location hash in ('#/word/%E9%93%B6%E8%A1%8C'); the page it names out. Anything unknown is home. */
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
-  const [head, ...rest] = path.split('/')
-  const [name, queryString = ''] = head.split('?')
+  const [address, queryString] = path.split('?')
+  const [name, ...rest] = address.split('/')
+  const params = new URLSearchParams(queryString)
+  if (name === 'progress') return progressRoute(rest[0], params) ?? { page: 'home' }
   if (name === 'practice') return { page: 'practice' }
-  if (name === 'search') return { page: 'search', query: new URLSearchParams(queryString).get('q') ?? '' }
+  if (name === 'search') return { page: 'search', query: params.get('q') ?? '' }
   if (name === 'word' || name === 'character') {
     try {
       const value = decodeURIComponent(rest.join('/'))
-      if (value) return name === 'word' ? { page: 'word', word: value } : { page: 'character', character: value }
+      const from: DictionaryOrigin | undefined = params.get('from') === 'skipped' ? { page: 'skipped' } : progressRoute(params.get('from') ?? '', params)
+      const hint = params.get('as') ?? ''
+      const reading = Array.from(value).length === 1 && /^[a-zü]+[1-5]$/.test(hint) ? hint : undefined
+      if (value) return name === 'word' ? { page: 'word', word: value, reading, from } : { page: 'character', character: value, reading, from }
     } catch {
       // A malformed percent escape in a shared link should not break the app.
       return { page: 'home' }
@@ -44,15 +70,25 @@ export function parseRoute(hash: string): Route {
 
 /** A page in; its hash out. */
 export function href(route: Route): string {
+  const source = route.page === 'word' || route.page === 'character' ? route.from : undefined
+  const list = route.page === 'progress' ? route : source?.page === 'progress' ? source : undefined
+  const params = new URLSearchParams()
+  if ((route.page === 'word' || route.page === 'character') && route.reading) params.set('as', route.reading)
+  if (source) params.set('from', source.page === 'skipped' ? 'skipped' : source.topic)
+  if (list?.part && list.part > 1) params.set('part', String(list.part))
+  if (list?.reading) params.set('reading', list.reading)
+  const suffix = params.size ? '?' + params : ''
   switch (route.page) {
     case 'home':
       return '#/'
     case 'search':
       return route.query ? `#/search?q=${encodeURIComponent(route.query)}` : '#/search'
+    case 'progress':
+      return `#/progress/${route.topic}${suffix}`
     case 'word':
-      return `#/word/${encodeURIComponent(route.word)}`
+      return `#/word/${encodeURIComponent(route.word)}${suffix}`
     case 'character':
-      return `#/character/${encodeURIComponent(route.character)}`
+      return `#/character/${encodeURIComponent(route.character)}${suffix}`
     default:
       return `#/${route.page}`
   }

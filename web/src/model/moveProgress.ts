@@ -22,6 +22,7 @@
 // copies differ in any other way, nothing is changed and `unclear` is
 // returned: for the learner to decide.
 
+import { readReports, reportCount } from './familiarity.ts'
 import { canonicalJson, legacyEvents, legacyLine, type ProgressEvent } from './events.ts'
 import { readSaved, StoreError, type Copied, type EventStore, type Raw, type Saved } from './eventStore.ts'
 import { requireComplete } from './history.ts'
@@ -143,6 +144,11 @@ async function whichIsReal(old: OldEntry, saved: Saved): Promise<{ real: 'unclea
   // Deleted by a reset, then back, as after a crash: do not bring it back.
   if (line !== null && about.replaced.includes(line)) return isCopied ? { real: 'new', original: EMPTY } : { real: 'unclear' }
   // An unfinished move, also if the learner went on with the log, or a move back that was not tidied up.
+  if (reportCount(readReports(about.reports))) {
+    if (old.kind === 'none' || isCopied) return { real: 'new', original: old.text }
+    if (isInLog(saved, old.log)) return { real: 'old' } // recopy, preserving the report stream
+    return { real: 'unclear' }
+  }
   if (isInLog(saved, old.log)) return { real: 'old' }
   // An unfinished move, then a reset in the old version.
   if (old.kind === 'log' && line !== about.copied?.line && isOnlyCopied(saved)) return { real: 'old' }
@@ -232,7 +238,7 @@ export function move(storage: Storage, open: () => Promise<EventStore>, data: Ap
     const events = await legacyEvents(old.log)
     let { generation } = saved.about
     // An empty log needs no copy. A new history here would cut off a tab that has just moved one.
-    if (events.length > 0 || saved.events.length > 0) {
+    if (events.length > 0 || saved.events.length > 0 || reportCount(readReports(saved.about.reports))) {
       const line = await legacyLine(old.log)
       if (storage.getItem(STORAGE_KEY) !== text) return 'again'
       generation = (await store.replaceAll(saved, events, line, isInLog(saved, old.log))).generation
@@ -272,6 +278,8 @@ export function moveBack(storage: Storage, open: () => Promise<EventStore>): Pro
       if (storage.getItem(STORAGE_KEY) !== expected) throw new StoreError('conflict', 'The progress changed in another tab.')
       await store.replaceAll(saved, events, line, true)
     }
+    if (reportCount(readReports(saved.about.reports)))
+      return { place: 'new', store, generation, problem: 'The old format cannot hold spoken reports.' }
     if (old.kind !== 'marker' && real.real === 'old') {
       if (saved.events.length === 0) return { place: 'old', problem: null }
       const isReset = !isInLog(saved, old.log)
@@ -320,8 +328,8 @@ export function moveBack(storage: Storage, open: () => Promise<EventStore>): Pro
  * all progress is deleted, the original kept in the marker included. If it is
  * closed in between, `move` drops the original the next time.
  */
-export async function resetMoved(storage: Storage, store: EventStore, generation: string): Promise<void> {
-  const about = await store.reset(generation)
+export async function resetMoved(storage: Storage, store: EventStore, generation: string, known?: Saved): Promise<void> {
+  const about = await store.reset(generation, undefined, known)
   try {
     writeEntry(storage, markerFor(about.generation, EMPTY))
   } catch {
@@ -335,7 +343,7 @@ export async function resetMoved(storage: Storage, store: EventStore, generation
  * closed in between, or the v1 entry cannot be written, the database is empty
  * and `move` finishes the next time.
  */
-export async function startOver(storage: Storage, store: EventStore): Promise<void> {
+export async function startOver(storage: Storage, store: EventStore, recovery?: true | Copies['seen']): Promise<void> {
   const retired: string[] = []
   let copied: Copied | null = null
   try {
@@ -348,7 +356,9 @@ export async function startOver(storage: Storage, store: EventStore): Promise<vo
   } catch {
     // Damaged: there is nothing in it to recognize later.
   }
-  const about = await store.startOver(retired, copied)
+  if (recovery && recovery !== true && storage.getItem(STORAGE_KEY) !== recovery.entry)
+    throw new StoreError('conflict', 'The progress changed in another tab.')
+  const about = await store.startOver(retired, copied, undefined, recovery === true ? true : recovery?.database)
   writeEntry(storage, markerFor(about.generation, EMPTY))
 }
 
@@ -433,8 +443,9 @@ export async function compareCopies(storage: Storage, open: () => Promise<EventS
   const database = JSON.stringify(raw)
   const events = saved && saved.events
   const copies = { old: describe(log, events, old === null ? entry : old.kind === 'none' ? null : old.text), new: describe(events, log, database) }
+  if (saved && reportCount(readReports(saved.about.reports))) copies.new.usable = true
   const hasAll = (copy: readonly AnyEvent[] | null, other: readonly AnyEvent[] | null) => copy !== null && other !== null && copy.length > 0 && lacking(other, copy).length === 0
-  const suggested = hasAll(events, log) ? 'new' : hasAll(log, events) ? 'old' : null
+  const suggested = hasAll(events, log) ? 'new' : !reportCount(readReports(saved?.about.reports)) && hasAll(log, events) ? 'old' : null
   return { ...copies, isOriginal: old?.kind === 'marker', suggested, seen: { entry, database } }
 }
 
@@ -447,7 +458,7 @@ export async function compareCopies(storage: Storage, open: () => Promise<EventS
  * deleted, if either copy changed since it was shown (`conflict`: compare them
  * again). To be run while this tab is the writer.
  */
-export async function chooseCopy(storage: Storage, open: () => Promise<EventStore>, { seen, ...copies }: Copies, chosen: 'old' | 'new'): Promise<void> {
+export async function chooseCopy(storage: Storage, open: () => Promise<EventStore>, { seen, ...copies }: Copies, chosen: 'old' | 'new', confirmReportLoss = false): Promise<void> {
   if (!copies[chosen].usable) throw new Error('This copy cannot be used.')
   const requireSame = (same: boolean) => {
     if (!same) throw new StoreError('conflict', 'The progress changed in another tab.')
@@ -466,6 +477,9 @@ export async function chooseCopy(storage: Storage, open: () => Promise<EventStor
     const log = parseLog(old.text)
     const [events, line] = [await legacyEvents(log), await legacyLine(log)]
     requireSame(storage.getItem(STORAGE_KEY) === seen.entry)
+    const previous = JSON.parse(seen.database) as Raw
+    if (!confirmReportLoss && previous.about.some((row) => row && typeof row === 'object' && 'reports' in row && reportCount(readReports(row.reports))))
+      throw new StoreError('conflict', 'The saved spoken reports must be recovered first.')
     await store.adopt(seen.database, events, line!, old.kind === 'marker' ? old.generation : null)
   } finally {
     store.close()

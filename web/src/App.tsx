@@ -1,13 +1,15 @@
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { clearPreviews, includePreviews } from './previewExposure.ts'
+import { clearPreviews, continuePreviews, evidenceGap, includePreviews, previewHistory, rememberReveal, setPreviewHistory } from './previewExposure.ts'
 import { ChoiceCard, IntroductionCard, LessonCard, MeaningCard, ReadCard } from './cards.tsx'
+import { FamiliarityControls, type ChangeReport } from './familiarity.tsx'
+import { useFamiliarityPack, type ReportSense } from './familiarityPack.ts'
 import { USE_NEW_STORAGE } from './config.ts'
 import { choiceQuestion } from './model/choices.ts'
 import { Keycap } from './keycaps.tsx'
 import { GuardContext, mergeGuards, NO_GUARD, TextContext, useText, type Guard } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { OtherTab, SaveError, SessionHeader } from './components.tsx'
-import { downloadText } from './download.ts'
+import { Breakdown } from './breakdown.tsx'
 import { Home, type Tally, type Notice } from './home.tsx'
 import { usePreferences } from './prefs.ts'
 import { SettingsPage } from './settings.tsx'
@@ -23,6 +25,8 @@ import {
   asksVocabulary,
   DEFAULT_SETTINGS,
   isPrimedAttempt,
+  previewedAnswer,
+  repeatsAnswer,
   sessionProgress,
   startSession,
   withoutRevealed,
@@ -31,14 +35,18 @@ import {
   type Item,
   type Session,
 } from './model/session.ts'
-import type { UnrecordedEvent } from './model/events.ts'
+import { canonicalJson, type UnrecordedEvent } from './model/events.ts'
+import { familiarityView, reportCount } from './model/familiarity.ts'
+import { missedLast } from './practiceHelp.ts'
+import { StoreError } from './model/eventStore.ts'
+import type { MessageKey } from './messages.ts'
 import { appStore, type ProgressStore } from './model/progressStore.ts'
 import { replayer } from './model/replayer.ts'
 import type { ImportPlan } from './model/transfer.ts'
-import { indexData, type AppData, type Lesson } from './model/types.ts'
+import { indexData, type AppData, type Lesson, type LessonWord } from './model/types.ts'
 import { isSkipped } from './model/skips.ts'
 import { AboutPage, SourcesPage, CharacterPage, SearchPage, SearchQuery, SkippedPage, WordPage, type OnSkip } from './pages.tsx'
-import { GoneAnswers, ImportPage, ProgressProblem } from './progressPages.tsx'
+import { downloadCurrent, GoneAnswers, ImportPage, PendingReportRecovery, ProgressProblem } from './progressPages.tsx'
 import { clearDraft } from './placementDraft.ts'
 import { PlacementPage } from './placement.tsx'
 import { href, useRoute } from './route.ts'
@@ -71,6 +79,12 @@ const EMPTY_TALLY: Tally = { learning: 0, cards: 0, lessons: 0, reads: 0, readsG
 export default function App() {
   useKeyboardHints()
   const [data, setData] = useState<AppData | null>(null)
+  const pack = useFamiliarityPack(data, USE_NEW_STORAGE ? import.meta.env.VITE_HUIYI_FAMILIARITY_URL : undefined)
+  const reporting = useRef(false)
+  /** Lessons answered with the Not yet button on this page; the log cannot tell it from an assisted Show answer. */
+  const saidNotYet = useRef(new Set<string>())
+  const [writingReport, setWritingReport] = useState(false)
+  const [refreshingAfterReportDiscard, setRefreshingAfterReportDiscard] = useState(false)
   const [redirects, setRedirects] = useState<Map<string, string>>(new Map())
   const [location, openPage] = useRoute()
   const [query, remember] = useState('')
@@ -81,6 +95,8 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [journal, setJournal] = useState<Journal | null>(null)
   const saver = useRef<OpenJournal | null>(null)
+  const latestJournal = useRef<Journal | null>(null)
+  const [downloadNotice, setDownloadNotice] = useState<Notice | null>(null)
   const [store, setStore] = useState<ProgressStore | null>(null)
   const [storageError, setStorageError] = useState<Error | null>(null)
   /** This tab's role, known before the progress is read. */
@@ -118,19 +134,19 @@ export default function App() {
   }, [])
   useEffect(() => {
     if (!data) return
-    const opened = appStore({ data, undo: !USE_NEW_STORAGE })
+    const opened = appStore({ data, undo: !USE_NEW_STORAGE, allowReportImport: USE_NEW_STORAGE })
     // A tab may be away or closed to this site when another tab imports or resets.
     let historyKey: string | null = null
     try { historyKey = sessionStorage.getItem('huiyi.preview-history') } catch { /* tab storage blocked */ }
     const saving = openJournal(opened, (next) => {
+      // Always: a reloaded tab must find the cues of the history it reopens.
+      if (next.historyKey) setPreviewHistory(next.historyKey)
       if (next.historyKey && historyKey !== next.historyKey) {
-        if (historyKey !== null) {
-          clearDraft()
-          clearPreviews()
-        }
+        if (historyKey !== null) clearDraft()
         historyKey = next.historyKey
         try { sessionStorage.setItem('huiyi.preview-history', historyKey) } catch { /* compare in memory */ }
       }
+      latestJournal.current = next
       setStorageError(null)
       setJournal(next)
     }, setStorageError)
@@ -166,9 +182,22 @@ export default function App() {
   const role: Role = journal?.role ?? 'waiting'
   const saveError = journal?.error ?? null
   const retrySave = () => void saver.current?.retry()
+  const refreshProgress = useCallback(() => void saver.current?.refresh(), [])
+  const savedReports = mode === 'new' ? reportCount(journal?.reportContext?.history) : 0
+  const liveReports = journal?.pendingReports
+  const notedReports = store?.notedReports() ?? undefined
+  const pendingReports = liveReports ?? notedReports
+  const pendingIsNoted = !!notedReports && canonicalJson(notedReports) === canonicalJson(pendingReports)
+  const progressBlocked = writingReport || refreshingAfterReportDiscard || !!(journal?.pending.length || pendingReports)
+  const recoveryRole = claimed === 'writer' && journal ? journal.role : claimed
+  // A live batch is staged before every save. Offer recovery only when it needs attention.
+  const recoverableReports = !writingReport && (!liveReports || journal?.reportError || storageError || recoveryRole === 'reader')
+    ? pendingReports : undefined
+  const resetBlocked: MessageKey | null = progressBlocked ? 'recovery.blocked'
+    : !USE_NEW_STORAGE && savedReports > 0 ? 'recovery.replaceOlder' : null
 
-  // Answers that could not be saved are only on this page: ask before it closes.
-  const isUnsaved = saveError !== null && journal!.pending.length > 0
+  // A memory-only report and answers that could not be saved need this tab.
+  const isUnsaved = (!!(saveError || journal?.isGone) && !!journal?.pending.length) || (!!liveReports && !pendingIsNoted)
   useEffect(() => {
     if (!isUnsaved) return
     const ask = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -207,6 +236,35 @@ export default function App() {
   // Preserve the active card (including a revealed answer, choice or checkbox)
   // across hash navigation. Activity pauses listeners, guards and timers while hidden.
   let practice: ReactNode = null
+  const reportRecovery = store && recoverableReports && (
+    <PendingReportRecovery
+      store={store} pending={recoverableReports} noted={pendingIsNoted} problem={journal?.reportError} role={recoveryRole}
+      onRetry={saver.current ? async () => {
+        if (latestJournal.current?.pendingReports && !storageError) await saver.current?.retry()
+        else await saver.current?.refresh()
+      } : undefined}
+      onDiscard={async () => {
+        const saving = saver.current
+        const current = latestJournal.current
+        const live = current?.pendingReports
+        if (!saving || recoveryRole !== 'writer' || (current && current.role !== 'writer') ||
+            canonicalJson(live ?? store.notedReports()) !== canonicalJson(recoverableReports)) {
+          throw new StoreError('conflict', 'Progress changed. Please try again.')
+        }
+        setRefreshingAfterReportDiscard(true)
+        try {
+          if (live) await saving.discardReports()
+          else store.clearNotedReports(recoverableReports, true)
+          // Refusing an orphan can close the writer's database. A refresh reopens it and
+          // hands any read failure to the existing progress recovery screen.
+          await saving.refresh()
+          setDownloadNotice(null)
+        } finally {
+          setRefreshingAfterReportDiscard(false)
+        }
+      }}
+    />
+  )
   // `top`: a bar over another page (the way back to an open session).
   const frame = (children: ReactNode, layout: { session?: ReactNode; top?: ReactNode } = {}) => (
     <KeyboardContext.Provider value={{
@@ -214,11 +272,13 @@ export default function App() {
       changeScheme: controls => setPreferences({ controls }), helpOpen, setHelpOpen,
     }}>
       <CharacterShortcuts.Provider value={preferences.shortcuts === 'on'}>
-        <SearchQuery.Provider value={{ query, remember }}>
+        <SearchQuery.Provider value={{ query, remember, from: route.page === 'word' || route.page === 'character' ? route.from : undefined }}>
           <GuardContext.Provider value={setGuard}>
             <TextContext.Provider value={{ language: preferences.language, ...activeGuard }}>
               <Shell route={route} preferences={preferences} onPreferences={setPreferences} session={layout.session} top={layout.top}>
                 {practice && <Activity mode={layout.session ? 'visible' : 'hidden'}>{practice}</Activity>}
+                {reportRecovery}
+                {downloadNotice && (downloadNotice !== 'recovery.separate' || pendingReports) && <DownloadNotice notice={downloadNotice} />}
                 {children}
               </Shell>
             </TextContext.Provider>
@@ -231,10 +291,57 @@ export default function App() {
   if (loadError) return frame(<LoadError error={loadError} />)
   if (!data) return frame(<Loading />)
   if (!store) return frame(<Loading />)
-  if (journal?.isGone) return frame(<GoneAnswers journal={journal} onContinue={() => void saver.current?.discard()} />)
+  if (journal?.isGone) return frame(<GoneAnswers journal={journal} hasReportDraft={!!pendingReports} onContinue={() => void saver.current?.discard()} />)
   const progressError = storageError ?? replayed.error
-  if (progressError) return frame(<ProgressProblem key={progressError.message} error={progressError} store={store} role={claimed} pending={journal?.pending.length ?? 0} onRetry={() => void saver.current?.refresh()} />)
+  if (progressError) return frame(<ProgressProblem key={progressError.message} error={progressError} store={store} role={claimed} journal={journal} hasReportDraft={!!pendingReports} allowReports={USE_NEW_STORAGE}
+    onDiscardAnswers={() => void saver.current?.discard()} onRetry={refreshProgress} />)
   if (!journal) return frame(<Loading />)
+
+  const download = (name?: string) => {
+    const current = latestJournal.current ?? journal
+    try {
+      const complete = downloadCurrent(store, current, current.pendingReports ?? store.notedReports() ?? undefined, name)
+      setDownloadNotice(complete ? null : 'recovery.separate')
+    } catch (error) {
+      setDownloadNotice({ message: (error as Error).message })
+    }
+  }
+
+  const changeReport: ChangeReport = async (target, action) => {
+    const saving = saver.current
+    if (!pack || !saving) throw new StoreError('invalid', 'The reviewed sense is unavailable.')
+    if (action === undefined) return saving.report(target, undefined, pack.resolve)
+    if (role !== 'writer' || mode !== 'new' || reporting.current || refreshingAfterReportDiscard || pendingReports || store.notedReports())
+      throw new StoreError('conflict', 'The report cannot be changed in this tab right now.')
+    reporting.current = true
+    setWritingReport(true)
+    try {
+      return await (action === 'undo' ? saving.undoReport(target, pack.resolve) : saving.report(target, action, pack.resolve))
+    } finally {
+      reporting.current = false
+      setWritingReport(false)
+    }
+  }
+  const familiarity = (senses: readonly ReportSense[] | undefined) => pack && !!senses?.length && (
+    <FamiliarityControls senses={senses} journal={journal} resolve={pack.resolve}
+      pendingIsNoted={pendingIsNoted} busy={writingReport || refreshingAfterReportDiscard || !!pendingReports} onChange={changeReport} />
+  )
+  const entryFamiliarity = (word: string, reading: string) =>
+    familiarity(pack?.forWord(word).filter(({ target }) => target.pinyin.toLowerCase() === reading))
+  /** The learner's one current answer about a lesson's exact sense, if there is one. */
+  const lessonReport = (lesson: Lesson | undefined) => {
+    const sense = lesson && pack?.forLesson(lesson)
+    return sense && mode === 'new' ? familiarityView(journal.reportContext?.history, pack!.resolve).answer(sense.target) : undefined
+  }
+  const notYetKey = (word: LessonWord) => journal.historyKey + '|' + wordKey(word.simplified, word.pinyin)
+  /** The same for a retry, only when the last reading is known to have failed. */
+  const retryReport = (item: Item, word: LessonWord) =>
+    repeatsAnswer(state, data, item) && missedLast(replayed.log, word.simplified, word.pinyin, saidNotYet.current.has(notYetKey(word)))
+      ? lessonReport(data.lessonsByNumber.get(data.lessonByAnchor.get(wordKey(word.simplified, word.pinyin)) ?? 0)) : undefined
+  const lessonFamiliarity = (lesson: Lesson) => {
+    const sense = pack?.forLesson(lesson)
+    return sense && familiarity([sense])
+  }
 
   /**
    * New events in; stamped with the time, applied, and saved in the
@@ -257,7 +364,9 @@ export default function App() {
   }
 
   const answer = (item: Item, newEvents: UnstampedEvent[], result: Grade | 'lesson') => {
-    const recorded = record(newEvents)
+    // A correct choice or meaning supplied by a preview completes this
+    // prompt without writing a grade. Its original review stays due.
+    const recorded = newEvents.length ? record(newEvents) : journal
     if (!recorded) return
     const { state: nextState, log } = replay!(journalEvents(recorded), recorded.mode)
     const exposure = exposureAt(log, Date.now())
@@ -335,6 +444,7 @@ export default function App() {
         : item.type === 'choose'
           ? `choose-${item.character}-${item.pinyin}-${tally.cards}`
           : `${item.type}-${item.word}-${tally.cards}`
+    const checkPreview = () => !repeatsAnswer(state, data, item) && (evidenceGap(Date.now()) || previewedAnswer(item, data, includePreviews({ words: new Set(), readings: new Set() }, Date.now())))
     const onDone = (newEvents: UnstampedEvent[], result: Grade | 'lesson') => answer(item, newEvents, result)
     practice = (
       <SessionPage key={key} saveError={saveError} onRetry={retrySave} onEnd={endSession}>
@@ -344,21 +454,33 @@ export default function App() {
           <LessonCard
             lesson={withoutSkippedExamples(data.lessonsByNumber.get(item.lesson)!, practiceState, data)}
             data={data}
+            familiarity={lessonFamiliarity}
+            report={lessonReport(data.lessonsByNumber.get(item.lesson))}
             onDone={onDone}
-            checkPrimed={word => isExposed(word, includePreviews({ words: new Set(), readings: new Set() }, Date.now(), 'checks-only'))}
+            checkPrimed={word => evidenceGap(Date.now()) || isExposed(word, includePreviews({ words: new Set(), readings: new Set() }, Date.now(), 'lesson'))}
+            onReveal={(notYet) => {
+              const word = data.words.get(data.lessonsByNumber.get(item.lesson)!.word)!
+              // Show answer replaces an earlier Not yet that was never saved.
+              if (notYet) saidNotYet.current.add(notYetKey(word))
+              else saidNotYet.current.delete(notYetKey(word))
+              rememberReveal(data, { word, shows: 'reading' })
+            }}
           />
         ) : item.type === 'read' ? (
           <ReadCard
             word={data.words.get(item.word)!}
+            data={data}
+            report={retryReport(item, data.words.get(item.word)!)}
             first={item.first}
-            checkPrimed={() => isPrimedAttempt(state, item, data, exposureAt(replayed.log, Date.now()))}
+            checkPrimed={() => isPrimedAttempt(state, item, data, exposureAt(replayed.log, Date.now())) || (evidenceGap(Date.now()) && !repeatsAnswer(state, data, item))}
+            onReveal={() => rememberReveal(data, { word: data.words.get(item.word)!, shows: 'reading' })}
             askVocabulary={asksVocabulary(state, data, item)}
             onDone={onDone}
           />
         ) : item.type === 'choose' ? (
-          <ChoiceCard makeQuestion={() => choiceQuestion(practiceState, data, item.character, item.pinyin)} onDone={onDone} />
+          <ChoiceCard data={data} checkPreview={checkPreview} onReveal={({ character, pinyin }) => rememberReveal(data, { character, pinyin })} makeQuestion={() => choiceQuestion(practiceState, data, item.character, item.pinyin)} onDone={onDone} />
         ) : (
-          <MeaningCard word={data.words.get(item.word)!} onDone={onDone} />
+          <MeaningCard checkPreview={checkPreview} onReveal={() => rememberReveal(data, { word: data.words.get(item.word)!, shows: 'meaning' })} word={data.words.get(item.word)!} data={data} onDone={onDone} />
         )}
       </SessionPage>
     )
@@ -378,12 +500,14 @@ export default function App() {
 
   if (route.page !== 'home' && route.page !== 'practice') {
     return frame(
-      route.page === 'search' ? (
+      route.page === 'progress' ? (
+        <Breakdown key={href(route)} data={data} state={state} route={route} />
+      ) : route.page === 'search' ? (
         <SearchPage data={data} redirects={redirects} query={route.query} />
       ) : route.page === 'word' ? (
-        <WordPage key={route.word} data={data} state={state} word={route.word} onSkip={onSkip} />
+        <WordPage key={`${route.word}|${route.reading}`} data={data} state={state} word={route.word} reading={route.reading} onSkip={onSkip} familiarity={entryFamiliarity} />
       ) : route.page === 'character' ? (
-        <CharacterPage key={route.character} data={data} character={route.character} />
+        <CharacterPage key={`${route.character}|${route.reading}`} data={data} state={state} character={route.character} reading={route.reading} onSkip={onSkip} familiarity={entryFamiliarity} />
       ) : route.page === 'about' ? (
         <AboutPage />
       ) : route.page === 'sources' ? (
@@ -397,16 +521,27 @@ export default function App() {
           <OtherTab role={role} />
         </div>
       ) : route.page === 'import' ? (
-        mode === 'old' ? (
+        refreshingAfterReportDiscard ? (
+          <Loading />
+        ) : mode === 'old' ? (
           <NotMoved problem={journal.problem ?? ''} />
         ) : (
-          <ImportPage data={data} state={state} store={store} onImport={async (plan: ImportPlan, how) => {
-            await saver.current!.importFile(plan, how)
-            setNotice(null)
-            clearDraft()
-            clearPreviews()
-            setSession(null)
-          }} />
+          <ImportPage
+            data={data} state={state} store={store} blocked={progressBlocked}
+            allowReports={USE_NEW_STORAGE} resolve={pack?.resolve} onBackup={() => download('huiyi-progress-backup.json')}
+            onImport={async (plan: ImportPlan, how) => {
+              if (reporting.current || latestJournal.current?.pendingReports || store.notedReports()) throw new StoreError('conflict', 'Progress changed. Please try again.')
+              const replaced = previewHistory()
+              await saver.current!.importFile(plan, how)
+              setNotice(null)
+              clearDraft()
+              // A report-only Combine introduces no learning history, even in an empty browser.
+              const reportOnly = !!plan.file.reports && plan.file.events.length === 0
+              if (how === 'combine' && (plan.relation !== 'empty' || reportOnly)) continuePreviews(replaced)
+              else clearPreviews(replaced)
+              setSession(null)
+            }}
+          />
         )
       ) : (
         <PlacementPage
@@ -418,7 +553,7 @@ export default function App() {
           }}
           data={data}
           state={state}
-          checkPrimed={(word, seed) => isExposed(word, exposureAt(replayed.log, Date.now(), seed))}
+          checkPrimed={(word, seed) => evidenceGap(Date.now()) || isExposed(word, exposureAt(replayed.log, Date.now(), seed))}
           onPlace={(newEvents) => {
             if (!record(newEvents)) return false
             setSession(null)
@@ -445,9 +580,16 @@ export default function App() {
       saveError={saveError}
       onRetry={retrySave}
       onStart={start}
-      onDownload={() => downloadText(store.exportText(journal.pending), 'huiyi-progress.json', 'application/json')}
+      onDownload={() => download()}
+      savedReports={savedReports}
+      resetBlocked={resetBlocked}
       onReset={async () => {
-        if (role !== 'writer' || !saver.current) return
+        if (role !== 'writer' || !saver.current || reporting.current || latestJournal.current !== journal ||
+          latestJournal.current.pending.length || latestJournal.current.pendingReports || store.notedReports() || resetBlocked) {
+          setNotice('recovery.blocked')
+          return
+        }
+        const replaced = previewHistory()
         try {
           await saver.current.reset()
         } catch {
@@ -455,7 +597,7 @@ export default function App() {
           return
         }
         setNotice(null)
-        clearPreviews()
+        clearPreviews(replaced)
         clearDraft()
         setSession(null)
       }}
@@ -477,6 +619,11 @@ function withoutSkippedExamples(lesson: Lesson, state: LearnerState, data: AppDa
 function NotMoved({ problem }: { problem: string }) {
   const { t } = useText()
   return <div className="page"><h1 className="page-title">{t('tools.import')}</h1><p className="note">{t('app.notMoved', { message: problem })}</p></div>
+}
+
+function DownloadNotice({ notice }: { notice: Notice }) {
+  const { t } = useText()
+  return <p className="page note" role="status">{typeof notice === 'string' ? t(notice) : t('recovery.downloadFailed', { message: notice.message })}</p>
 }
 
 function Loading() {

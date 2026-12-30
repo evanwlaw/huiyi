@@ -2,11 +2,11 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Next — review the [Step 3 corrections](#step-3-make-quick-check-optional-and-add-back) on `fix-step-3`.** The initial implementation merged in PR #22. The 12 audit fixes await owner review. Step 4 has not started.
+**Next — choose the next phase.** [Step 4](#step-4-link-home-progress-headings-to-word-lists) is complete and [Step 6](#step-6-adapt-practice-to-words-learners-understand-by-sound) has a text-only local preview. Home links to six learning lists and a separate list of skipped words. The local experiments in Steps 5, 6 and 11 leave production decisions open.
 
 ## Audit and scope
 
-Rechecked main at `9d83960`. Since the original `7de8d2c` audit, `2b2ac2d` added the working agreements and roadmap, PR #12 merged and the README gained the lesson screenshot. No intervening app, pipeline or test changes completed further steps. Paths start at the repository root. Model filenames refer to `web/src/model/`, UI files to `web/src/` and Python modules to `pipeline/`.
+Checked the development index against `main` at `3b5f465` on 2026-12-26. [PR #22](https://github.com/evanwlaw/huiyi/pull/22) delivered Step 3 and [PR #23](https://github.com/evanwlaw/huiyi/pull/23) merged all 12 audit fixes. The original audit at `7de8d2c` and its follow-up at `9d83960` provide the historical baseline. Paths start at the repository root. Model filenames refer to `web/src/model/`, UI files to `web/src/` and Python modules to `pipeline/`.
 
 - **[x] Verified** means implemented and verified against source plus tests, generated records, direct queries or identified historical evidence. For research it means the finding was established. It does not imply learner validation.
 - **[ ] Open** means not implemented unless labelled **Unverified** (implemented but unverified), **Conflict** (conflicting with existing functionality), or a pending verification task. **Superseded** denotes obsolete behavior or assumptions retained for context. **Partial** means partially implemented. Follow its separate checked and open requirements. Historical approvals and previous measurements are labelled explicitly.
@@ -41,13 +41,13 @@ Use this index for assignments. Check the individual requirements under each hea
 
 **Home and navigation**
 
-- [ ] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — implementation and regression checks complete, owner review of `fix-step-3` pending. Physical devices and other learners’ saves remain release checks.
-- [ ] [Step 4. Link Home progress headings to word lists](#step-4-link-home-progress-headings-to-word-lists)
+- [x] [Step 3. Make Quick Check optional and add Back](#step-3-make-quick-check-optional-and-add-back) — merged and verified. [Release checks](#3e-release-verification) on physical devices and other learners’ saves remain open.
+- [x] [Step 4. Link Home progress headings to word lists](#step-4-link-home-progress-headings-to-word-lists) — verified in emulated browsers.
 
 **Heritage learning**
 
-- [ ] [Step 5. Evaluate Mandarin voices and add dictionary audio](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio)
-- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound)
+- [ ] [Step 5. Evaluate Mandarin voices and add dictionary audio](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) — two voices selected for private testing, pronunciation review and production open.
+- [ ] [Step 6. Adapt practice to words learners understand by sound](#step-6-adapt-practice-to-words-learners-understand-by-sound) — storage, report screens and text-only study prompts verified locally on two lessons; audio, wider coverage and learner checks open.
 - [ ] [Step 7. Assess listening and reading separately during placement](#step-7-assess-listening-and-reading-separately-during-placement)
 - [ ] [Step 8. Teach characters through familiar words](#step-8-teach-characters-through-familiar-words)
 - [ ] [Step 9. Add a dedicated practice mode for familiar words](#step-9-add-a-dedicated-practice-mode-for-familiar-words)
@@ -55,8 +55,8 @@ Use this index for assignments. Check the individual requirements under each hea
 
 **Dictionary and personal lessons for 1.0**
 
-- [ ] [Step 11. Expand dictionary coverage beyond lessons](#step-11-expand-dictionary-coverage-beyond-lessons)
-- [ ] [Step 12. Simplify dictionary entries and fix the Reading underline](#step-12-simplify-dictionary-entries-and-fix-the-reading-underline)
+- [ ] [Step 11. Expand dictionary coverage beyond lessons](#step-11-expand-dictionary-coverage-beyond-lessons) — lookup and identity prototypes verified, production open.
+- [ ] [Step 12. Simplify dictionary entries and fix the Reading underline](#step-12-simplify-dictionary-entries-and-fix-the-reading-underline) — unified entries verified locally, further polish deferred.
 - [ ] [Step 13. Turn dictionary entries into personal lessons](#step-13-turn-dictionary-entries-into-personal-lessons)
 - [ ] [Step 14. Add common slang and internet vocabulary](#step-14-add-common-slang-and-internet-vocabulary)
 - [ ] [Step 15. Support both scripts in dictionary search and display](#step-15-support-both-scripts-in-dictionary-search-and-display)
@@ -71,7 +71,8 @@ Use this index for assignments. Check the individual requirements under each hea
 
 ## Shared rules for every assignment
 
-- Updating the roadmap after verification is part of the definition of done for every development assignment. Update both the index and the affected requirements. Check off a step only after verification. For read-only reviews, report the findings and leave the file unchanged until a documentation update is authorized. Step 5 stays open through voice approval and production integration.
+**Definition of Done.** Verify the scoped acceptance criteria on the final code. Show regression evidence for defects, run relevant learner flows and automated checks, and resolve independent review findings. Record measured results, skipped checks and remaining limitations. Update the index, affected requirements and current design docs. For read-only work, hand off proposed edits. Check off only verified scope and distinguish local evidence, merge status, human validation and release approval.
+
 - Inspect the repository and existing work before editing. Reuse the scheduler, placement logic, data pipeline, and UI components where they fit. This brief describes desired behavior. Verify implementation details in the current checkout.
 - Work only on the requested step. If a dependency is missing, identify the smallest prerequisite and finish any independent work. Avoid unrelated cleanup or changes to generated datasets.
 - Preserve saved progress, paused sessions, lesson IDs, and existing review dates. Test migrations against an old save. Unknown information stays unknown. Keep the data model compatible with simplified and traditional forms even if script support ships later.
@@ -101,10 +102,10 @@ Use this index for assignments. Check the individual requirements under each hea
 ### Evidence boundaries and persistence
 
 - [x] `learner.ts` stores self-graded word reading, app-graded character choice and meaning practice separately. `vocab` is the latest `known` or `new` keyed by simplified word and lexical numbered pinyin. Leaving “New word to me” unchecked can record known. New creates a meaning card. None of that establishes spoken comprehension. `curriculum.ts` rematches lessons by anchor and reading, filters obsolete readings and discards legacy placement-generated known answers with matching timestamp and target.
-- [x] `exposure.ts` replays the last 30 minutes of logged reveals across sessions. `web/src/previewExposure.ts` adds per-tab `sessionStorage` previews with memory fallback. Word pages include alternate readings. Example previews, character readings and sound components count. Bare character-page links do not. Showing a word also exposes each mapped single-character reading, without exposing every compound containing it.
+- [x] `exposure.ts` replays the last 30 minutes of logged reveals across sessions. `web/src/previewExposure.ts` adds per-tab `sessionStorage` previews with memory fallback. Word pages include alternate readings. Example previews, character readings and sound components count. Bare character-page links do not. Showing a word exposes its supported character readings without exposing every compound containing them.
 - [x] `7de8d2c` changed `pages.tsx` to observe intersecting search results after a 500 ms input pause, including later scrolling. It supersedes recording transient matches on every keystroke. `cards.tsx` captures assistance at read reveal (`f231b82`). Opening a full entry afterwards cannot rewrite that attempt. Scheduled exposed readings are held when planning. If looked up mid-session, a primed scheduled “Got it” or “Close” leaves the check due, a miss still counts. Relearning and reinforcement are exempt. `pilot.ts` distinguishes primed evidence.
-- [x] **Exposure boundary.** At the original audit, placement options were untracked. Step 3 now records the displayed target in tab-local preview storage before any response. A placed event itself still exposes nothing to `shownBy`. Preview visibility approximates attention. Lesson reveal now checks recent placement prompts. General dictionary assistance on lesson self-ratings and future audio remain separate work in Steps 5–8.
-- [x] **Step 1 recommendation** (see [Step 3 trade-offs](#persistence-design-review) before choosing storage) — preserve `huiyi.events.v1`. `storage.ts` validates a closed lesson/vocab/review union. An unknown kind can invalidate a save on old clients. Start with separately versioned, validated learner preferences and evidence keyed to stable targets. Use a mapping from legacy simplified + reading to curated word/sense IDs, keep exact written form on reading evidence and keep script aliases separate from regional synonyms. Avoid mutable glosses, array offsets or lesson numbers as identity. Keep unresolved matches unknown. Only introduce sense IDs where distinctions require them.
+- [x] **Exposure boundary.** At the original audit, placement options were untracked. Step 3 now records the displayed target in tab-local preview storage before any response. A placed event itself still exposes nothing to `shownBy`. Preview visibility approximates attention. Lesson reveal checks recent placement prompts and, since Step 4, direct previews. Audible exposure remains open in Step 5.
+- [x] **Historical Step 1 recommendation** (see the [Step 3 storage decision](#persistence-design-review) for the adopted design) — preserve `huiyi.events.v1`. `storage.ts` validates a closed lesson/vocab/review union. An unknown kind can invalidate a save on old clients. Start with separately versioned, validated learner preferences and evidence keyed to stable targets. Use a mapping from legacy simplified + reading to curated word/sense IDs, keep exact written form on reading evidence and keep script aliases separate from regional synonyms. Avoid mutable glosses, array offsets or lesson numbers as identity. Keep unresolved matches unknown. Only introduce sense IDs where distinctions require them.
 
 ## Step 2. Review dictionary design and data sources
 
@@ -136,14 +137,14 @@ Use this index for assignments. Check the individual requirements under each hea
 
 ## Step 3. Make Quick Check optional and add Back
 
-**Corrections ready for review.** Quick Check is optional. Learners can skip and restore words and import progress into IndexedDB. The automated checks below cover the 12 issues found after the initial merge. The release checks in 3E remain open.
+**Implemented and merged.** Quick Check is optional. Learners can skip and restore words and import progress into IndexedDB. The automated checks below cover the 12 issues found after the initial merge. The release checks in 3E remain open.
 
 - [x] `web/src/placement.tsx` supports editing the current grid, finishing the sweep early, a sampled check, results and confirmation. Only an offer to apply eligible lessons warns about ending an open session. `placement.ts` samples unfinished lesson anchors in lesson-number bands 1–100, 101–300, 301–600, 601–1000 and 1001+. Up to 30 grids of 12 rotate across bands. Fewer than 25% tapped closes a band early.
 - [x] Up to 16 taps return as four-option pinyin questions. Known valid alternatives are excluded as distractors. Trust requires 75% per band, using overall accuracy for untested bands. Only tapped, trusted, non-failed lessons advance. Follow-up checks start on day three in groups of 20 lessons a day. **Superseded assumption** — no predictor promotes untapped words. With no checks the trust fallback is zero.
 - [x] Back through grids and questions, including the first grid, first question and results. Return to selection, edit taps and choices and preserve unaffected earlier and later selections. See `web/src/placement.tsx` and [placement design](learning-design.md#placement).
 - [x] `placementDraft.ts` reconstructs reachable screens and the sample from the saved seed. Track the cursor separately from the answers. Shuffle options by seed and lesson so shifting a question keeps its choices.
 - [x] Keep initial and edited answers separate. An assisted answer or corrected miss cannot earn placement. Removed misses still constrain trust so deselecting them cannot promote the remaining taps. A removed success cannot help. Preserve the existing threshold, scheduling and placement event format.
-- [x] Record the target's pronunciation and mapped readings even for abandoned checks. Hold assisted practice for the existing 30-minute window. On an anchor lesson exposed by placement, offer study and Continue instead of self-credit. Preserve attempts revealed earlier. The original broad preview guard also caught ordinary lesson examples during testing. Restricting the new lesson guard to placement preserved normal grading.
+- [x] Record the target's pronunciation and supported readings even for abandoned checks. Hold assisted practice for the existing 30-minute window. On an anchor lesson exposed by placement, offer study and Continue instead of self-credit. Preserve attempts revealed earlier. The original broad preview guard also caught ordinary lesson examples during testing. Step 4 separates ordinary examples from direct previews to preserve normal grading.
 - [x] Recover unfinished work across same-tab navigation and reload with validated `huiyi.placement.v1` session storage. Confirmation alone applies results. Discard clears the draft without deleting exposures or changing learner progress. Invalid or stale drafts start over. Blocked storage limits recovery to the mounted page.
 - [x] Regression checks in `placementDraft.test.ts` and `web/e2e/design.spec.ts` cover band changes, correction and deselection, retained choices, reload, empty results, existing progress, paused lessons before and after reveal, keyboard activation, pressed states, both themes and all language modes. No physical-device claim.
 - [x] Initial Back and recovery verification — 586 Python and 153 Vitest tests, type check, production build, 321 UI messages, 73 Chromium and 128 WebKit tests passed. Size check reported 120 KB app and 556 KB lesson data gzipped. The unchanged [placement simulation](#5-placement) reproduced 111/111 recoveries over five seeds. It models the original no-edit path only.
@@ -151,7 +152,7 @@ Use this index for assignments. Check the individual requirements under each hea
 - [x] `placementResults.tsx` distinguishes selected / shown words, checked words, unaided passes, words needing practice and eligible lessons. Show missed and assisted words first with original and changed choices, correct pinyin, gloss and a dictionary link. Expand correct answers on request. Displayed answers renew exposure without rewriting first responses.
 - [x] Offer Apply placement only for eligible lessons. Otherwise start or resume practice, or edit an empty selection. Keep Back, Edit selection and Discard and exit accessible by keyboard.
 - [x] Results verification — 153 Vitest, 75 Chromium and 132 WebKit tests passed, including mixed results, all misses, all correct, corrections, no selection, dictionary return and paused practice. Type check, production build, 328 UI messages and transfer budgets passed (121 KB app and 556 KB lesson data gzipped). Chromium axe checks found no WCAG A/AA violations under the placement container on an English check and 12 expanded result layouts (320 and 1280 px, light and dark, all three languages). A simulated reload after 31 minutes renewed exposure for 的 and blocked lesson self-credit. Physical devices and screen reader speech remain unverified.
-- [x] **Approved diagnostic policy.** Quick Check will be optional. A pass never silently requests a skip.
+- [x] **Approved diagnostic policy.** Quick Check is optional. A pass never silently requests a skip.
 - [x] **Approved skip policy.** Only deliberate confirmation excludes a selected word/reading and its meaning reviews until manual restoration. Passing Quick Check never creates a permanent exclusion. No mastery credit or conversion of previous placements.
 
 ### Persistence design review
@@ -298,7 +299,7 @@ Skip targets use the existing `wordKey`. Unmatched skips stay inactive and resto
 
 #### 3E. Release verification
 
-**Audit corrections verified on 2026-12-26.** Owner review is pending. Tests live under `web/src/model/` and `web/e2e/`.
+**Audit corrections verified on 2026-12-26.** PR #23 merged the same day. Tests live under `web/src/model/` and `web/e2e/`.
 
 - [x] **Recovery and deadlines (1–3).** Downloads keep the last snapshot and pending answers once each, including after a late commit and failed retry. Timed-out skips, restores, resets and imports abort or wait for the actual transaction result. The legacy fallback refuses to retry into reset or replaced histories. See `progressStore.spec.ts`, `eventStore.spec.ts`, `transfer.test.ts` and `journal.test.ts`.
 - [x] **History integrity (4–6).** `transfer.test.ts` checks conflicting durable ordering, provisional downloads, a missing sequence despite an explicit predecessor and undo with a single foreign answer.
@@ -327,40 +328,80 @@ It proposed one versioned document (`schema`, `generation`, `revision`, `events`
 
 ## Step 4. Link Home progress headings to word lists
 
-**Partial · counts exist. Destinations and individual explanations are open.**
+**Implemented.** Each label and number opens a list with its own explanation. See [Home progress](interface.md#home-progress) and [learning evidence](learning-design.md#what-the-app-records).
 
-- [x] Verified `web/src/home.tsx` and `session.ts` (`progress`). The five figures and lesson total use different units.
-- [ ] Replace the combined note with touch- and keyboard-accessible explanations. Derive each list and count from the same filter.
+- [x] `web/src/home.tsx` uses the lengths of the lists from `session.ts` (`progressLists`) and `skips.ts` (`skippedWords`). In `session.test.ts`, seven introduced character readings and seven completed lessons yield eight introduced words and one mastered word.
+- [x] `skips.test.ts` checks that a skip can reduce the lesson total. Completed lessons still count. An unfinished lesson with nothing left to teach drops out of the denominator.
+- [x] Touch and keyboard users can open every row, including zero counts. The accessible link name includes the number. Skipped words moved from Your data to the last row of Progress.
 
-| Destination still to build | Verified membership and proposed explanation |
+| Destination in Home order | Verified membership |
 |---|---|
-| [ ] Introduced character readings | Each introduced character + reading, including placement. Link to words using that reading. |
-| [ ] Recognized character readings | Current choice cards at step 3 or higher. You reached the 16-day rung for choosing this character by reading. |
-| [ ] Introduced words | Current reading cards, including placed words still awaiting a first check. |
-| [ ] Mastered words | Current reading cards at step 3 or higher. Your self-graded reading reached the 16-day rung. |
-| [ ] New vocabulary | Latest “new” responses for current word readings, even if a meaning card later retired. |
-| [ ] Lessons done | Completed lessons or lessons whose new readings are all introduced. Show the lesson and anchor. |
+| [x] Lessons done | Completed lessons or lessons whose new readings are all introduced. Show the lesson number and anchor. |
+| [x] Introduced character readings | Each introduced character and reading after replay, including placement. Link to the words using that reading. |
+| [x] Recognized character readings | Current choice cards at step 3 or higher, including retired cards. Open the words for that exact reading. |
+| [x] Introduced words | Current reading cards, including placed words still awaiting a first check. |
+| [x] Mastered words | Current self-graded reading cards at step 3 or higher. |
+| [x] New vocabulary | Latest “new” responses for current word readings, even if a meaning card later retired. |
+| [x] Skipped words | Each active word and reading once, including unmatched historical skips. Restore remains reading-specific. No mastery credit. |
 
 - [x] `scheduler.ts` uses 1, 3, 7, 16, 35, 80, 180 days. The rung is neither time remaining nor a direct measure of retention. Mastered choice and meaning cards retire. Word reading continues. `97358f9` already replaces zero due with a live next-review countdown when scheduled.
-- [ ] **Conflict** — a flat word list cannot explain a character-reading total. Link each heading and number to its actual unit, then offer word drill-down. Check empty states, count parity, browser Back, focus, long translations and no scheduled reviews. Keep the scheduler unchanged.
+- [x] `web/e2e/breakdowns.spec.ts` covers empty and populated counts, 500 placed lessons, missing or changed anchors, browser Back, scroll, focus and dictionary return. The character drill-down separates 行 *háng* in 银行 from *xíng* in 进行. Existing Home tests cover no scheduled reviews and the countdown.
+- [x] Visible pronunciations use the existing 30-minute preview window. A paused review with a 31-minute visit before reveal stays assisted. A visit after reveal preserves independent credit. Offscreen rows stay unexposed.
+- [x] On the full export, independent membership checks matched all six learning lists for three simulated 90-day histories. Both isolated engines showed 1,646 completed lessons and 1,870 introduced readings after placing all lessons, cleared all seven counts on reset and restored an unmatched 学费 skip after import. Layout checks covered 11 widths, both themes and all language and pinyin combinations. These are automated checks. Physical devices and human validation remain release work.
+
+- [x] **Before the independent audit, 2026-12-27.** 319 unit tests, 120 Chromium and 181 WebKit app tests passed. Storage passed 245 checks with one Chromium-only check skipped in WebKit. TypeScript, production build, 415 interface messages, 11 simulated learners over 180 days and all 1,646 individual lesson skips passed. Gzipped transfer measured 145 KB for the app and 556 KB for lesson data.
+
+### Step 4 audit corrections
+
+- [x] Restoring 的 after seeing *de* uses the assisted lesson path for 30 minutes. Ordinary examples keep normal lesson grading.
+- [x] Progress and dictionary links check the lexical syllable against the mapped reading. Across 4,792 words, 8,708 positions matched directly and 136 neutral positions had support, including eight classifier reductions. The display filter omitted 24 ambiguous positions including 发 in 头发 and 分 in 部分. Checking all 1,804 characters gave 8,800 of 8,823 distinct word and reading links. 看看 keeps its link through the first 看. Saved keys and generated files are unchanged.
+- [x] Hold matching character and meaning reviews before planning and recheck queued reviews after each answer. Freeze help on the character pick or meaning reveal. Assisted successes leave the review due. Later lookups preserve independent answers.
+- [x] Observe pinyin and meanings separately in progress and settled search results. The skipped list ignores visible padding and exact viewport contact. `web/e2e/audit.spec.ts` covers all five findings and adjacent controls in Chromium and WebKit.
+- [x] **After corrections, 2026-12-27.** All 15 audit cases passed in both engines. Full runs passed 321 unit tests, 135 Chromium and 196 WebKit app checks, and 245 storage checks with the Chromium-only site clearing check skipped in WebKit. TypeScript, build, 417 interface messages, 11 simulated learners over 180 days and 1,646 individual skips passed. Gzipped transfers measured 146 KB for the app and 556 KB for data. Independent code and UI reviews reproduced all five defects on the earlier build and verified the fixes. The UI review also passed 1,584 layout checks in browser emulation.
+
+- [x] **Character exposure.** `addWords` uses `linkedReading` for previews, queued cards and logged reveals. The full export check matched all 8,800 supported word and reading links across 4,792 words. Viewing 头发 leaves a due 发 *fā* choice available. 发展 holds it. A neutral 多少 preview leaves 少 *shǎo* available, while the full entry shows that alternate pronunciation explicitly.
+
+- [x] **After the character exposure correction.** Both new regressions failed against the earlier implementation and passed in Chromium and WebKit. All 17 audit cases passed in each engine. The full suites passed 321 unit, 137 Chromium, 198 WebKit and 245 storage checks, with one expected WebKit storage skip. TypeScript, production build, UI pinyin, 11 simulated learners over 180 days and 1,646 individual lesson skips passed. App and data transfers were 146 KB and 556 KB gzipped. Independent review verified dictionary, Home progress and Search, including 42 adjacent exposure checks in both engines.
+
+### Step 4 assistance correction
+
+- [x] Pronunciation cues now live in local storage, scoped to the learner history, so a lookup in a second tab or a reload cannot be missed. Showing an answer records its own cue after that attempt's help is fixed and before the answer displays. The earlier audit corrections above remain as recorded; they described tab-local storage. See [learning-design.md](learning-design.md#what-the-app-records) for the design and its storage-failure limits.
+- [x] `web/e2e/cues.spec.ts` seeds 尴尬 as a first success four days earlier, so its review is due on day 3. A second-tab lookup from the dictionary or from Progress before the reveal, and an abandoned reveal followed by a reload, each previously saved unaided credit (a retry on day 4 advanced it to day 11). They now save `primed: true` and keep day 3, or hold the still-due review for 30 minutes without inventing a grade. After expiry the same review grades as ordinary unaided credit. Controls cover the same tab, a lookup after the reveal, an unrelated word, two tabs previewing different words, reset and blocked storage.
+- [x] Verification on this working tree, 2026-12-28. Against the earlier behavior the three core cases (second tab from the dictionary, second tab from Progress, abandoned reveal) failed in Chromium and WebKit, and the simultaneous-tab and reset cases also failed in WebKit; the same-tab, lookup-after-reveal, unrelated-word and blocked-storage controls passed. All 10 passed after the change in both engines. Full runs passed 326 unit tests, 147 Chromium and 208 WebKit app checks, and 245 storage checks (one expected skip). TypeScript, build and UI pinyin passed. Gzipped transfers: 146 KB app, 556 KB data. This is automated, agent-assisted evidence; independent verification is separate.
+
+- [x] **Storage-failure follow-up, 2026-12-28.** `web/e2e/cuefailures.spec.ts` seeds the due 尴尬 review and reveals without grading while cue reads throw, writes throw, every store fails, a write fails only at the reveal and reads fail after a successful write. Before the fix, six of seven cases failed in Chromium and in WebKit (the intact-storage control passed): the retry saved an unaided success and advanced to step 2, day 11. After it all 17 cue cases pass in both engines and the retry is either held without a grade or saved `primed: true` at step 1, day 3. The suspected reset/import race is covered by a deterministic unit test: late cleanup of the replaced history leaves a new-history cue. Automated, agent-assisted evidence only.
+
+- [x] **Second storage-failure follow-up, 2026-12-28.** Three further cases failed in Chromium and WebKit before the fix and pass after: a `localStorage` getter that throws after reads worked saved an unaided success (step 2, day 11) instead of `primed: true` at step 1, day 3; a failed-read window saved a relearning answer as `primed: true`, which replay ignores, leaving the card at step -1; and persistent read failures restarted the 30-minute window on every read. Relearning is now never primed, and one failure starts one window.
+
+- [x] **Consolidated assistance correction, 2026-12-28.** Four changes complete the rules for when a shown answer counts as help. The current design, including its limits, is in [Independent reading checks](learning-design.md#independent-reading-checks).
+  - A missed character choice or meaning is asked again at once, like a missed reading, both in the session and in a new one.
+  - Showing a lesson's answer, by **Show answer** or **Not yet**, records it, so abandoning the lesson and reopening it cannot save "read correctly".
+  - When storage cannot be read, each cue keeps its newest known time from memory, session storage, local storage or another tab's `storage` event. Uncertainty lasts at most 30 minutes per failure and ends when reads recover.
+  - Combining a file with existing progress keeps the last 30 minutes' cues with their original times. Reset, replacement and import into empty progress still discard them, as described in the entries above.
+- [x] Evidence for this correction: `web/e2e/assessment.spec.ts` has 47 cases covering the saved event, the replayed step and due date, or the absence of a grade. Before the change 19 failed in Chromium and 18 in WebKit (iPhone profile). S11 passed in that WebKit run only because of the order in which it lists stored items; with the order fixed, S11 failed in both engines in a separate run. After the change all 47 pass in both, as do 92 cases in the cue, storage-failure, audit, breakdown, progress and learning specs. 335 unit tests, TypeScript, build and UI pinyin pass. Gzipped transfers: 147 KB app, 556 KB data. Automated, agent-assisted evidence; physical devices, private browsing and real storage eviction are untested.
+- [x] Independent full run of that correction (tree `bac520fb`), before the clock fix below: 335 unit tests, 204 Chromium and 265 WebKit checks (61 of them desktop design), and 245 storage checks with one expected skip passed, as did the simulated learners, skips, TypeScript, build, UI pinyin and size (147 KB app, 556 KB data). A separate probe in it found the clock defect.
+- [x] **Clock set back, 2026-12-28.** 尴尬 was revealed, the clock went back five minutes and it was revealed again. The first time, now in the future, hid the second, so a retry within a minute saved an unaided success (step 2, day 11). A time still to come no longer replaces or hides one that has passed, and the review waits until exactly 30 minutes after the second reveal. The new case in `web/e2e/assessment.spec.ts` failed in Chromium and WebKit (iPhone profile) before the fix. Focused results after it: all 68 assessment, cue and storage-failure cases pass in each engine, with 338 unit tests, TypeScript, build and size (147 KB app, 556 KB data). The other browser suites were not rerun.
+- [x] **Independent verification after the clock fix, 2026-12-28** (working tree `37028605`). Codex code and interface reviews found no release blocker. All 338 unit, 205 Chromium and 266 WebKit checks passed. Storage passed 245 checks with one expected WebKit skip for Chromium-only site clearing. TypeScript, build, UI pinyin (417 messages), 11 simulated learners over 180 days and skips passed. Gzipped sizes were 147 KB for the app and 556 KB for lessons. The final browser runs used emulation and did not repeat every Progress theme, language and width combination.
+- **Clock limits.** Setting the clock forward again can shorten the hold. In a separate Node probe, rolling back five minutes and blocking a local storage write on the second reveal kept the review held five minutes longer than intended. No grade was awarded or saved due date changed in that probe.
 
 ## Step 5. Evaluate Mandarin voices and add dictionary audio
 
-**Open · audio integration absent.**
+**Partial · offline experiment verified.** Listening review, voice selection and production integration remain open.
 
 - [x] **Superseded prototype** — `88ebeb9` used browser `zh-CN` speech for whole words. Historical `web/src/audio.ts` and `docs/learning-design.md` describe playing 真的 for 的 and 53 missing safe stand-ins. `99d9552` removed audio. Device variation and one answer leak were reported. The leak was not independently reproduced. There is no production voice, clip manifest or scored listening bank today.
-- [ ] Check historical fixtures against today's targets. Never substitute a different word. Use the Step 1 baseline and distinguish unique recordings from dictionary rows.
+- [x] Matched all 91 historical fixture defaults against current targets. The 4,792 taught words and 1,870 character readings yield 5,676 distinct practice pairs after overlap. Never substitute a different word for a missing recording.
 - [ ] Before scoring, extend exposure to audible playback, including partial playback, previews, assessment and rapid navigation. Track the word and relevant readings, guard both lesson and read paths and freeze the first attempt before help. Test failed starts separately, muted or interrupted playback, replay after reveal, same-tab reload and the 30-minute boundary.
 
-**Start with a local listening test. Stop for voice approval before production work.** Steps 6, 7, and 9 will reuse the same audio. Have reviewed clips ready before piloting those features.
+Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 ### Local experiment
 
-> Claude, run only the local experiment in step 5. Give me the listening page and your findings, then wait for my decision.
+- [x] Compared [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) and [v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) locally. Reviewed alternative models, provenance and package terms. Public distribution rights remain unresolved.
 
-- [ ] Compare [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) and [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh). Check whether another local model offers better Mandarin pronunciation or control. Document model and voice versions, training data provenance, dependency licenses, and terms for distributing generated clips. Cite primary sources and flag unresolved questions.
-- [ ] Compare ordinary text input with explicit pronunciation control. Test converting HUIYI’s verified pinyin into the model’s [phoneme input](https://github.com/hexgrad/kokoro/blob/main/kokoro/pipeline.py). Listen to the result. Correct input alone cannot verify the recording.
-- [ ] Shortlist several male and female voices. Generate the same roughly 50 items per voice on the Mac. Include complete words and short sentences so listeners can hear natural tone changes.
+- [x] Tested ordinary text and [phoneme input](https://github.com/hexgrad/kokoro/blob/main/kokoro/pipeline.py) across four voices and 50 targets. Of 400 combinations, 390 were playable from 226 recordings and 164 reuses. Withheld eight for 一天 pending independent pronunciation evidence and two for 哪儿 without verified control of the rhotic ending.
+- [x] Verified offline playback, blind scoring, side-by-side replay, issue flags and score recovery in Chromium and WebKit. Measured generation time and compressed sizes and estimated pilot and library costs.
+- [x] Private playback compared two preferred Kokoro v1.1-zh voices on eight targets each. A separate private pilot has 16 clips, eight targets in each voice, and shares only 银行 and 我还没还钱。 with that comparison. No fluent listener’s verdict on its pronunciation is recorded. Evan wants both zm_010 and zf_001 available in Settings. The default voice, scored use and distribution remain open.
+- [ ] Have fluent listeners review senses, tones, reductions, clipping and naturalness for the words and sentences below. Report whole-item accuracy out of 50 by voice and method, withheld counts and naturalness on correct items. Resolve disputed readings before recommending a voice.
 
 | Listen for | Examples |
 |---|---|
@@ -371,9 +412,7 @@ It proposed one versioned document (`schema`, `generation`, `revision`, `events`
 | Everyday speech and slang | 尴尬、委屈、舍不得、破防、内卷 |
 | Rhythm in a sentence | 你怎么又忘记带钥匙了？ |
 
-- [ ] **Deliver** a temporary local listening page with each item’s hanzi, intended pinyin, and side-by-side replay buttons. Let the reviewer flag wrong readings, tone errors, clipped syllables, and unnatural delivery. Rank accuracy first and naturalness second. Separate measured results from judgments awaiting a fluent listener.
-
-- [ ] Count unique character readings, words, and assessment prompts in the available data. Measure generation speed and compressed clip sizes. Estimate total generation time and storage for the pilot and full library. Recommend a voice and a plan for hosting and correcting clips.
+- [ ] Approve the voice, pronunciation approach, correction process and hosting plan. Resolve licensing, attribution and distribution before shipping clips.
 
 **Pause here.** Keep the experiment outside production code. Leave the curriculum untouched. Do not generate the full library, commit, push, or deploy. Wait for approval of the voice and approach.
 
@@ -391,22 +430,34 @@ It proposed one versioned document (`schema`, `generation`, `revision`, `events`
 
 ## Step 6. Adapt practice to words learners understand by sound
 
-**Partial · reuse vocabulary and review replay. Spoken familiarity is new.**
+**Partial · text-only preview.** The provisional app budget is 200 KiB. Gzipped JS and CSS total 165,100 bytes in the ordinary build and 165,114 in the private preview. The local preview offers nine verified sense mappings for testing. The ordinary build has no bundled sense pack. Independent Chromium and WebKit checks on the combined preview confirmed that correcting and undoing a report for 行 *háng* leaves *xíng* unanswered and creates no grade.
+
+- [x] Both dictionary URLs offer separate reports for 行 *háng* and *xíng* when the local pack is enabled. The four direct and contextual paths passed in Chromium and iPhone WebKit. Reporting “line of business” kept “to walk” unanswered and added no learning event.
+
+- [x] The familiarity prototype passed 38 checks on each of the baseline and adapted Step 4 models. All 12 comparisons across three simulated histories (5,146 events) preserved original grades, dates, queues and evidence. Two learners who missed 尴尬 received different study prompts with identical review dates.
+- [x] The adapted prototype reused Step 4 exposure rules across 6,780 word and single-character pairs. The old helper held 19 additional pairs. Keep 头发 separate from 发 *fā* while 发展 still exposes it.
+- [x] [Separate familiarity storage](learning-design.md#spoken-familiarity-storage) preserves grade replay. Tests cover corrections, concurrent reports, undo, recovery and distinct-grade imports in both orders. All 12 stale-writer cases passed after the reconnect fix. The final local run passed 396 unit, 205 Chromium, 266 WebKit and 295 storage checks with one expected WebKit skip. The app used 153,417 of 153,600 gzip bytes.
+- [x] Show recovery and loss warnings, handle pending and orphaned downloads, and verify that discarding one queue preserves the other. Both engines passed the discard, Reset and Import checks.
+- [ ] Check older-client export limits with learners and verify recovery on physical devices before release.
 
 - [x] `cards.tsx` already has lesson recognition, reading self-grades, a new-word toggle and meaning review. 尴尬 is anchor 1226 (`gan1 ga4`). Test both a lesson and a later read.
 - [ ] **Conflict** — “Not yet” already shows the answer and ordinary self-grading follows reveal. Add a pre-meaning help or “can't read” branch. Capture the original attempt before playback and avoid awarding an independent success from the assisted response. Do not require learners to claim they understood before they can see the answer.
-- [ ] Extend replay with separate, correctable evidence using Step 1’s identity rules and the approved storage format once chosen. Keep existing meaning answers and due dates. Guard lesson self-ratings against dictionary exposure before reveal. Preserve a prior report on skip or playback failure. Avoid deriving a scored listening response from self-report.
+- [ ] Preserve the [Step 3 event log](#3a-event-model-and-deterministic-replay) and Step 4 lesson guards when adding reports. Capture the intended sense and assistance at reveal. Skip and playback failure must preserve prior reports. Keep missing evidence unknown.
 - [x] **Approved familiarity policy.** Voluntary, correctable reports from dictionary entries and lessons stay separate from vocabulary knowledge, listening scores and reading mastery.
-- [ ] Add both entry points. Distinguish the intended Mandarin sense from a related home-language expression. Keep a text-only route and a way to report an unfamiliar pronunciation.
+- [x] Offer a text-only familiarity prompt for a mapped sense in the dictionary and after lesson reveal. The private pack links two exact lessons, 尴尬 and 银行.
+- [ ] Verify with learners that the wording distinguishes the Mandarin sense from a related home-language expression. Provide a way to report an unfamiliar pronunciation.
+- [x] Every place a practice card was found to show another word’s pinyin now [counts as seen](learning-design.md#independent-reading-checks): the open Dictionary panel (银行 names 个 *gè*), its closed line of other readings (多少 names 少 *shǎo*), example pop-ups, sound clues, and meaning or choice cards left unanswered. Before the fix, reviewing 个 ten minutes after seeing it in 银行 saved an unaided success and moved it 7 days. Tests in both engines cover the 30-minute boundary and keep 发 *fā* independent of 头发.
+- [x] A guard test reads the pinyin on five representative cards and requires each reading to be recorded. It does not cover pop-ups or tooltips.
 
 - [ ] After an unsuccessful unaided reading attempt, offer audio before showing the meaning. Ask “Did you already know this word when you heard it?” only when the answer adds information.
 
-- [ ] Offer “I use it,” “I understand it,” “Sounds familiar,” “New to me,” and Skip. Let learners correct their answer later. Avoid asking again on every review.
-- [ ] Store the answer separately from reading progress. Without an earlier report, skip, unavailable audio or an old save leaves familiarity unknown. “Sounds familiar” alone does not establish comprehension.
-- [ ] For “I use it” or “I understand it,” focus on linking the sound to the written word. For tentative or new vocabulary, include a short meaning and example. Preserve ordinary practice when unknown.
+- [x] Offer “I use it,” “I understand it,” “Sounds familiar,” “New to me,” and Skip for mapped senses in the local preview. Learners can correct or undo a report without changing grades.
+- [ ] Verify in the learner flow that without an earlier report, skip, unavailable audio or an old save leaves familiarity unknown. “Sounds familiar” alone does not establish comprehension.
+- [x] After a missed reading of 尴尬 or 银行, a [text-only study prompt](learning-design.md#study-prompt-after-a-missed-reading) follows the learner’s report. “I use it” and “I understand it” link the sound to the characters. “Sounds familiar” and “New to me” start from the meaning. Without a usable report, practice stays ordinary. The other lessons have no reviewed mapping yet.
 - [ ] Keep the distinction between a learner's report and a scored listening exercise. A correct reading does not automatically prove comprehension.
 
-- [ ] **Verify** two learners who miss 尴尬 get different follow-ups. Neither gets independent reading credit from audio. An edited answer survives reload, changes future practice, and leaves existing review dates intact.
+- [x] **Verified with synthetic learners.** Two learners who miss 尴尬 get different prompts. Five runs (no report and each of the four answers) with identical grades produced the same questions, card order, saved events and due dates. A corrected report survives reload, changes the next retry and leaves review dates alone.
+- [ ] Check with real learners that the prompts help. Once audio exists, verify that it gives neither learner independent reading credit.
 
 ## Step 7. Assess listening and reading separately during placement
 
@@ -484,7 +535,12 @@ It proposed one versioned document (`schema`, `generation`, `revision`, `events`
 
 ## Step 11. Expand dictionary coverage beyond lessons
 
-**Partial · expand the searchable export independently of teaching eligibility.**
+**Partial · isolated lookup verified.** Expanded production lookup and distribution review remain open.
+
+- [x] The local trial added 500 compounds in an optional 25,386-byte gzipped file. 帖子, 贴子 and `tie3zi5` reach the same outside-course entry. English search found 帖子 last among 17 results for “post”. No new practice targets were created.
+- [x] The proposed versioned identity contract passed 73 cases with the Step 6 prototype. Ten reviewed sense bindings cover nine course uses and one optional use. Rewording a definition preserves identity. A redirect alone grants no familiarity.
+- [x] The isolated Step 11 resolver in `web/src/model/dictionaryIdentity.ts` passed 49 unit tests, 73 published cases and 296,564 comparisons with the prototype. Only an active sense yields a report target. A malformed retired reading fails validation. The optional local familiarity pack uses the resolver with a matching registry and catalog snapshot. The ordinary build ships no registry.
+- [ ] Review the mappings with fluent speakers and approve them for production. Validate the registry and catalog snapshot together before use. Verify aliases, retired senses, missing packs and legacy references against the integrated code. Keep ambiguous matches unresolved.
 
 - [x] `search.ts` handles simplified, redirects, traditional matches, tone-number pinyin, folded diacritics and English short meanings. It scans records, ranks, deduplicates by simplified spelling and limits results to 50. It does not index every gloss and alternate pronunciation. `lookup.ts` (`wordLessons`) returns a single anchor or unlock role. Example occurrences can span multiple lessons, as with 男朋友.
 - [x] Local raw / gzip level 6 bytes for `lesson_words.json` are 2,035,528 / 412,086. Full `words.json` is 47,335,157 / 5,663,460 and `characters.json` is 8,947,985 / 1,464,327. These are file measurements, excluding runtime indexes. Loading them eagerly would exceed the Phase 7 data budget.
@@ -503,18 +559,20 @@ It proposed one versioned document (`schema`, `generation`, `revision`, `events`
 
 ## Step 12. Simplify dictionary entries and fix the Reading underline
 
-**Partial · preserve existing previews, answers and character links.**
+**Partial · local preview.** Local checks passed 423 unit tests, 289 ordinary Chromium checks, 350 ordinary WebKit checks and 295 storage checks with one expected skip. With the private pack, 326 Chromium checks passed. WebKit passed 386 with one timing failure comparing entries before and after the pack loaded. After waiting for both prompts, that test passed 10 times per engine per build. The complete enabled WebKit suite was not repeated after the test change.
+
+- [x] Keep both dictionary URLs. Group visible definitions by reading, with *háng* first from 银行 and *xíng* first from 行动. Skip and reading status stay with the course reading.
 
 - [x] `023fd76` added grouped readings and example previews. `examples.tsx` selects matching pinyin with fallback. `pages.tsx` renders headword, answer, course role, reading status, tappable characters and open `Entries`. `components.tsx` shares dictionary controls across contexts. `wordStatus` only describes reading. No reviewed sense-level POS field or translated sentence corpus exists. Name flags and gloss annotations are insufficient.
-- [ ] **Reported issue to reproduce** — 我国 is unlocked by lesson 54 中国. Inspect wrapping on the reported Reading surface before choosing a fix. Compare `.example`, `.hanzi-link` and `.reading-words a` in `web/src/styles.css`. A border on a padded or minimum-width control can exceed the glyph. Keep the touch area while drawing the mark on the glyph. The symptom and its cause remain unconfirmed.
+- [x] Reproduced oversized underlines on 我国 character links and the lesson 3 example. Moved the line from the padded touch area to the text. Check the original reported surface separately.
 - [ ] Gate the extended entry on available data. Reuse current context cues for ambiguous readings without treating them as a reviewed example corpus. Keep other pronunciations discoverable. This UI work can begin on existing entries.
 
-- [ ] Remove the redundant Dictionary label and E keycap inside the full dictionary. Scope the shortcut to the appropriate context and test it with shortcuts disabled.
+- [x] Remove the redundant Dictionary label and E keycap inside the full dictionary. Scope the shortcut to the appropriate context and test it with shortcuts disabled.
 - [x] In practice, `.entries-action` already groups the label and E keycap separately from `.entries-also`. Preserve the compact preview and reserve detail for the full entry.
 
 - [ ] Show the headword, alternate script when available, pinyin, audio when available, part of speech per sense, and a concise meaning first. For individual characters, show grammatical roles only when supported. Omit missing fields.
 - [ ] Follow with a natural example, learner status, and the most useful practice action. Make individual characters tappable. Show related words and lesson links when available.
-- [ ] Keep etymology, detailed frequency, secondary pronunciations, stroke order, and other reference material expandable. Keep the current sense's pronunciation visible.
+- [ ] Keep optional reference material such as etymology, detailed frequency and stroke order expandable when available. Keep all pronunciations and definitions visible.
 - [ ] In Reading, reproduce the underline issue with 我国 (wǒguó). Keep the mark close to its own hanzi and no wider than that character. It must remain clear which row it belongs to when text wraps.
 
 ### Example full entry
@@ -664,7 +722,7 @@ These phases preserve historical acceptance and evaluation results. Open items f
 
 ### 5. Placement
 
-- [x] Implemented the [original sweep and checks](learning-design.md#placement). A learner can also report reading an individual lesson correctly. This creates a quick check. See Step 3 for the proposed exclusion.
+- [x] Implemented the [original sweep and checks](learning-design.md#placement). A learner can also report reading an individual lesson correctly. This creates a quick check. Step 3 added a separate, reversible skip that requires confirmation.
 - [x] Reran `web/scripts/placement.ts` with five seeds. Honest profiles placed no unknown anchors. Scattered food knowledge averaged 22 known, one known shown and zero placed. This is weak coverage of uneven knowledge. The strong profile placed 287 of 1,193 known on average.
 - [x] At a 60% false tap rate, an over-claimer averaged 22.2 wrong placements among 56 placed. Over seven simulated days all 111 across seeds returned, zero after a same-sitting logged pronunciation, 36 after earlier exposure, all asked again after a reported miss. Recovery depends on self-grading. These results apply only to the original placement path.
 - [ ] **Unverified** — validate timing, missed known words, agreement with placement and willingness to report misses with real learners. No under-five-minute guarantee.

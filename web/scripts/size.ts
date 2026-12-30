@@ -1,5 +1,5 @@
-// Download size budget (roadmap Phase 6): what a learner's browser fetches on
-// the first visit, gzipped as a static host would serve it.
+// Provisional Wave 3 app budget. Count all built JS and CSS assets,
+// each gzipped at level 9. Lesson data has a separate budget.
 //
 //   npm run size              data from HUIYI_DATA or ../data/build/mvp, app from dist/
 //   node scripts/size.ts DATA DIST
@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 /** Gzipped kilobytes allowed. Data: the files the app loads at start. App: the built JavaScript and CSS. */
-export const BUDGET_KB = { data: 1024, app: 150 }
+export const BUDGET_KB = { data: 1024, app: 200 }
 const DATA_FILES = ['lessons.json', 'lesson_words.json', 'lesson_characters.json', 'redirects.json']
 
 const dataFolder = resolve(process.argv[2] ?? process.env.HUIYI_DATA ?? '../data/build/mvp')

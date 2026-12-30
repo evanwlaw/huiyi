@@ -7,7 +7,8 @@ import { canonicalJson, isProgressEvent, numberEvents, type ProgressEvent, type 
 import { openStore, readSaved, StoreError, withTimeLimit, type EventStore, type Raw, type Saved } from './eventStore.ts'
 import { chooseCopy, compareCopies, look, move, moveBack, resetMoved, startOver, type Copies, type Moved } from './moveProgress.ts'
 import { appendEvents, loadEvents, saveEvents, STORAGE_KEY } from './storage.ts'
-import { fileText, planImport, readFile, type ImportPlan } from './transfer.ts'
+import { FileError, fileText, planImport, readFile, unsavedText, type ImportPlan } from './transfer.ts'
+import { inspectReports, isReportToken, localReportAuthor, readReports, readStoredReports, reportCount, reportRevision, type PendingReports, type ReportHistory, type ReportSection, type ReportWarning } from './familiarity.ts'
 import type { AppData } from './types.ts'
 
 /** waiting: asking for the lock; writer: this tab saves; reader: another tab does (journal.ts). */
@@ -21,6 +22,7 @@ export interface Next {
 }
 
 export interface Loaded {
+  reportContext?: { generation: string; revision?: string; author: string; history?: ReportHistory; warnings: ReportWarning[] }
   historyKey?: string
   mode: 'old' | 'new' // old: the v1 log, which holds no skips and cannot be imported into
   events: ProgressEvent[]
@@ -46,6 +48,10 @@ export interface ProgressStore {
    * StoreError `replaced` means the history they belong to is gone.
    */
   append(events: readonly StampedEvent[]): Promise<Loaded>
+  appendReports(batch: PendingReports): Promise<Loaded>
+  noteReports(batch: PendingReports): boolean
+  clearNotedReports(batch: PendingReports, discard?: boolean): void
+  notedReports(migrate?: boolean): PendingReports | null
   /**
    * All answers not saved yet in; writes them down at once, because the
    * database needs some milliseconds in which the page can be closed. None:
@@ -55,9 +61,10 @@ export interface ProgressStore {
   /** After loading; the noted answers that were never saved, and whether the history they belong to is gone. Null if there are none. */
   noted(): { events: StampedEvent[]; isGone: boolean } | null
   /** Deletes all progress. Raises an Error if nothing was deleted. */
-  reset(): Promise<void>
+  reset(liveReport?: boolean): Promise<void>
   /** Answers not saved yet in; everything as a file's text, for a download. */
-  exportText(unsaved: readonly StampedEvent[]): string
+  exportPendingReports(batch: PendingReports): string
+  exportText(unsaved: readonly StampedEvent[], pendingReports?: PendingReports): string
   /** A file's text in; what importing it would do. Raises a FileError if it is refused. */
   plan(text: string): Promise<ImportPlan>
   /** Imports a file as planned. Raises a StoreError `conflict` if the progress changed since: plan it again. */
@@ -65,9 +72,9 @@ export interface ProgressStore {
   /** Both copies, for the learner to choose between; null if it is clear after all: load again. */
   copies(): Promise<Copies | null>
   /** The copies the learner was shown and the one they chose in; nothing, once the other is deleted. Load again. */
-  choose(copies: Copies, chosen: 'old' | 'new'): Promise<void>
+  choose(copies: Copies, chosen: 'old' | 'new', confirmReportLoss?: boolean): Promise<void>
   /** Deletes everything, damaged or not. Load again. */
-  startOver(): Promise<void>
+  startOver(confirmed?: Copies['seen']): Promise<void>
   /** The v1 entry exactly as it is and unchecked, for a download when progress cannot be loaded; null if there is nothing, it cannot be read, or the progress was moved: then it lacks every answer since. */
   raw(): string | null
   /** Calls back when another tab changed the progress. Returns a function that stops this. */
@@ -108,13 +115,20 @@ function asOld({ id: _id, localDate: _date, rulesVersion: _rules, at, ...event }
   return { ...event, at } as LearnerEvent
 }
 
-const loadedFrom = ({ about, events }: Saved, problem: string | null): Loaded => ({
-  mode: 'new',
-  historyKey: about.previewKey ?? about.generation,
-  events,
-  next: { device: about.device, sequence: about.lastSequence, after: about.next },
-  problem,
-})
+function loadedFrom({ about, events }: Saved, problem: string | null): Loaded {
+  const history = readStoredReports(about.reports)
+  return {
+    mode: 'new',
+    historyKey: about.previewKey ?? about.generation,
+    events,
+    next: { device: about.device, sequence: about.lastSequence, after: about.next },
+    problem,
+    reportContext: {
+      generation: about.generation, revision: reportRevision(about.reports), author: localReportAuthor(about.reports?.author, about.device),
+      history, warnings: history ? inspectReports(history).warnings : [],
+    },
+  }
+}
 
 /** Whether this page has what the database needs. A page not served over HTTPS or from localhost does not, and keeps the v1 log. */
 const isSupported = () => typeof indexedDB !== 'undefined' && typeof navigator.locks !== 'undefined' && typeof crypto.randomUUID === 'function' && typeof crypto.subtle !== 'undefined'
@@ -123,9 +137,19 @@ const CHANNEL = 'huiyi.progress'
 /** Whether the v1 entry says that the progress was moved (moveProgress.ts). */
 const isMarker = (text: string) => text.startsWith('{"moved":')
 export const NOTE_KEY = 'huiyi.unsaved.v1'
+export const REPORT_NOTE_KEY = 'huiyi.unsaved-reports.v1'
+
+// A recopy carries the preview key forward. Reset and Replace start new keys,
+// even if a name from the former history is listed among their imports.
+const continuingReports = (about: Saved['about'], batch: PendingReports) =>
+  about.generation === batch.generation ||
+  (about.was.includes(batch.generation) && !about.replaced.includes(batch.generation) &&
+    about.previewKey === (batch.historyKey ?? batch.generation))
 
 export interface StoreOptions {
   data: AppData
+  /** Only callers that can show report warnings and destructive loss opt in. */
+  allowReportImport?: boolean
   /** Move progress back to the v1 log instead (config.ts). */
   undo?: boolean
   /** A function, because a browser that blocks storage raises an Error as soon as it is asked for. */
@@ -135,7 +159,7 @@ export interface StoreOptions {
 }
 
 /** The app's data and how to reach the browser's storage in; the progress as the app uses it. */
-export function appStore({ data, undo = false, storage = () => localStorage, open = withTimeLimit(() => openStore(() => {})), supported = isSupported }: StoreOptions): ProgressStore {
+export function appStore({ data, allowReportImport = false, undo = false, storage = () => localStorage, open = withTimeLimit(() => openStore(() => {})), supported = isSupported }: StoreOptions): ProgressStore {
   let current: { place: 'old'; log: LearnerEvent[]; historyKey: string } | { place: 'new'; store: EventStore; saved: Saved; broken: boolean } | null = null
   const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL)
   const tellOthers = () => channel?.postMessage('changed')
@@ -162,13 +186,64 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
     return undo ? moveBackAll(entry) : move(entry, open, data)
   }
 
-  const readNote = (entry: Storage): { generation: string; events: StampedEvent[] } | null => {
+  interface Note { generation: string; events: unknown; pendingReports?: unknown }
+  const readRawNote = (entry: Storage): Note | null => {
     try {
-      const note = JSON.parse(entry.getItem(NOTE_KEY) ?? 'null') as { generation: string; events: StampedEvent[] } | null
-      return note && numberEvents(note.events, 'note', 0).every(isProgressEvent) ? note : null
+      const note = JSON.parse(entry.getItem(NOTE_KEY) ?? 'null') as Note | null
+      return typeof note?.generation === 'string' ? note : null
     } catch {
       return null // not one of ours
     }
+  }
+
+  const readNote = (entry: Storage) => {
+    const note = readRawNote(entry)
+    try {
+      const events = note?.events as StampedEvent[]
+      return note && numberEvents(events, 'note', 0).every(isProgressEvent) ? { generation: note.generation, events } : null
+    } catch {
+      return null
+    }
+  }
+
+  function pendingFrom(raw: unknown, generation: string, revision?: string): PendingReports | null {
+    if (raw === undefined) return null
+    const batch = raw as Partial<PendingReports> | null
+    if (typeof batch?.generation === 'string' && (batch.revision === undefined || typeof batch.revision === 'string') && batch.history !== undefined) {
+      return {
+        generation: batch.generation, revision: batch.revision, history: readReports(batch.history)!,
+        historyKey: typeof batch.historyKey === 'string' ? batch.historyKey : undefined,
+        author: isReportToken(batch.author) ? batch.author : undefined,
+      }
+    }
+    return { generation, revision, history: { version: 1, records: [], quarantine: [{ reason: 'section', original: raw }] } }
+  }
+
+  function reportNote(entry: Storage): unknown {
+    const text = entry.getItem(REPORT_NOTE_KEY)
+    if (text === null) return
+    try { return JSON.parse(text) } catch { return text }
+  }
+
+  function notedReports(migrate = false) {
+    try {
+      const entry = storage()
+      const note = readRawNote(entry)
+      const newer = reportNote(entry)
+      const pending = pendingFrom(newer === undefined ? note?.pendingReports : newer, newer === undefined ? note?.generation ?? '' : '',
+        current?.place === 'new' ? reportRevision(current.saved.about.reports) : undefined)
+      if (migrate && newer === undefined && pending) {
+        try { entry.setItem(REPORT_NOTE_KEY, JSON.stringify(pending)) } catch { /* Keep the combined note. */ }
+      }
+      return pending
+    } catch {
+      return null
+    }
+  }
+
+  function updateNote(entry: Storage, note: Note) {
+    if (Array.isArray(note.events) && !note.events.length && note.pendingReports === undefined) entry.removeItem(NOTE_KEY)
+    else entry.setItem(NOTE_KEY, JSON.stringify(note))
   }
 
   /** A note in; whether the database says that its answers belong to the progress here: null if it does not answer. */
@@ -193,6 +268,10 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
    * those already there are not added again.
    */
   async function moveBackAll(entry: Storage): Promise<Moved> {
+    if (notedReports()) {
+      const found = await move(entry, open, data)
+      return { ...found, problem: found.problem ?? 'The old format cannot hold pending spoken reports.' }
+    }
     const note = readNote(entry)
     const before = note && (await isOurs(note)) // moveBack may empty the database
     const moved = await moveBack(entry, open)
@@ -259,11 +338,19 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
   }
 
   /** Opens the database again after it was closed or failed, as Safari does to pages in the background. Raises an Error unless it holds the same history. */
-  async function reopen(generation: string): Promise<EventStore> {
-    const loaded = await load('reader')
-    const now = current as typeof current | null
-    if (loaded.mode === 'old' || now?.place !== 'new' || now.saved.about.generation !== generation) throw new StoreError('replaced', 'Progress was reset or replaced in another tab.')
-    return now.store
+  async function reopen(generation: string, batch?: PendingReports): Promise<EventStore> {
+    const before = current
+    try {
+      await load('reader')
+      const now = current as typeof current | null
+      if (now?.place === 'new' && (batch ? continuingReports(now.saved.about, batch) : now.saved.about.generation === generation)) return now.store
+      throw new StoreError('replaced', 'Progress was reset or replaced in another tab.')
+    } catch (error) {
+      // A retry is scoped to the writer's history. Only a deliberate load can switch it.
+      if (current !== before) leave()
+      current = before
+      throw error
+    }
   }
 
   return {
@@ -304,12 +391,70 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
       return loadedFrom(now.saved, null)
     },
 
+    async appendReports(batch) {
+      if (current?.place !== 'new') throw new StoreError('invalid', 'Spoken reports need the newer progress storage.')
+      const save = (store: EventStore) => {
+        const now = current as Extract<typeof current, { place: 'new' }>
+        if (!continuingReports(now.saved.about, batch)) throw new StoreError('replaced', 'Progress was reset or replaced in another tab.')
+        return store.saveReports({ ...batch, generation: now.saved.about.generation })
+      }
+      let reports: ReportSection | undefined
+      try {
+        if (current.broken) reports = await save(await reopen(batch.generation, batch))
+        else {
+          try {
+            reports = await save(current.store)
+          } catch (error) {
+            if (!(error instanceof StoreError) || !['closed', 'failed', 'replaced'].includes(error.reason)) throw error
+            reports = await save(await reopen(batch.generation, batch))
+          }
+        }
+      } catch (error) {
+        if (current?.place === 'new' && !(error instanceof StoreError && error.reason === 'conflict')) current.broken = true
+        throw error
+      }
+      current.saved = { ...current.saved, about: { ...current.saved.about, reports } }
+      tellOthers()
+      return loadedFrom(current.saved, null)
+    },
+
+    noteReports(batch) {
+      if (current?.place !== 'new' || current.saved.about.generation !== batch.generation) return false
+      try {
+        const known = notedReports()
+        if (known && canonicalJson(known) !== canonicalJson(batch)) return false
+        storage().setItem(REPORT_NOTE_KEY, JSON.stringify(batch))
+        return true
+      } catch {
+        return false
+      }
+    },
+
+    clearNotedReports(batch, discard) {
+      try {
+        const entry = storage()
+        const note = readRawNote(entry)
+        const matches = (raw: unknown, generation = '') => canonicalJson(pendingFrom(raw, generation, batch.revision)) === canonicalJson(batch)
+        if (note && matches(note.pendingReports, note.generation)) {
+          delete note.pendingReports
+          updateNote(entry, note)
+        }
+        if (matches(reportNote(entry))) entry.removeItem(REPORT_NOTE_KEY)
+      } catch (error) {
+        if (discard) throw error
+        // A retry will recognize the durable report IDs.
+      }
+    },
+
+    notedReports,
+
     note(unsaved) {
       const generation = current?.place === 'new' ? current.saved.about.generation : null
       if (generation === null) return
       try {
-        if (unsaved.length === 0) storage().removeItem(NOTE_KEY)
-        else storage().setItem(NOTE_KEY, JSON.stringify({ generation, events: unsaved }))
+        const entry = storage()
+        const pendingReports = readRawNote(entry)?.pendingReports
+        updateNote(entry, { generation, events: unsaved, pendingReports })
       } catch {
         // Full or blocked: the answers are still saved in the database, only not at once.
       }
@@ -323,22 +468,37 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
       return left.length > 0 ? { events: left, isGone: note!.generation !== current.saved.about.generation } : null
     },
 
-    async reset() {
-      if (current?.place === 'new') await resetMoved(storage(), current.store, current.saved.about.generation)
-      else if (current?.place === 'old') {
-        resetOld(storage())
-        storage().removeItem(NOTE_KEY) // or moving back would add its answers
+    async reset(liveReport) {
+      if (!allowReportImport && (liveReport || (current?.place === 'new' && notedReports()))) throw new FileError('newer')
+      if (current?.place === 'new') {
+        if (!allowReportImport && reportCount(readStoredReports(current.saved.about.reports))) throw new FileError('newer')
+        await resetMoved(storage(), current.store, current.saved.about.generation, current.saved)
+      } else if (current?.place === 'old') {
+        const entry = storage()
+        resetOld(entry)
+        const note = readRawNote(entry)
+        if (note?.pendingReports !== undefined) updateNote(entry, { ...note, events: [] })
+        else entry.removeItem(NOTE_KEY) // or moving back would add its answers
       } else throw new Error('The progress is not loaded.')
       tellOthers()
     },
 
-    exportText(unsaved) {
-      if (current?.place === 'new') return fileText(current.saved, unsaved, Date.now())
-      return JSON.stringify([...(current?.log ?? []), ...unsaved.map(asOld)], null, 1)
+    exportPendingReports(batch) {
+      return unsavedText([], Date.now(), batch.history)
+    },
+
+    exportText(unsaved, pendingReports) {
+      if (current?.place === 'new') {
+        const batch = pendingReports ?? notedReports()
+        const belongs = batch && continuingReports(current.saved.about, batch)
+        if (belongs || !pendingReports) return fileText(current.saved, unsaved, Date.now(), belongs ? batch.history : undefined)
+      }
+      if (pendingReports) throw new StoreError('conflict', 'Download the pending spoken report separately.')
+      return JSON.stringify([...(current?.place === 'old' ? current.log : []), ...unsaved.map(asOld)], null, 1)
     },
 
     async plan(text) {
-      const file = await readFile(text)
+      const file = await readFile(text, allowReportImport)
       if (current?.place !== 'new') throw new Error('The progress is not loaded.')
       return planImport(await current.store.load(), file)
     },
@@ -346,7 +506,9 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
     async import({ saved, file }, how) {
       if (current?.place !== 'new') throw new Error('The progress is not loaded.')
       if (saved.about.generation !== current.saved.about.generation) throw new StoreError('conflict', 'The saved progress changed.')
-      await current.store.importEvents(saved, file.events, file.names, how)
+      if (!allowReportImport && (file.reports || (how === 'replace' && reportCount(readStoredReports(saved.about.reports))))) throw new FileError('newer')
+      if (how === 'combine' && !planImport(saved, file).canCombine) throw new StoreError('conflict', 'These copies cannot safely be combined.')
+      await current.store.importEvents(saved, file.events, file.names, how, undefined, file.reports)
       tellOthers()
     },
 
@@ -359,11 +521,11 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
       const none = { answers: 0, last: null, onlyHere: 0, usable: false, text: null }
       return { old: { ...none, answers: null, onlyHere: null, text }, new: none, isOriginal: false, suggested: null, seen: { entry: text, database: '' } }
     },
-    async choose(copies, chosen) {
+    async choose(copies, chosen, confirmReportLoss) {
       leave()
-      await chooseCopy(storage(), open, copies, chosen)
+      await chooseCopy(storage(), open, copies, chosen, confirmReportLoss)
     },
-    async startOver() {
+    async startOver(confirmed) {
       leave()
       if (!supported()) {
         if (isMarker(storage().getItem(STORAGE_KEY) ?? '')) throw new Error('This page cannot open the newer storage.')
@@ -372,7 +534,7 @@ export function appStore({ data, undo = false, storage = () => localStorage, ope
       }
       const store = await open()
       try {
-        await startOver(storage(), store) // answers still noted are offered when it loads
+        await startOver(storage(), store, confirmed ?? true) // pending data is offered when it loads
       } finally {
         store.close()
       }
