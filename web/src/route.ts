@@ -1,5 +1,5 @@
 // Pages by the URL's hash, so the app stays a set of static files:
-// #/ home, #/progress/wordsIntroduced, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行?as=hang2, #/about, #/sources,
+// #/ home, #/progress/wordsIntroduced, #/practice the current in-memory session, #/search?q=, #/word/银行, #/character/行?as=hang2, #/about, #/sources, #/privacy,
 // #/placement, #/skipped, #/import, #/settings, #/familiar, #/known.
 
 import { useEffect, useState } from 'react'
@@ -33,6 +33,7 @@ export type Route =
   | { page: 'character'; character: string; reading?: string; from?: DictionaryOrigin }
   | { page: 'about' }
   | { page: 'sources' }
+  | { page: 'privacy' }
   | { page: 'placement' }
   | { page: 'skipped' }
   | { page: 'import' }
@@ -65,6 +66,7 @@ export function parseRoute(hash: string): Route {
     }
   }
   if (name === 'sources') return { page: 'sources' }
+  if (name === 'privacy') return { page: 'privacy' }
   if (name === 'about') return { page: 'about' }
   if (name === 'placement') return { page: 'placement' }
   if (name === 'skipped') return { page: 'skipped' }

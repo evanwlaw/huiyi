@@ -587,11 +587,35 @@ export function AboutPage() {
         <p><a href={href({ page: 'sources' })}>{t('footer.licenses')}</a></p>
         <h2>{t('about.progressTitle')}</h2>
         <p>{t('about.progress')}</p>
+        <p><a href={href({ page: 'privacy' })}>{t('nav.privacy')}</a></p>
         <details className="entries">
           <summary><Icon name="keyboard" />{t('about.keyboardTitle')}</summary>
           <ShortcutList elsewhere />
         </details>
         <p className="note" data-testid="version">{t('about.version', { version: __APP_VERSION__ })} {t(offline === 'none' ? 'offline.none' : 'offline.ready')}</p>
+      </section>
+    </Page>
+  )
+}
+
+const CONTACT = 'info@projecthui.com'
+
+/** What HUIYI and its host keep about a visitor. A change to what is stored or sent changes this page and its date. */
+export function PrivacyPage() {
+  const { t } = useText()
+  return (
+    <Page title={t('nav.privacy')}>
+      <section className="prose">
+        <p>{t('privacy.who', { name: 'Evan Law', email: <a href={'mailto:' + CONTACT}>{CONTACT}</a> })}</p>
+        <h2>{t('about.progressTitle')}</h2>
+        <p>{t('privacy.device')}</p>
+        <h2>{t('privacy.hostTitle')}</h2>
+        <p>{t('privacy.host', { host: <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noreferrer">Cloudflare</a> })}</p>
+        <h2>{t('feedback.open')}</h2>
+        <p>{t('privacy.feedback')}</p>
+        <h2>{t('privacy.rightsTitle')}</h2>
+        <p>{t('privacy.rights')}</p>
+        <p className="note">{t('privacy.updated', { date: '2026-12-31' })}</p>
       </section>
     </Page>
   )
@@ -652,7 +676,10 @@ export function SourcesPage() {
         <h2>{t('source.notice')}</h2>
         <p>{t('source.limits', { link: <a href={localNotice('GPL-3.0.txt')} target="_blank" rel="noreferrer">GNU GPL v3</a> })}</p>
         <p>{t('about.notice', { link: <a href={localNotice('LICENSE')} target="_blank" rel="noreferrer">{t('about.licenseFile')}</a> })}</p>
-
+        <p>{t('source.code', {
+          notices: <a href={localNotice('NOTICES.txt')} target="_blank" rel="noreferrer">NOTICES.txt</a>,
+          github: <a href="https://github.com/evanwlaw/huiyi" target="_blank" rel="noreferrer">GitHub</a>,
+        })}</p>
       </div>
     </Page>
   )

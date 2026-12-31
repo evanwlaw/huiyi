@@ -5,7 +5,7 @@
 // scripts/offlineBuild.ts), but only these look for a refusal nothing depends on.
 import { readFileSync } from 'node:fs'
 import { expect, type BrowserContext, type Page } from '@playwright/test'
-import { receive } from '../functions/api/feedback.ts'
+import { receive } from '../server/feedback.ts'
 import type { Report } from '../src/feedback/report.ts'
 import { checkSite } from '../scripts/check-site.ts'
 import { securityHeaders } from '../scripts/headers.ts'

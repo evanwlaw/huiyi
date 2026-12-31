@@ -43,6 +43,7 @@ function DestinationLabel({ label }: { label: MessageKey }) {
 function section(route: Route): Destination['page'] {
   if (route.page === 'practice' || route.page === 'import' || route.page === 'skipped' || route.page === 'progress' || route.page === 'familiar' || route.page === 'known') return 'home'
   if (route.page === 'word' || route.page === 'character') return 'search'
+  if (route.page === 'privacy') return 'about'
   return route.page
 }
 
@@ -278,6 +279,7 @@ function SiteFooter() {
         {INFORMATION.map(({ page, label }) => (
           <a key={page} href={href({ page })}><DestinationLabel label={label} /></a>
         ))}
+        <a href={href({ page: 'privacy' })}><DestinationLabel label="nav.privacy" /></a>
         <FeedbackButton />
       </div>
     </footer>

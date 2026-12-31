@@ -54,7 +54,7 @@ import { replayer } from './model/replayer.ts'
 import type { ImportPlan } from './model/transfer.ts'
 import { indexData, type AppData, type Lesson, type LessonWord } from './model/types.ts'
 import { isSkipped } from './model/skips.ts'
-import { AboutPage, SourcesPage, CharacterPage, SearchPage, SearchQuery, SkippedPage, WordPage, type OnSkip } from './pages.tsx'
+import { AboutPage, PrivacyPage, SourcesPage, CharacterPage, SearchPage, SearchQuery, SkippedPage, WordPage, type OnSkip } from './pages.tsx'
 import { downloadCurrent, GoneAnswers, ImportPage, PendingReportRecovery, ProgressProblem } from './progressPages.tsx'
 import { clearDraft } from './placementDraft.ts'
 import { PlacementPage } from './placement.tsx'
@@ -595,6 +595,8 @@ export default function App() {
         <AboutPage />
       ) : route.page === 'sources' ? (
         <SourcesPage />
+      ) : route.page === 'privacy' ? (
+        <PrivacyPage />
       ) : route.page === 'skipped' ? (
         <SkippedPage data={data} state={state} onSkip={onSkip} />
       ) : route.page === 'settings' ? (

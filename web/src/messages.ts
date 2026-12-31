@@ -72,6 +72,7 @@ export const MESSAGES = {
   'language.pinyin': { en: 'Chinese with pinyin', zh: '中文加拼音', py: 'zhōng wén jiā pīn yīn' },
   'philosophy.label': { en: 'HUIYI philosophy', zh: 'HUIYI 理念', py: 'lǐ niàn' },
 
+  'nav.privacy': { en: 'Privacy', zh: '隐私', py: 'yǐn sī' },
   'nav.sources': { en: 'Sources', zh: '数据来源', py: 'shù jù lái yuán' },
   'home.resume': { en: 'Resume practice', zh: '继续练习', py: 'jì xù liàn xí' },
   'home.guide': { en: 'Read a word aloud, then check its pronunciation and meaning.', zh: '先读出声，再核对读音和词义。', py: 'xiān dú chū shēng zài hé duì dú yīn hé cí yì' },
@@ -722,6 +723,42 @@ export const MESSAGES = {
     py: 'wán zhěng shēng míng bāo kuò rú hé xiū gǎi shù jù jiàn de dài mǎ shì zì yóu ruǎn jiàn cǎi yòng xǔ kě',
   },
   'about.licenseFile': { en: 'data license file', zh: '数据许可文件', py: 'shù jù xǔ kě wén jiàn' },
+
+  'source.code': {
+    en: "The notices of the code libraries in the app are in {notices}. HUIYI's own source code is on {github}.",
+    zh: '应用所用代码库的声明见 {notices}。HUIYI 的源代码在 {github}。',
+    py: 'yìng yòng suǒ yòng dài mǎ kù de shēng míng jiàn de yuán dài mǎ zài',
+  },
+
+  // Privacy
+  'privacy.who': {
+    en: 'HUIYI is a personal project run by {name}. For questions about your data, write to {email}. Your address is used only to reply.',
+    zh: 'HUIYI 是 {name} 的个人项目。如对你的数据有疑问，请写信至 {email}。你的邮箱地址只用于回复。',
+    py: 'shì de gè rén xiàng mù rú duì nǐ de shù jù yǒu yí wèn qǐng xiě xìn zhì nǐ de yóu xiāng dì zhǐ zhǐ yòng yú huí fù',
+  },
+  'privacy.device': {
+    en: "Your progress stays in this browser, with your settings and a copy of the app for offline use. HUIYI sets no cookies and has no ads or analytics. To delete it all, clear this site's data in your browser.",
+    zh: '你的进度、设置和供离线使用的应用副本都保存在此浏览器中。HUIYI 不设 Cookie，没有广告，也不做访问统计。清除浏览器中本网站的数据，就会全部删除。',
+    py: 'nǐ de jìn dù shè zhì hé gōng lí xiàn shǐ yòng de yìng yòng fù běn dōu bǎo cún zài cǐ liú lǎn qì zhōng bú shè méi yǒu guǎng gào yě bú zuò fǎng wèn tǒng jì qīng chú liú lǎn qì zhōng běn wǎng zhàn de shù jù jiù huì quán bù shān chú',
+  },
+  'privacy.hostTitle': { en: 'The website', zh: '网站', py: 'wǎng zhàn' },
+  'privacy.host': {
+    en: 'The site is hosted by {host}. To deliver it and keep it secure, Cloudflare handles your IP address and basic details of each request, possibly outside your country. HUIYI does not store your IP address. The legal basis is our legitimate interest in running the site.',
+    zh: '本网站由 {host} 托管。为了传送网页并保障安全，Cloudflare 会处理你的 IP 地址和每次请求的基本信息，处理地点可能在你所在的国家以外。HUIYI 不保存你的 IP 地址。法律依据是我们运行网站的正当利益。',
+    py: 'běn wǎng zhàn yóu tuō guǎn wèi le chuán sòng wǎng yè bìng bǎo zhàng ān quán huì chǔ lǐ nǐ de dì zhǐ hé měi cì qǐng qiú de jī běn xìn xī chǔ lǐ dì diǎn kě néng zài nǐ suǒ zài de guó jiā yǐ wài bù bǎo cún nǐ de dì zhǐ fǎ lǜ yī jù shì wǒ men yùn xíng wǎng zhàn de zhèng dàng lì yì',
+  },
+  'privacy.feedback': {
+    en: 'When you send feedback, HUIYI saves what the form lists before you press Send, the day it arrived and how many times it was sent. It is kept in a Cloudflare database and used only to correct and improve HUIYI, which is our legitimate interest. Each message is deleted after 12 months. Backups can hold it for up to 7 more days.',
+    zh: '发送反馈时，HUIYI 会保存按“发送”前列出的内容、收到的日期和发送次数。反馈存放在 Cloudflare 的数据库中，只用来改正和改进 HUIYI，法律依据是我们的正当利益。每条反馈在 12 个月后删除，备份最多再保留 7 天。',
+    py: 'fā sòng fǎn kuì shí huì bǎo cún àn fā sòng qián liè chū de nèi róng shōu dào de rì qī hé fā sòng cì shù fǎn kuì cún fàng zài de shù jù kù zhōng zhǐ yòng lái gǎi zhèng hé gǎi jìn fǎ lǜ yī jù shì wǒ men de zhèng dàng lì yì měi tiáo fǎn kuì zài gè yuè hòu shān chú bèi fèn zuì duō zài bǎo liú tiān',
+  },
+  'privacy.rightsTitle': { en: 'Your rights', zh: '你的权利', py: 'nǐ de quán lì' },
+  'privacy.rights': {
+    en: 'You can ask to see, correct or delete feedback you sent, or object to its use. Feedback carries no name, so say which day you sent it and what you wrote. You can also complain to your local data protection authority.',
+    zh: '你可以要求查看、更正或删除自己发送的反馈，也可以反对使用这些内容。反馈不带姓名，所以请说明发送日期和所写内容。你也可以向当地的数据保护机构投诉。',
+    py: 'nǐ kě yǐ yāo qiú chá kàn gēng zhèng huò shān chú zì jǐ fā sòng de fǎn kuì yě kě yǐ fǎn duì shǐ yòng zhè xiē nèi róng fǎn kuì bú dài xìng míng suǒ yǐ qǐng shuō míng fā sòng rì qī hé suǒ xiě nèi róng nǐ yě kě yǐ xiàng dāng dì de shù jù bǎo hù jī gòu tóu sù',
+  },
+  'privacy.updated': { en: 'Last updated: {date}', zh: '最近更新：{date}', py: 'zuì jìn gēng xīn' },
 
   // Placement
   'placement.discard': { en: 'Discard and exit', zh: '放弃并退出', py: 'fàng qì bìng tuì chū' },

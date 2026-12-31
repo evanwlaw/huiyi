@@ -14,6 +14,7 @@ import { useText } from '../i18n.tsx'
 import { Icon } from '../icons.tsx'
 import { onHeldKey } from '../keys.ts'
 import type { MessageKey } from '../messages.ts'
+import { href } from '../route.ts'
 import { buildReport, COMMENT_MAX, KINDS, type Kind, type Report, type Subject } from './report.ts'
 import { sendReport } from './send.ts'
 
@@ -189,7 +190,7 @@ function FeedbackDialog({ url, page, subject, draft, onDraft, onClose }: {
               <textarea rows={3} maxLength={COMMENT_MAX} value={draft.comment} disabled={state === 'sending'} aria-describedby="feedback-private"
                 onChange={(event) => change({ comment: event.target.value })} />
             </label>
-            <p className="note" id="feedback-private">{t('feedback.private')}</p>
+            <p className="note"><span id="feedback-private">{t('feedback.private')}</span> <a href={href({ page: 'privacy' })} target="_blank">{t('nav.privacy')}</a></p>
             {report ? (
               <section aria-labelledby="feedback-sends">
                 <h3 className="support-label" id="feedback-sends">{t('feedback.sends')}</h3>

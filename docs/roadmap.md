@@ -2,7 +2,7 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Now — Wave 7, put HUIYI online.** Approved 2026-12-30, in progress. Its [plan](#wave-7-plan) publishes the app at `learn.projecthui.com`. Wave 6, “read the words you can already say”, merged on 2026-12-30 in [PR #26](https://github.com/evanwlaw/huiyi/pull/26): a learner marks a word known by ear, practices reading it, and sees how many marked words they can now read, for 100 everyday words. It has no audio. Steps 1–4 are complete. Nothing is publicly released.
+**Now — Wave 7, put HUIYI online.** Approved 2026-12-30. The app work merged on 2026-12-31 in [PR #27](https://github.com/evanwlaw/huiyi/pull/27): recorded audio, opening without a connection, Send feedback and security headers. What remains of its [plan](#wave-7-plan) is hosting, a phone test and publishing at `learn.projecthui.com`. Wave 6, “read the words you can already say”, merged on 2026-12-30 in [PR #26](https://github.com/evanwlaw/huiyi/pull/26): a learner marks a word known by ear, practices reading it, and sees how many marked words they can now read, for 100 everyday words. Steps 1–4 are complete. Nothing is publicly released.
 
 ## Product overview
 
@@ -20,7 +20,7 @@ HUIYI has working lessons, reviews, progress and a dictionary. What sets it apar
 | Wider dictionary, personal lists, slang, both scripts | Planned for 1.0, after the core | 11, 13–15 |
 | Optional accounts and sync | Last part of 1.0 | [Architecture](#architecture-decisions) |
 
-- **Waves.** Work is planned in waves, each with one outcome for the learner. Waves 1–6 are merged. Wave 7 is approved and in progress. Waves 8 and 9 are the recommended order and are not yet approved.
+- **Waves.** Work is planned in waves, each with one outcome for the learner. Waves 1–6 are merged. Wave 7's app work is merged, and its launch remains. Waves 8 and 9 are the recommended order and are not yet approved.
 
 | Wave | Outcome | Steps |
 |---|---|---|
@@ -52,9 +52,9 @@ Checked the whole roadmap against `main` at `ee0482b` on 2026-12-29, after [PR #
 3. **Audio last.** Add recordings from the [chosen source](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) after the owner has listened to a sample. If audio is delayed, the launch goes ahead without it.
 4. **Launch.** Complete [hosting](#public-hosting) and the [release check](#release-check), then publish with the owner's explicit approval.
 
-**Built on the Wave 7 branch, not merged or published:** opening without a connection ([design](offline.md)), Send feedback ([design](feedback.md)), recorded audio, corrected pinyin that keeps progress, security headers and the license text. Two independent audits cover this work; the second is in progress. Hosting is not set up.
+**Merged on 2026-12-31, not published:** opening without a connection ([design](offline.md)), Send feedback ([design](feedback.md)), recorded audio, corrected pinyin that keeps progress, security headers and the license text. Two independent audits covered this work. Play has not been tried on a real iPhone, and hosting is not set up.
 
-[Defects](defect-log.md) to fix in this wave: DEF-065, DEF-079, DEF-082, DEF-085, DEF-090 and DEF-093. DEF-080 closes when the owner approves the recorded audio. DEF-064 waits until the accuracy report is used, DEF-077 until sync, and DEF-074 is accepted.
+The [defects](defect-log.md) planned for this wave are closed. DEF-064 waits until the accuracy report is used and DEF-077 until sync. DEF-074 and DEF-101 are accepted.
 
 **Known limit: Safari can delete progress.** Safari [removes what a site has saved](https://webkit.org/tracking-prevention/) after seven days of Safari use without a visit, which includes all HUIYI progress. The owner decided on 2026-12-30 not to add a Home Screen app, an iPhone tip or a backup reminder. Learners can still download their progress from Home. The lasting fix is saving progress on a server, planned with accounts in Wave 9. Until then, HUIYI must not say that progress is always safe on the device.
 
@@ -68,9 +68,10 @@ Decided by the owner on 2026-12-30, from the coordinator's reading of the licens
 
 ## Public hosting
 
-**Planned for Wave 7, not built.** Owner decision, 2026-12-30: the working app is hosted at `learn.projecthui.com`. No account is needed, and progress stays in the learner's browser. A server for accounts and sync comes later, in Wave 9.
+**Planned for Wave 7, not set up.** Owner decision, 2026-12-30: the working app is hosted at `learn.projecthui.com`. No account is needed, and progress stays in the learner's browser. A server for accounts and sync comes later, in Wave 9.
 
-- [ ] Choose the host. Cloudflare is the recommended candidate: it can serve the static app, run a small endpoint for [feedback](#send-feedback), and is already the preferred candidate for the later API. Check current cost and terms first.
+- [x] **Host, owner decision, 2026-12-31:** Cloudflare, uploaded with Wrangler as one Worker ([hosting](hosting.md)), the setup Cloudflare recommends for new sites in place of Pages. The word data and audio are not in Git, so merging never publishes. A release is a chosen commit with a version and a tag, tried at a preview address first. The first is 0.7; 1.0 comes with accounts and sync.
+- [ ] Set up `info@projecthui.com`, the contact address on the privacy page, and test that it receives mail.
 - [ ] Connect the subdomain. The owner controls the domain's settings.
 - [ ] Settle the address before launch. Browsers store progress separately for each address, so moving later would leave learners' progress behind unless they export and import it.
 - [ ] Finish the source license and credit checks in the [release check](#release-check) before publishing.
@@ -78,14 +79,14 @@ Decided by the owner on 2026-12-30, from the coordinator's reading of the licens
 
 ## Send feedback
 
-**Planned for Wave 7, not built.** Requested by the owner on 2026-12-30. A learner who sees a mistake can report it from the page they are on, without describing where they were.
+**Built and merged in Wave 7 ([design](feedback.md)); hidden until a build turns it on.** Requested by the owner on 2026-12-30. A learner who sees a mistake can report it from the page they are on, without describing where they were.
 
-- [ ] Offer “Send feedback” on every page, and next to each word's details.
-- [ ] Let the learner choose what is wrong: pinyin, meaning, audio, something confusing, something broken, or other. A comment is optional.
-- [ ] Attach the page, the word with the pinyin and meaning shown, and the app version. Show the learner exactly what will be sent. Never attach learning progress.
-- [ ] Do not reveal an answer or count as an attempt when feedback is opened during practice.
-- [ ] Without a connection, say that the report was not sent and keep what the learner wrote.
-- [ ] **Decision needed in Wave 7:** where reports go. The recommended option is a small endpoint on the same host as the app. A form service or public issue tracker are the alternatives. Compare cost, privacy, spam and whether learners need an account.
+- [x] Offer “Send feedback” on every page, and next to each word's details.
+- [x] Let the learner choose what is wrong: pinyin, meaning, audio, something confusing, something broken, or other. A comment is optional.
+- [x] Attach the page, the word with the pinyin and meaning shown, and the app version. Show the learner exactly what will be sent. Never attach learning progress.
+- [x] Do not reveal an answer or count as an attempt when feedback is opened during practice.
+- [x] Without a connection, say that the report was not sent and keep what the learner wrote.
+- [x] **Owner decision, 2026-12-31:** reports go to a Cloudflare D1 database in the owner's account and are deleted after 12 months. The app's privacy page says so ([design](feedback.md)).
 
 ## Architecture decisions
 
@@ -108,6 +109,7 @@ Approved 2026-12-20. These choices set the platform for the rest of 1.0; the [pe
 - [ ] **Authentication.** Use an established library, not custom login code. Prefer methods that store no password. Cover session expiry, sign-out everywhere, account recovery and repeated login attempts.
 - [ ] **Authorization.** Every request can reach only the signed-in learner's own data. Test this by trying to read and change another account's data.
 - [ ] **Privacy.** Collect the least possible, say plainly what is stored, why and for how long, and let a learner download or delete everything. Learning without an account stays possible.
+- [ ] **Age.** Ask for month and year of birth in a neutral way when an account is created, before collecting anything else, and do not hint at the cutoff. Thirteen is the United States threshold. In the EU, where processing relies on consent, a child needs a parent's consent below an age each country sets between 13 and 16. Decide the minimum age by country, keep only what is needed from the answer, and leave learning without an account open to everyone.
 - [ ] **Data protection.** Encrypt in transit and at rest, keep secrets out of Git and the browser, limit who can reach the production database, and test restoring a backup.
 - [ ] **Operations.** Rate limits, logs without personal details, dependency updates, and a written plan for a breach.
 - [ ] **Independent security review** before accounts open to the public.

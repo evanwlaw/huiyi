@@ -272,6 +272,11 @@ test('About links to the full source credits and notices', async ({ page }) => {
   const files = [...new Set(await sources.locator('a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')!)))]
   expect(files.length).toBeGreaterThanOrEqual(5)
   for (const file of files) expect(await (await page.request.get(file)).text(), file).not.toMatch(/<!doctype/i)
+  // MIT, for the code libraries: the notice goes with every copy, and bundling drops it.
+  const notices = await (await page.request.get('/NOTICES.txt')).text()
+  for (const text of ['react 19', 'react-dom 19', 'scheduler ', 'Copyright (c) Meta Platforms', 'The above copyright notice and this permission notice shall be included']) expect(notices).toContain(text)
+  await expect(sources.getByRole('link', { name: 'NOTICES.txt' })).toHaveAttribute('href', '/NOTICES.txt')
+  await expect(sources.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/evanwlaw/huiyi')
   const audio = sources.locator('article').filter({ hasText: 'Audio-CMN' })
   await expect(audio).toHaveCount(HAS_CLIPS ? 1 : 0)
   if (HAS_CLIPS) {

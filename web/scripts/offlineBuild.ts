@@ -4,12 +4,14 @@
 //   one version of the data can never load another.
 // - Every file of the app is listed with its hash in front of sw.js, and the
 //   page is given the version made from that list.
-// - 404.html and _headers: without the first, Cloudflare Pages answers a
+// - 404.html and _headers: without the first, Cloudflare answers a
 //   missing file with the app's page and status 200. The second is in
 //   headers.ts. `vite preview` sends the same headers, so the browser tests run
 //   under them.
 //
 // A build with clips is refused if the data's LICENSE does not credit them.
+// NOTICES.txt holds the license of every code library in the build: bundling
+// removes them from the code. A library without one stops the build.
 //
 // VITE_OFFLINE=off builds the worker that removes itself from every device.
 
@@ -67,6 +69,17 @@ function checkCredit(folder: string) {
   throw new Error(`${license} does not credit audio-cmn, the source of the clips in ${join(folder, 'audio')}. Add its entry to data/build/LICENSE and run python -m pipeline.mvp, which copies that file beside the lesson data.`)
 }
 
+/** The files a build was made from in; the licenses of the libraries among them, as text. */
+export function noticesOf(modules: Iterable<string>): string {
+  const folders = new Set([...modules].flatMap((id) => /^\0?(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(id)?.[1] ?? []))
+  return [...folders].sort().map((folder) => {
+    const { name, version } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf-8')) as { name: string; version: string }
+    const file = readdirSync(folder).find((each) => /^licen[sc]e/i.test(each))
+    if (!file) throw new Error(`${name} has no license file, and its code is in the build. Add its notice before publishing.`)
+    return `${name} ${version}\n\n${readFileSync(join(folder, file), 'utf-8').trim()}\n`
+  }).join('\n' + '-'.repeat(72) + '\n\n')
+}
+
 /** For vite.config.ts. `source`: the data folder; `data`: where its files go in the build. */
 export function offlineBuild(source: string, data: string, isOffline: boolean) {
   let folder = ''
@@ -76,6 +89,9 @@ export function offlineBuild(source: string, data: string, isOffline: boolean) {
     apply: 'build' as const,
     configResolved: (config: { root: string; build: { outDir: string } }) => { folder = resolve(config.root, config.build.outDir) },
     buildStart: () => checkCredit(source),
+    generateBundle(this: { emitFile(file: { type: 'asset'; fileName: string; source: string }): string }, _: unknown, bundle: Record<string, { type: string; moduleIds?: string[] }>) {
+      this.emitFile({ type: 'asset', fileName: 'NOTICES.txt', source: noticesOf(Object.values(bundle).flatMap((each) => each.moduleIds ?? [])) })
+    },
     buildEnd: (error?: Error) => { hasFailed = !!error },
     closeBundle: () => { if (!hasFailed) finishBuild(folder, data, isOffline) },
   }

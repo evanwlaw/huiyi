@@ -51,8 +51,8 @@ kept next time, not the copy made last.
 - **Feedback** and anything else under `/api/` always goes to the server.
 - **Audio clips** are kept only once played. Each played clip is then fetched
   whole, normally from the browser's own cache. The worker also answers a
-  request for part of a clip itself: Safari asks for parts, and Cloudflare Pages
-  [answers with the whole file](https://developers.cloudflare.com/pages/configuration/serving-pages/).
+  request for part of a clip itself: Safari asks for parts, and a host may answer
+  with the whole file.
 
 **A clip's file name must contain a hash of its content.** A kept clip is never
 checked again, so a corrected recording under the old name would never reach a
@@ -82,9 +82,9 @@ offline use on again, publish an ordinary build.
 
 ## What the host must do
 
-- Serve over HTTPS, and answer a missing file with status 404. Cloudflare Pages
-  does this only if there is a `404.html`; without one it answers with the
-  app's page. The build writes one.
+- Serve over HTTPS, and answer a missing file with status 404. Cloudflare
+  does this with the setting `not_found_handling` in `web/wrangler.jsonc` and a
+  `404.html`, which the build writes.
 - Not cache `sw.js` or the page itself. The build writes a `_headers` file that
   says so, and lets files under `assets/` and `data/` be cached for a year.
 - **Send every file unchanged, the page above all.** The worker refuses a page
@@ -98,7 +98,7 @@ Do not rely on that alone. Keep these off for the app's address:
 
 | Setting | What it does to the page |
 |---|---|
-| [Web Analytics](https://developers.cloudflare.com/pages/how-to/web-analytics/), in the Pages project's Metrics and for the domain | Adds a script |
+| Web Analytics, for the project and for the domain | Adds a script |
 | [Email Address Obfuscation](https://developers.cloudflare.com/waf/tools/scrape-shield/email-address-obfuscation/), on by default | Replaces email addresses and adds a script |
 | [Bot Fight Mode](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/javascript-detections/) and JavaScript Detections | Adds a script. With Bot Fight Mode on, JavaScript Detections cannot be turned off |
 | [Rocket Loader](https://developers.cloudflare.com/speed/optimization/content/rocket-loader/) | Changes how scripts load |
@@ -140,8 +140,8 @@ the build, and no other script inside the page. A page with a changed script
 would open without its theme until the app starts.
 
 The copy on the device keeps these headers, so they hold without a connection.
-Changing them makes a new version. Cloudflare Pages does not apply `_headers` to
-[answers from Functions](https://developers.cloudflare.com/pages/configuration/headers/),
+Changing them makes a new version. Cloudflare does not apply `_headers` to
+[answers from a Worker's code](https://developers.cloudflare.com/workers/static-assets/headers/),
 so the feedback receiver sets its own; it only ever answers with JSON.
 
 A new feature that loads from another address, or puts a script or style into

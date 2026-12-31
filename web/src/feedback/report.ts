@@ -1,5 +1,5 @@
 // A feedback report: what it holds, its limits, and the one check that the
-// app and the receiver (functions/api/feedback.ts) share.
+// app and the receiver (server/feedback.ts) share.
 
 export const KINDS = ['pinyin', 'meaning', 'audio', 'confusing', 'broken', 'other'] as const
 export type Kind = (typeof KINDS)[number]

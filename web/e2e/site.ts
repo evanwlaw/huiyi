@@ -1,6 +1,6 @@
 // Real builds of the app on a small server of their own, for the tests of
 // offline use and of the security headers. It answers a missing file with 404
-// and sends the headers of the build's _headers file, as Cloudflare Pages does,
+// and sends the headers of the build's _headers file, as Cloudflare does,
 // and it can be stopped, so nothing depends on a browser's "offline" switch.
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -102,7 +102,7 @@ export class Site {
       const send = (content: string | Uint8Array) => response.writeHead(200, { ...headers, 'content-length': String(Buffer.byteLength(content)) }).end(content)
       if (change?.body !== undefined) return send(change.body)
       const content = path === 'sw.js' ? this.before + readFileSync(file, 'utf-8') : readFileSync(file)
-      // A request for a part gets the whole file with status 200, as on Cloudflare Pages.
+      // A request for a part gets the whole file with status 200, as on Cloudflare.
       send(content)
     })
     await new Promise<void>((resolve) => this.server!.listen(this.port, 'localhost', resolve))

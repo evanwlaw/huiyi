@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { BODY_MAX, buildReport, COMMENT_MAX, readReport, type Report } from '../src/feedback/report.ts'
-import { d1Store, onRequest, receive, type ReportStore } from './api/feedback.ts'
+import { d1Store, receive, type ReportStore } from './feedback.ts'
+import worker from './worker.ts'
 
 const NOW = Date.UTC(2026, 11, 30, 23, 59)
 const SITE = 'https://huiyi.example'
 const REPORT: Report = { kind: 'pinyin', comment: '应该是 háng', page: 'word', word: '银行', pinyin: 'yín xíng', meaning: 'bank', language: 'zh', version: '0.1.0+abc' }
 
+const ASSETS = { fetch: async () => new Response('a file') }
 const post = (body: unknown, headers: Record<string, string> = {}, method = 'POST') =>
   new Request(SITE + '/api/feedback', {
     method, headers: { origin: SITE, 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.9', 'user-agent': 'Browser/1', cookie: 'a=b', ...headers },
@@ -60,7 +62,7 @@ describe('the receiver', () => {
   it('never claims to have stored what it did not', async () => {
     expect((await receive(post(REPORT), fake(false), NOW)).status).toBe(429)
     expect((await receive(post(REPORT), { add: () => Promise.reject(new Error('down')) }, NOW)).status).toBe(503)
-    expect((await onRequest({ request: post(REPORT), env: {} })).status).toBe(503)
+    expect((await worker.fetch(post(REPORT), { ASSETS })).status).toBe(503)
   })
 })
 
@@ -84,6 +86,23 @@ describe('the table', () => {
     const send = async (comment: string, now = NOW) => (await receive(post({ ...REPORT, comment }), store, now)).status
     expect([await send('1'), await send('2'), await send('3'), await send('1'), await send('3', NOW + 864e5)]).toEqual([201, 201, 429, 201, 201])
     expect(d1.rows()).toHaveLength(3)
+  })
+})
+
+describe('the daily deletion', () => {
+  const daysAfter = async (arrived: string, runs: string) => {
+    const d1 = database()
+    await d1Store(d1).add('a', arrived, REPORT)
+    await worker.scheduled({ scheduledTime: Date.parse(runs + 'T03:00:00Z') }, { FEEDBACK: d1, ASSETS })
+    return d1.rows().length
+  }
+
+  it('deletes a message 12 months after the day it arrived, and not a day sooner', async () => {
+    expect(await daysAfter('2026-12-31', '2027-12-30')).toBe(1)
+    expect(await daysAfter('2026-12-31', '2027-12-31')).toBe(0)
+    expect(await daysAfter('2026-12-31', '2028-02-01')).toBe(0) // after missed days
+    expect(await daysAfter('2027-02-28', '2028-02-27')).toBe(1) // the next year is a leap year
+    expect(await daysAfter('2027-02-28', '2028-02-28')).toBe(0)
   })
 })
 

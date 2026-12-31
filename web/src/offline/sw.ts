@@ -147,7 +147,7 @@ worker.addEventListener('message', (event) => {
 })
 
 /** A clip, kept or from the server, whole or the part asked for. Safari asks
- * for parts and expects status 206, which Cloudflare Pages does not give. */
+ * for parts and expects status 206, which Cloudflare does not give. */
 async function clip(request: Request): Promise<Response> {
   const kept = await caches.open(CLIPS).then((clips) => clips.match(request.url)).catch(() => undefined)
   const whole = kept ?? await fetch(request.url)

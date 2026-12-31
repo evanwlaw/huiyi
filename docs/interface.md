@@ -91,6 +91,7 @@ choice requires suppressing the phrase. Keep the English text in place.
 | Send feedback | A dialog over the current page, opened from the footer, the session header or a dictionary entry: what is wrong, an optional comment and a list of all that will be sent. Present only in builds with a receiver. See [Send feedback](feedback.md). |
 | New version | A bar above the page with **Update**, never while a session is open. See [Opening without a connection](offline.md). |
 | Sources (`#/sources`) | Visible editorial sections with prominent questions, warm source links, descriptions and muted attribution. Preserve original links, usage, notices, the GPLv3 statement for the combined data and the open g2pW question. Keep these aligned with the export LICENSE and provenance records. |
+| Privacy (`#/privacy`) | Who runs HUIYI, a contact address, what stays on the device, what Cloudflare handles, what feedback stores and for how long, and the learner's rights. Linked from the footer, About and the feedback form, where it opens in another tab. A change to what is stored or sent changes this page and its date. |
 | Settings | Language, pinyin above or below, appearance, keyboard controls and single-key shortcuts, with each affected key and its action listed. |
 
 Quick Check counts questions before the cursor in the current sample. Back
