@@ -307,7 +307,7 @@ test('the same shell surrounds every route and keeps the panel clear of the foot
       await expect(page.locator(selector).first()).toBeVisible()
       const footer = page.locator('footer')
       await expect(footer).toHaveCount(1)
-      await expect(footer.locator('a')).toHaveText([/HUIYI.*From remembering to understanding/, 'About', 'Sources', 'Settings'])
+      await expect(footer.locator('a')).toHaveText([/HUIYI.*From remembering to understanding/, 'About', 'Sources', 'Settings', 'Privacy'])
       expect(await layout(), width + ' ' + path).toEqual(expected)
     }
   }

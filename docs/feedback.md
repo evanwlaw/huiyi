@@ -5,8 +5,9 @@ from the page where it happened. Reports are how mistakes in the word data
 that no automatic check finds get noticed.
 
 The app side is built and hidden until a build names a receiver. The receiver
-is written and tested, but not deployed. Where reports are finally kept is
-still to be decided.
+is written and tested, but not deployed. Reports are kept in a Cloudflare D1
+database in the owner's account and deleted after 12 months (owner decision,
+2026-12-31).
 
 ## What the learner does
 
@@ -30,7 +31,7 @@ by itself.
 | `page` | `word` | The page's name. Never its address, which can hold a search |
 | `word`, `pinyin`, `meaning` | 银行, yín háng, bank | Only what the screen shows |
 | `language` | `en` | Interface language |
-| `version` | `0.1.0+0e8bc8c` | Package version and commit, also at the end of About |
+| `version` | `0.7.0+0e8bc8c` | Package version and commit, also at the end of About |
 
 No progress, account, device or report identifier, address of the page or
 browser description is attached. The list on screen is made from the same
@@ -48,8 +49,8 @@ way.
 
 ## The receiver
 
-`web/functions/api/feedback.ts` is a Cloudflare Pages Function at
-`/api/feedback`. It accepts a report only if all of this holds, and otherwise
+`web/server/feedback.ts` answers at `/api/feedback`, run by the Cloudflare
+Worker in `web/server/worker.ts` ([hosting](hosting.md)). It accepts a report only if all of this holds, and otherwise
 stores nothing:
 
 - a `POST` with JSON from the app's own origin;
@@ -62,11 +63,19 @@ with a page and status 200.
 
 **Storage** is behind one interface, `ReportStore`, with one method. Sending
 reports somewhere else, such as an issue tracker, replaces that one object.
-The version here writes a row to a D1 database (`web/functions/feedback.sql`):
+The version here writes a row to a D1 database (`web/server/feedback.sql`):
 the fields, the day it arrived and how many times. Equal reports on the same
 day share a row, so a retry whose first answer was lost is not a second
 report. No IP address, cookie, browser description or time of day is stored or
 logged by the function.
+
+**Deletion.** Once a day the same Worker deletes every report that arrived 12
+months ago or earlier, so deletion does not wait for someone to send another
+one. D1 also
+keeps its own history, which cannot be turned off: a deleted report can be
+restored for 7 days on the free plan and 30 on the paid one
+([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)).
+The privacy page says 7, so changing plan means changing that text.
 
 **Limits on abuse.** The function accepts 300 different reports a day, so a
 flood cannot fill the database; after that it answers 429 until the next day.
@@ -93,12 +102,15 @@ as text, never as HTML.
 
 ## Turning it on
 
-1. Create a D1 database, run `feedback.sql` on it, and bind it to the Pages
-   project as `FEEDBACK`. Without the binding the receiver answers 503.
+1. Create a D1 database, run `web/server/feedback.sql` on it, and bind it as
+   `FEEDBACK` in `web/wrangler.jsonc`. Without the binding the receiver answers
+   503. Done on 2026-12-31, with a second database for test copies.
 2. Add the rate rule.
-3. Build with `VITE_FEEDBACK_URL=/api/feedback`. Without it there is no
+3. Build with `npm run build:site`, which sets `VITE_FEEDBACK_URL`. Without it there is no
    feedback control in the app.
-4. Say in the privacy text what is stored and for how long.
+4. Check that the privacy page (`#/privacy`) still says what is stored, why and
+   for how long. It names the owner and a contact address, which must receive
+   mail before the app is published.
 
 To turn it off, build without the variable, or remove the binding: the app
 then says the report was not sent.
@@ -107,6 +119,6 @@ then says the report was not sent.
 
 - The learner's comment can still hold personal details. The dialog asks them
   not to add any; nothing checks.
-- The function was tested with a stand-in store and with SQLite, which D1 is
-  built on, not in Cloudflare.
+- The receiver and the deletion were tested in Cloudflare's local runtime, not
+  yet on Cloudflare itself.
 - There is no keyboard shortcut, since the control is used rarely.

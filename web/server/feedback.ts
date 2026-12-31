@@ -1,11 +1,11 @@
-// The receiver for "Send feedback": a Cloudflare Pages Function at
-// /api/feedback (docs/feedback.md). It checks a report and hands it to a
+// The receiver for "Send feedback", which worker.ts runs at /api/feedback
+// (docs/feedback.md). It checks a report and hands it to a
 // ReportStore. Where reports are kept is decided only there.
 //
 // It stores what the learner was shown and the day it arrived. It never
 // stores or logs an IP address, a cookie or the browser's description.
 
-import { BODY_MAX, readReport, type Report } from '../../src/feedback/report.ts'
+import { BODY_MAX, readReport, type Report } from '../src/feedback/report.ts'
 
 /** Where reports are kept. */
 export interface ReportStore {
@@ -14,7 +14,7 @@ export interface ReportStore {
 }
 
 /** The part of Cloudflare's D1 database used here. */
-interface D1Database {
+export interface D1Database {
   prepare(sql: string): { bind(...values: (string | number | null)[]): { run(): Promise<{ meta: { changes: number } }> } }
 }
 
@@ -23,7 +23,7 @@ export const DAILY_MAX = 300
 
 const COLUMNS = ['kind', 'comment', 'page', 'word', 'pinyin', 'meaning', 'language', 'version'] as const
 
-/** Reports in one D1 table (functions/feedback.sql). */
+/** Reports in one D1 table (feedback.sql). */
 export const d1Store = (database: D1Database, dailyMax = DAILY_MAX): ReportStore => ({
   async add(key, day, report) {
     const { meta } = await database
@@ -39,6 +39,10 @@ export const d1Store = (database: D1Database, dailyMax = DAILY_MAX): ReportStore
     return meta.changes > 0
   },
 })
+
+/** The database and the time in; every report that arrived 12 months ago or earlier is deleted, as the privacy page promises. */
+export const deleteOld = (database: D1Database, now: number): Promise<unknown> =>
+  database.prepare("DELETE FROM reports WHERE day <= date(?, '-12 months')").bind(new Date(now).toISOString().slice(0, 10)).run()
 
 const answer = (status: number, body: object, headers?: Record<string, string>) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers } })
@@ -94,7 +98,3 @@ export async function receive(request: Request, store: ReportStore | null, now: 
   }
   return answer(201, { stored: true })
 }
-
-/** Cloudflare Pages calls this. Without the FEEDBACK database nothing is accepted. */
-export const onRequest = ({ request, env }: { request: Request; env: { FEEDBACK?: D1Database } }): Promise<Response> =>
-  receive(request, env.FEEDBACK ? d1Store(env.FEEDBACK) : null, Date.now())

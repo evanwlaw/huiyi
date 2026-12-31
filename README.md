@@ -81,6 +81,7 @@ design](docs/learning-design.md):
 | [Interface](docs/interface.md) | Responsive layouts, language modes, keyboard navigation and accessibility |
 | [Opening without a connection](docs/offline.md) | How the app is kept on the device, how new versions arrive and how to turn it off |
 | [Send feedback](docs/feedback.md) | What a report contains, the receiver, its limits and how to turn it on |
+| [Hosting](docs/hosting.md) | How a version is built, tried and published on Cloudflare |
 | [Pilot guide](docs/pilot.md) | How a two-week test with learners would run. Not planned |
 | [Roadmap](docs/roadmap.md) | Implementation status, open questions and release checks |
 

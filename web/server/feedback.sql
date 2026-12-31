@@ -1,4 +1,4 @@
--- The table for functions/api/feedback.ts. One row per different report a day;
+-- The table for feedback.ts. One row per different report a day;
 -- `times` counts repeats, such as a retry whose first answer was lost.
 CREATE TABLE IF NOT EXISTS reports (
   key TEXT PRIMARY KEY,

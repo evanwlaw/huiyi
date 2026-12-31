@@ -29,6 +29,7 @@ describe('routes', () => {
       { page: 'character', character: '行' },
       { page: 'about' },
       { page: 'sources' },
+      { page: 'privacy' },
       { page: 'placement' },
       { page: 'settings' },
     ]

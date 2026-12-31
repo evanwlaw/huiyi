@@ -24,7 +24,7 @@
     "src",
     "scripts",
     "e2e",
-    "functions",
+    "server",
     "*.config.ts"
   ]
 }

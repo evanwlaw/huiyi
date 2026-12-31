@@ -12,7 +12,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 // default). HUIYI_DATA points elsewhere, e.g. a scratch build.
 const dataDir = resolve(here, process.env.HUIYI_DATA ?? '../data/build/mvp')
 
-/** The package version and the commit, such as 0.1.0+0e8bc8c. Cloudflare Pages names the commit; elsewhere git does, if it can. */
+/** The package version and the commit, such as 0.7.0+0e8bc8c. Git names the commit, or CF_PAGES_COMMIT_SHA where that is set. */
 function appVersion(): string {
   const { version } = JSON.parse(readFileSync(resolve(here, 'package.json'), 'utf-8')) as { version: string }
   let commit = process.env.CF_PAGES_COMMIT_SHA ?? ''
@@ -41,5 +41,5 @@ export default defineConfig(({ command }) => ({
     __OFFLINE__: isOffline,
     __APP_VERSION__: JSON.stringify(appVersion()),
   },
-  test: { include: ['src/**/*.test.ts', 'functions/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts', 'server/**/*.test.ts'] },
 }))
