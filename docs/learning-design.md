@@ -165,7 +165,20 @@ questions omit them. The cues have no cards or progress of their own.
 | Says it aloud → **Show answer** → "How did you read it?" **Got it** | 2 | read correctly | Quick check in 3 days; not mastered |
 | Same, but **Missed** | 2 | read wrongly | Again later in this session |
 | **Not yet** → answer shown → **Continue** | 2 | not yet | Again later in this session |
-| **Show answer** after seeing the reading in placement → **Continue** | 2 | not yet | Again later in this session |
+| **Show answer** after seeing the reading in placement → **Continue** | 2 | not yet, marked `primed` | Again later in this session |
+
+**A word read before its lesson.** A learner can read 学校 by ear before the
+lesson that teaches 学, so the word may already have a review date. The lesson
+then changes it only if it shows something new:
+
+| In the lesson | The existing reading card |
+|---|---|
+| **Got it** | Unchanged: the learner could read the word already |
+| **Missed** or **Not yet** | A missed review: again later in this session |
+| **Show answer** just after seeing the reading | Unchanged, as for a review looked up first: it says nothing either way |
+
+Lessons saved before `primed` was recorded cannot be told apart from **Not
+yet** and count as missed. The cost is one extra review.
 
 The answer side shows:
 - The pinyin and any reviewed same-sense alternatives. A learner who says *zhèi ge* for 这个 can count it as correct. The event keeps the original reading key.
@@ -294,21 +307,15 @@ learning gains or of the characters in them.
 
 ### Hearing a word
 
-The app plays audio clips if `audio/manifest.json` is beside its data files.
-Whether it is there is fixed when the app is built (or the dev server started):
-without it the app never asks for the file, so add clips before building.
-Without it, or if it is invalid, there are no Play buttons and nothing else
-changes. A clip belongs to an exact spelling and lexical reading; with none
-for the chosen voice there is no button, and no other word, reading or voice
-stands in. The app does not depend on what made the files.
+The app plays recordings of real speakers where it has one for the exact
+spelling and reading on screen. With none there is no button, and no other word
+or reading stands in. [Pronunciation clips](data-design.md#pronunciation-clips)
+explains which words have one. Some are single syllables joined together, and
+the app says so: a learner should not take them for natural speech.
 
-```json
-{"version": 1,
- "voices": [{"id": "zf_001", "label": "female"}],
- "clips": [{"word": "学生", "pinyin": "xue2 sheng5", "files": {"zf_001": "zf_001/<hash>.mp3"}}]}
-```
-
-No clips are included yet, so the app currently shows no Play buttons.
+Whether there are clips is fixed when the app is built (or the dev server
+started), by `audio/manifest.json` beside its data files. Without it the app
+never asks for clips, shows no Play buttons and is otherwise the same.
 
 **Play appears only where the reading is already printed and no answer is being
 asked for:** after the answer on lesson and reading cards, on dictionary
@@ -597,7 +604,9 @@ are treated the same way.
 
 **Reset and import.** Cues never cross from one learner history to another. A
 reset, a replacing import and an import into empty progress leave the old cues
-unreadable in every tab, and the tab that did it deletes them. A cue already
+unreadable in every tab, and the tab that did it deletes them. If that tab is
+closed before it can, the old entries stay in local storage, still unread, until
+a later look at an answer clears those older than 30 minutes. A cue already
 made under the new history is never erased by that cleanup. A successful
 **Combine both** or **Add** into existing progress keeps cues for the same
 learner. In an empty browser, **Import** also keeps cues when the combined file
@@ -1048,7 +1057,8 @@ apply, if a lesson was repeated or two tabs saved overlapping work:
    and back on day 12. Only the word's reading card moves; its choice
    cards keep their dates. The repeat is still not a second lesson.
    After a placement, which does not count towards a day's lessons, it
-   counts as the first. A failure from before the other lesson does not
+   counts as the first. A lesson whose reading had just been seen (`primed`)
+   is no failure. A failure from before the other lesson does not
    undo later progress. The cost is an extra review after a slip.
 3. **Only the earliest first attempt is first.** A later "first" answer
    on a card that already exists becomes an ordinary review, so pilot
@@ -1078,8 +1088,9 @@ clocks.
 
 **Speed.** Replay of one device's history, or of devices that sync daily,
 takes 0.1–0.2 seconds for about 15,600 events on an Apple M4, and two
-devices that never exchanged files, with 20,000 events between them, are
-tested to stay under 3 seconds. Each event knows how far along every
+devices that never exchanged files, with 20,000 events between them, take
+under a second. Tests count the work instead of the time: ten times the
+events may take at most 15 times the work. Each event knows how far along every
 device's history it had seen, so rule 4 does not search back.
 
 After an answer the app does not replay everything. If the answer simply
@@ -1096,6 +1107,45 @@ unrestored, so the outcome does not depend on clocks or arrival order.
 logs and checks that the converted log replays to the same state. Where
 times were rejected it lists them and the changed due dates, and fails on
 any difference they do not explain.
+
+### Corrected readings
+
+Saved progress names a word by its spelling and pinyin. When the pinyin the
+app teaches turns out to be wrong and is corrected, progress saved under the
+old pinyin must stay with the word. 老婆, for example, was taught as `lao3 po2`
+and is now `lao3 po5`: someone who has practiced it keeps their review
+date, their known or new answer, their skip and their by-ear mark.
+
+A correction is a reviewed row in `curation/corrected_readings.tsv`. The build
+ships it on the word as `former_readings`, so the word and its correction
+always arrive together. The app applies it whenever it replays events
+(`withCurrentReadings` in `model/curriculum.ts`):
+
+- **Saved events are never rewritten.** Replay sees the corrected pinyin;
+  storage, downloads and imports keep what was recorded, so copies of one
+  event on two devices still match.
+- **Answers under both readings are one history.** They are replayed in the
+  order they happened, under the
+  [rules for overlapping work](#recorded-events-and-combined-logs). A lesson
+  done again after the correction is not a second lesson.
+- **Choice cards are untouched.** They are about a character's own reading:
+  婆 is still `po2`.
+- **By-ear marks and pinyin just seen follow too.** A mark saved under the old
+  reading keeps its answer and undo history. A word shown with its old
+  pinyin just before the update still waits 30 minutes for a reading check.
+
+**A correction must never merge two real readings.** 行 is `xing2` (OK) and
+`hang2` (a row), and progress on one says nothing about the other. The build
+stops unless every dictionary meaning of the old reading is also a meaning
+of the new one, with the same traditional form. It also stops if the new
+reading is not the one taught, if a single character's old reading is
+taught in its own right, or if a by-ear sense still uses the old reading.
+
+**Limits.** The build cannot tell that a taught reading changed and no
+row was added; whoever corrects a reading must add it. A device still
+running a version from before the correction does not know it: it shows both
+histories separately until it updates, and a skip undone elsewhere stays
+in force there until then.
 
 ### Moving progress to the database
 
@@ -1445,13 +1495,13 @@ the HUIYI philosophy.
 
 `python -m pipeline.mvp` reads the export (`words.json`,
 `characters.json`, `hanzi_components.json`, `redirects.json`) and the
-curation files (`meanings.tsv`, `lookalikes.tsv`, `spoken_senses.tsv`), and writes
-to `data/build/mvp/` together with the license files:
+curation files (`meanings.tsv`, `lookalikes.tsv`, `spoken_senses.tsv`,
+`corrected_readings.tsv`), and writes to `data/build/mvp/` together with the license files:
 
 | File | Contents |
 |---|---|
 | `lessons.json` | For each lesson: its number, anchor word and reading, new character readings, "you say it in" words and unlocked words |
-| `lesson_words.json` | Forms, lexical and display pinyin, meaning, dictionary entries, character readings, rank, `depends_on_g2pw`, optional unpronounced `context` and accepted `alternatives` |
+| `lesson_words.json` | Forms, lexical and display pinyin, meaning, dictionary entries, character readings, rank, `depends_on_g2pw`, optional unpronounced `context`, accepted `alternatives` and `former_readings` (taught before a [correction](#corrected-readings)) |
 | `lesson_characters.json` | Each taught character, with every reading, its meaning, the lesson that teaches it and its sound clue (`sound`), and the character's lookalikes (`similar`) |
 | `redirects.json` | Misspellings that lead to a lesson word, for search (自已 → 自己) |
 | `spoken_senses.json` | The senses a learner can mark, their identity registry and the marking page's groups |
@@ -1482,6 +1532,7 @@ a g2pW-dependent export word.
 - Stored pinyin keeps dictionary tones.
 - Every curated meaning matches a real reading, and its traditional form,
   if given, matches an entry.
+- A corrected reading never joins two readings with different meanings.
 - Every markable sense names one dictionary entry of a lesson word that does
   not depend on g2pW, quotes one of its definitions and has a token unique to
   that word and reading.

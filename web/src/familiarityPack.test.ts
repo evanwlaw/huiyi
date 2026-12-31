@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { familiarityView, mergeReports } from './model/familiarity.ts'
 import { readFamiliarityPack } from './familiarityPack.ts'
 import { DATA } from './model/testing.ts'
 
@@ -82,4 +83,21 @@ it('keeps the marking page groups in file order and rejects an unknown group', (
   ])
   expect(readFamiliarityPack(pack, data)?.groups).toEqual([])
   expect(readFamiliarityPack({ ...grouped, groups: ['行'] }, data)).toBeUndefined()
+})
+
+it('keeps a mark, and its undo, when the reading of its word is corrected', () => {
+  // As if 后 hòu had been taught as hou5; 行 has two real readings and no correction.
+  const corrected = { ...data, corrected: new Map([['后', new Map([['hou5', 'hou4']])]]) }
+  const { resolve } = readFamiliarityPack(pack, corrected)!
+  const now = { word: '后', pinyin: 'hou4', sense: 'after' }
+  const mark = { id: 'old', author: 'me', target: { ...now, pinyin: 'hou5' }, after: [], value: 'use' }
+  const saved = { version: 1 as const, records: [mark] }
+  const view = familiarityView(saved, resolve)
+  expect(view.warnings).toEqual([])
+  expect(view.answer(now)).toBe('use')
+  const change = view.edit('me', now, 'new')!
+  const after = familiarityView(mergeReports(saved, { version: 1, records: [change] }), resolve)
+  expect(after.answer(now)).toBe('new')
+  expect(after.undo('me', now).value).toBe('use')
+  expect(resolve({ word: '行', pinyin: 'heng2', sense: 'walk' }).status).toBe('unresolved')
 })

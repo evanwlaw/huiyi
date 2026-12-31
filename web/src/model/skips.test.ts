@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { choiceQuestion } from './choices.ts'
+import { countWork } from './countWork.ts'
 import { stampEvents, numberEvents, type ProgressEvent, type UnrecordedEvent } from './events.ts'
 import { recentExposure } from './exposure.ts'
 import { cardKey, wordKey, type LearnerState } from './learner.ts'
@@ -232,12 +233,15 @@ describe('adding answers one at a time', () => {
   })
 })
 
-it('two devices that never met, 20,000 events, replay in seconds, not minutes', () => {
-  const device = (name: string, offset: number) =>
-    Array.from({ length: 10_000 }, (_, index): ProgressEvent => ({ ...(readEvent(index % 2 ? '的' : '不是', index % 9 ? 'got' : 'missed', START + index * 600_000 + offset) as object), id: `${name}-${index + 1}`, device: name, sequence: index + 1 }) as ProgressEvent)
-  const started = Date.now()
-  replayEvents([...recorded([0, lessonEvent(1)]), ...device('B', 0), ...device('C', 1000)], DATA)
-  expect(Date.now() - started).toBeLessThan(3000) // took over 16 s when each answer was searched for in the other device's history
+it('two devices that never met: ten times the events take about ten times the work', () => {
+  const device = (name: string, offset: number, length: number) =>
+    Array.from({ length }, (_, index): ProgressEvent => ({ ...(readEvent(index % 2 ? '的' : '不是', index % 9 ? 'got' : 'missed', START + index * 600_000 + offset) as object), id: `${name}-${index + 1}`, device: name, sequence: index + 1 }) as ProgressEvent)
+  const work = (length: number) => {
+    const events = [...recorded([0, lessonEvent(1)]), ...device('B', 0, length), ...device('C', 1000, length)]
+    return countWork(() => replayEvents(events, DATA))
+  }
+  // 100 times when each answer was searched for in the other device's history: over 16 s for 20,000 events.
+  expect(work(10_000) / work(1_000)).toBeLessThan(15)
 })
 
 it('the sample teaches 不 before the words that need it', () => expect(lessonNumbered(BU.number).word).toBe('不'))

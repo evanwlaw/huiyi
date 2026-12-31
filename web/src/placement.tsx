@@ -4,6 +4,7 @@
 
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { CardHeader, cardFamily, Choices, ReadingContext, SessionHeader, useShownRecord, WordHanzi } from './components.tsx'
+import { useFeedbackSubject } from './feedback/feedback.tsx'
 import { hanSet, useAssessmentGuard, useText } from './i18n.tsx'
 import { Controls } from './controls.tsx'
 import type { LearnerState, UnstampedEvent } from './model/learner.ts'
@@ -286,6 +287,7 @@ function CheckQuestion({
   const options = useMemo(() => optionsFor(data, seed, lesson), [lesson, data, seed])
   useShownRecord(`${seed} ${word.simplified}`, () => rememberCheck(data, word, seed))
   useAssessmentGuard({ withhold: hanSet(word.simplified) })
+  useFeedbackSubject({ word: word.simplified })
   return (
     <article className="card" data-testid="placement-check" data-family={cardFamily('quick-check')}>
       <CardHeader kind="quick-check" />

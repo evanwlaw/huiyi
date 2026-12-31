@@ -20,6 +20,37 @@ export interface Message {
 const plural = (count: unknown, one: string, many: string) => (Number(count) === 1 ? one : many)
 
 export const MESSAGES = {
+  // Send feedback (feedback/feedback.tsx)
+  'feedback.open': { en: 'Send feedback', zh: '反馈问题', py: 'fǎn kuì wèn tí' },
+  'feedback.word': { en: 'Report a problem with this entry', zh: '这个词条有问题', py: 'zhè ge cí tiáo yǒu wèn tí' },
+  'feedback.what': { en: 'What is wrong?', zh: '有什么问题？', py: 'yǒu shén me wèn tí' },
+  'feedback.kind.pinyin': { en: 'The pinyin', zh: '拼音不对', py: 'pīn yīn bú duì' },
+  'feedback.kind.meaning': { en: 'The meaning', zh: '意思不对', py: 'yì si bú duì' },
+  'feedback.kind.audio': { en: 'The audio', zh: '发音不对', py: 'fā yīn bú duì' },
+  'feedback.kind.confusing': { en: 'Something is confusing', zh: '让人困惑', py: 'ràng rén kùn huò' },
+  'feedback.kind.broken': { en: 'Something is broken', zh: '功能出错', py: 'gōng néng chū cuò' },
+  'feedback.kind.other': { en: 'Something else', zh: '其他', py: 'qí tā' },
+  'feedback.more': { en: 'Tell us more (optional)', zh: '补充说明（可不填）', py: 'bǔ chōng shuō míng kě bù tián' },
+  'feedback.private': { en: 'Please leave out names and other personal details.', zh: '请不要填写姓名等个人信息。', py: 'qǐng bú yào tián xiě xìng míng děng gè rén xìn xī' },
+  'feedback.sends': { en: 'This is all that will be sent', zh: '只会发送以下内容', py: 'zhǐ huì fā sòng yǐ xià nèi róng' },
+  'feedback.choose': { en: 'Choose what is wrong first. Nothing is sent until you press Send.', zh: '请先选择问题。按“发送”之前不会发送任何内容。', py: 'qǐng xiān xuǎn zé wèn tí àn fā sòng zhī qián bú huì fā sòng rèn hé nèi róng' },
+  'feedback.kind': { en: 'Problem', zh: '问题', py: 'wèn tí' },
+  'feedback.comment': { en: 'Your comment', zh: '补充说明', py: 'bǔ chōng shuō míng' },
+  'feedback.page': { en: 'Page', zh: '页面', py: 'yè miàn' },
+  'feedback.theWord': { en: 'Word', zh: '词', py: 'cí' },
+  'feedback.pinyin': { en: 'Pinyin shown', zh: '显示的拼音', py: 'xiǎn shì de pīn yīn' },
+  'feedback.meaning': { en: 'Meaning shown', zh: '显示的意思', py: 'xiǎn shì de yì si' },
+  'feedback.version': { en: 'App version', zh: '应用版本', py: 'yìng yòng bǎn běn' },
+  'feedback.send': { en: 'Send', zh: '发送', py: 'fā sòng' },
+  'feedback.sending': { en: 'Sending…', zh: '正在发送…', py: 'zhèng zài fā sòng' },
+  'feedback.sent': { en: 'Sent. Thank you.', zh: '已发送，谢谢。', py: 'yǐ fā sòng xiè xie' },
+  'feedback.failed': { en: 'Not sent. Your text is still here. Check your connection and try again.', zh: '没有发送成功。内容还在，请检查网络后重试。', py: 'méi yǒu fā sòng chéng gōng nèi róng hái zài qǐng jiǎn chá wǎng luò hòu chóng shì' },
+  'about.version': { en: 'Version {version}.', zh: '版本 {version}。', py: 'bǎn běn' },
+  // Offline use and updates (offline/)
+  'update.ready': { en: 'A new version of HUIYI is ready.', zh: 'HUIYI 新版本已准备好。', py: 'xīn bǎn běn yǐ zhǔn bèi hǎo' },
+  'update.now': { en: 'Update', zh: '更新', py: 'gēng xīn' },
+  'offline.ready': { en: 'HUIYI opens without a connection on this device.', zh: '这台设备没有网络时也能打开 HUIYI。', py: 'zhè tái shè bèi méi yǒu wǎng luò shí yě néng dǎ kāi' },
+  'offline.none': { en: 'HUIYI needs a connection to open on this device.', zh: '这台设备需要网络才能打开 HUIYI。', py: 'zhè tái shè bèi xū yào wǎng luò cái néng dǎ kāi' },
   // Shell and navigation
   'skip.content': { en: 'Skip to content', zh: '跳到正文', py: 'tiào dào zhèng wén' },
   'nav.label': { en: 'Main navigation', zh: '主导航', py: 'zhǔ dǎo háng' },
@@ -256,10 +287,8 @@ export const MESSAGES = {
   'canRead.unlisted': { en: 'Not in practice yet', zh: '暂时不能练习', py: 'zàn shí bù néng liàn xí' },
   'audio.play': { en: 'Play', zh: '播放', py: 'bō fàng' },
   'audio.unavailable': { en: 'Audio is unavailable.', zh: '无法播放音频。', py: 'wú fǎ bō fàng yīn pín' },
-  'audio.voice': { en: 'Voice', zh: '声音', py: 'shēng yīn' },
-  'audio.voiceNote': { en: 'Which voice reads a word when you press Play.', zh: '按播放时用哪个声音读词。', py: 'àn bō fàng shí yòng nǎ ge shēng yīn dú cí' },
-  'audio.female': { en: 'Female', zh: '女声', py: 'nǚ shēng' },
-  'audio.male': { en: 'Male', zh: '男声', py: 'nán shēng' },
+  'audio.loading': { en: 'Loading the audio.', zh: '正在载入音频。', py: 'zhèng zài zǎi rù yīn pín' },
+  'audio.joined': { en: 'Syllables recorded one by one, not natural speech.', zh: '由单独录制的音节拼成，不是自然语音。', py: 'yóu dān dú lù zhì de yīn jié pīn chéng bú shì zì rán yǔ yīn' },
   'settings.shortcutHeard': { en: 'Read words you know by ear (on Home)', zh: '认读听得懂的词（主页）', py: 'rèn dú tīng de dǒng de cí zhǔ yè' },
   'familiar.with': { en: 'Words you already know with {character}', zh: '你听得懂的带 {character} 的词', py: 'nǐ tīng de dǒng de dài de cí' },
   'familiarity.title': { en: 'Spoken familiarity', zh: '口语熟悉度', py: 'kǒu yǔ shú xī dù' },
@@ -334,6 +363,7 @@ export const MESSAGES = {
   'home.eyebrow': { en: 'Today', zh: '今天', py: 'jīn tiān' },
   'home.welcomeNew': { en: 'Chinese, revisited.', zh: '重拾中文。', py: 'chóng shí zhōng wén' },
   'home.welcomeReturning': { en: 'Your daily practice.', zh: '每日练习。', py: 'měi rì liàn xí' },
+  'home.purpose': { en: 'Learn to read the Chinese you already understand.', zh: '学会读你已经听得懂的中文。', py: 'xué huì dú nǐ yǐ jīng tīng de dǒng de zhōng wén' },
   'home.lessons': {
     en: (v) => `{lessons} ${plural(v.lessons, 'lesson', 'lessons')} available`,
     zh: '{lessons} 节课可学',
@@ -447,9 +477,9 @@ export const MESSAGES = {
   'tools.confirmReset': { en: 'Delete all progress in this browser?', zh: '删除此浏览器中的全部进度？', py: 'shān chú cǐ liú lǎn qì zhōng de quán bù jìn dù' },
   'tools.placement': { en: 'Skip words you know', zh: '跳过已会读的词', py: 'tiào guò yǐ huì dú de cí' },
   'footer.credits': {
-    en: 'Word data: CC-CEDICT (CC BY-SA 4.0), Shiberu frequency lists (CC BY-SA 4.0), Unihan (Unicode License v3) and others.',
-    zh: '词语数据：CC-CEDICT（CC BY-SA 4.0）、Shiberu 词频表（CC BY-SA 4.0）、Unihan（Unicode License v3）等。',
-    py: 'cí yǔ shù jù cí pín biǎo děng',
+    en: 'Word data shared under the GNU GPL v3, from CC-CEDICT (CC BY-SA 4.0), Shiberu frequency lists (CC BY-SA 4.0), Make Me a Hanzi (LGPL v3 or later), Unihan (Unicode License v3) and others.',
+    zh: '词语数据采用 GNU GPL v3 许可，来源：CC-CEDICT（CC BY-SA 4.0）、Shiberu 词频表（CC BY-SA 4.0）、Make Me a Hanzi（LGPL v3 或更高版本）、Unihan（Unicode License v3）等。',
+    py: 'cí yǔ shù jù cǎi yòng xǔ kě lái yuán cí pín biǎo huò gèng gāo bǎn běn děng',
   },
   'footer.licenses': { en: 'Sources and licenses', zh: '来源与许可', py: 'lái yuán yǔ xǔ kě' },
 
@@ -583,7 +613,7 @@ export const MESSAGES = {
   },
   'about.progressTitle': { en: 'Your progress', zh: '你的进度', py: 'nǐ de jìn dù' },
   'about.progress': {
-    en: "Progress stays in this browser. Nothing is sent anywhere. Clearing the browser's site data deletes it, so use Download progress on the home page to keep a copy.",
+    en: "Progress stays in this browser and is never sent anywhere. Clearing the browser's site data deletes it, so use Download progress on the home page to keep a copy.",
     zh: '进度只保存在此浏览器中，不会发送到任何地方。清除浏览器的网站数据会删除进度，所以请在首页用“导出进度”保留一份副本。',
     py: 'jìn dù zhǐ bǎo cún zài cǐ liú lǎn qì zhōng bú huì fā sòng dào rèn hé dì fang qīng chú liú lǎn qì de wǎng zhàn shù jù huì shān chú jìn dù suǒ yǐ qǐng zài shǒu yè yòng dǎo chū jìn dù bǎo liú yí fèn fù běn',
   },
@@ -613,6 +643,12 @@ export const MESSAGES = {
     en: 'When a phrase has no dictionary entry, the full database can use a pronunciation standard or compare a prediction with a dictionary estimate. The pilot course excludes words that rely on model predictions.',
     zh: '遇到词典未收录的短语，完整数据库会参考审音标准，或把模型预测与词典推算的读音进行比较。试用课程排除了依赖模型预测的词。',
     py: 'yù dào cí diǎn wèi shōu lù de duǎn yǔ wán zhěng shù jù kù huì cān kǎo shěn yīn biāo zhǔn huò bǎ mó xíng yù cè yǔ cí diǎn tuī suàn de dú yīn jìn xíng bǐ jiào shì yòng kè chéng pái chú le yī lài mó xíng yù cè de cí',
+  },
+  'source.audio': { en: 'Who recorded the words?', zh: '词语由谁录音？', py: 'cí yǔ yóu shéi lù yīn' },
+  'source.recordings': {
+    en: "Yue Tan recorded whole words and Chen Wang recorded single syllables. HUIYI cut the silence at both ends, evened out the volume and, where a word has no recording, joined syllables. The clips stay under CC BY-SA 4.0, separate from the word data.",
+    zh: '词语由 Yue Tan 录音，单个音节由 Chen Wang 录音。HUIYI 剪去首尾的静音，统一音量，并用音节拼出没有录音的词。音频仍采用 CC BY-SA 4.0 许可，与词语数据分开。',
+    py: 'cí yǔ yóu lù yīn dān gè yīn jié yóu lù yīn jiǎn qù shǒu wěi de jìng yīn tǒng yī yīn liàng bìng yòng yīn jié pīn chū méi yǒu lù yīn de cí yīn pín réng cǎi yòng xǔ kě yǔ cí yǔ shù jù fēn kāi',
   },
   'source.notice': {
     en: "Licenses and distribution",
@@ -676,9 +712,9 @@ export const MESSAGES = {
     py: 'zài shēng chéng shù jù shí wèi chǔ lǐ shū rù wén běn',
   },
   'source.limits': {
-    en: "Derived data retains its source licenses. Distribution of the combined database and the effect of g2pW training data terms on predictions remain unresolved.",
-    zh: '衍生数据保留原有许可。合并数据库的分发条件，以及 g2pW 训练数据的许可对预测结果的影响，仍需确认。',
-    py: 'yǎn shēng shù jù bǎo liú yuán yǒu xǔ kě hé bìng shù jù kù de fēn fā tiáo jiàn yǐ jí xùn liàn shù jù de xǔ kě duì yù cè jié guǒ de yǐng xiǎng réng xū què rèn',
+    en: "HUIYI's combined word data is shared under the {link}: anyone may use, change and share it under the same license. Every source keeps its own credit, license and notice. Whether the terms of g2pW's training data affect its predictions remains unresolved.",
+    zh: 'HUIYI 合并后的词语数据采用 {link} 许可，任何人都可以按同一许可使用、修改和分享。每个来源仍保留各自的署名、许可和声明。g2pW 训练数据的许可是否影响预测结果，仍需确认。',
+    py: 'hé bìng hòu de cí yǔ shù jù cǎi yòng xǔ kě rèn hé rén dōu kě yǐ àn tóng yī xǔ kě shǐ yòng xiū gǎi hé fēn xiǎng měi gè lái yuán réng bǎo liú gè zì de shǔ míng xǔ kě hé shēng míng xùn liàn shù jù de xǔ kě shì fǒu yǐng xiǎng yù cè jié guǒ réng xū què rèn',
   },
   'about.notice': {
     en: "The full notices, including how HUIYI changed the data, are in the {link}. HUIYI's code is free software under the GNU AGPL v3.",
@@ -808,5 +844,6 @@ export const ALTERNATIVES: Partial<Record<MessageKey, Pick<Message, 'zh' | 'py'>
   'settings.languageNote': [{ zh: '切换界面不会影响学习内容。', py: 'qiē huàn jiè miàn bú huì yǐng xiǎng xué xí nèi róng' }, { zh: '学习内容照旧。', py: 'xué xí nèi róng zhào jiù' }],
   'settings.appearanceNote': [{ zh: '可手动调整，也可自动切换。', py: 'kě shǒu dòng tiáo zhěng yě kě zì dòng qiē huàn' }],
   'settings.title': [{ zh: '偏好', py: 'piān hào' }],
+  'feedback.open': [{ zh: '报告错误', py: 'bào gào cuò wù' }],
   'about.title': [{ zh: 'HUIYI 介绍', py: 'jiè shào' }],
 }

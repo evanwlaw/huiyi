@@ -1,12 +1,14 @@
 """The browser app's data: lessons and the records they use, from the export.
 
 Reads the export written by `python -m pipeline.build` (words.json,
-characters.json and hanzi_components.json) and curation/meanings.tsv, and writes to one folder
+characters.json and hanzi_components.json) and the files in curation/, and writes to one folder
 (data/build/mvp by default):
 
   lessons.json            one record per lesson, in teaching order
   lesson_words.json       every word a lesson uses: anchor, unlocked word or
-                          "you say it in" example
+                          "you say it in" example, with any reading it was
+                          taught with before a correction
+                          (curation/corrected_readings.tsv)
   lesson_characters.json  every taught character, with all its readings
   redirects.json          spellings that lead to a lesson word, for search
                           (自已 → 自己)
@@ -52,6 +54,8 @@ MEANINGS_HEADER = ["word", "pinyin", "traditional", "meaning", "source"]
 SPOKEN_SENSES_PATH = REPOSITORY / "curation" / "spoken_senses.tsv"
 SPOKEN_HEADER = ["word", "traditional", "pinyin", "category", "sense", "definition", "label", "group", "source"]
 SPOKEN_CREDIT = "CC-CEDICT via MDBG · Shiberu 2026 · CC BY-SA 4.0 · HUIYI lookup adaptation"
+CORRECTED_READINGS_PATH = REPOSITORY / "curation" / "corrected_readings.tsv"
+CORRECTED_HEADER = ["word", "old_pinyin", "pinyin", "source"]
 SAY_IT_IN_COUNT = 3
 SAY_IT_IN_LENGTHS = (2, 3)
 
@@ -109,6 +113,7 @@ class LessonWord(TypedDict):
     entries: list[Entry]
     context: NotRequired[str]
     alternatives: NotRequired[list[str]]
+    former_readings: NotRequired[list[str]]  # taught before a correction: saved progress may name them
 
 
 class CharacterReadingRecord(TypedDict):
@@ -320,6 +325,93 @@ def word_meaning(
             if linked and not all(is_note(definition) for definition in linked[0]["definitions"]):
                 return short_meaning(linked[0]["definitions"])
     return short_meaning(definitions)
+
+
+# --- corrected readings -------------------------------------------------
+
+
+class Correction(TypedDict):
+    word: str
+    old: str
+    new: str
+
+
+def parse_corrected_readings(text: str) -> list[Correction]:
+    """curation/corrected_readings.tsv text in; its rows out, in file order.
+
+    Lines starting with # are comments. Raises ValueError on a wrong header or
+    column count, an empty cell, a malformed reading, a reading "corrected" to
+    itself, or an old reading listed twice for a word.
+    """
+    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
+    cells = list(csv.reader(io.StringIO("\n".join(lines)), delimiter="\t", quoting=csv.QUOTE_NONE))
+    if not cells or cells[0] != CORRECTED_HEADER:
+        raise ValueError(f"corrected_readings.tsv: header must be {CORRECTED_HEADER}")
+    corrections: list[Correction] = []
+    seen: set[Pair] = set()
+    for number, line in enumerate(cells[1:], start=2):
+        values = [cell.strip() for cell in line]
+        if len(values) != len(CORRECTED_HEADER) or not all(values):
+            raise ValueError(f"corrected_readings.tsv row {number}: every column is required")
+        word, old, new, _source = values
+        if not all(re.fullmatch(r"[a-zA-ZüÜ]+[1-5]( [a-zA-ZüÜ]+[1-5])*", reading) for reading in (old, new)):
+            raise ValueError(f"corrected_readings.tsv row {number}: readings need tone numbers")
+        if old == new:
+            raise ValueError(f"corrected_readings.tsv row {number}: {word} {old} is not a change")
+        if (word, old) in seen:
+            raise ValueError(f"corrected_readings.tsv row {number}: {word} {old} listed twice")
+        seen.add((word, old))
+        corrections.append({"word": word, "old": old, "new": new})
+    return corrections
+
+
+def correction_problems(
+    corrections: list[Correction], exported: dict[str, dict[str, Any]], characters: dict[str, dict[str, Any]],
+    spoken: list[dict[str, str]],
+) -> list[str]:
+    """The corrections, exported words, character records and curated senses in;
+    one message per correction that would give a learner credit for something
+    they did not show.
+
+    The new reading must be the one taught now. The old one may still be in
+    the dictionary only as another way to say the same thing: 老婆 lao3 po2 and
+    lao3 po5 have the same entry. 行 xing2 and hang2 do not, so progress on one
+    says nothing about the other. A single character's old reading may not be
+    one the character has elsewhere, nor may a markable sense still use it.
+    """
+    problems = []
+    for correction in corrections:
+        word, old, new = correction["word"], correction["old"], correction["new"]
+        label = f"corrected_readings.tsv: {word} {old} -> {new}"
+        if word not in exported:
+            problems.append(f"{label}: {word} is not exported")
+            continue
+        if exported[word]["default_reading"] != new:
+            problems.append(f"{label}: {word} is taught as {exported[word]['default_reading']}")
+            continue
+
+        def meanings_of(pinyin: str) -> set[tuple[Any, ...]]:
+            return {
+                (reading["traditional"], reading["is_surname"], tuple(reading["definitions"]))
+                for reading in exported[word]["readings"] if reading["pinyin"].lower() == pinyin.lower()
+            }
+
+        before = meanings_of(old)
+        if before - meanings_of(new):
+            problems.append(f"{label}: these are two readings with different meanings")
+        elif not before and old.lower() in {reading["pinyin"] for reading in characters.get(word, {}).get("readings", [])}:
+            problems.append(f"{label}: {old} is another reading of the character")
+        if any(row["word"] == word and row["pinyin"].lower() == old.lower() for row in spoken):
+            problems.append(f"{label}: spoken_senses.tsv still lists {old}")
+    return problems
+
+
+def add_former_readings(words: list[LessonWord], corrections: list[Correction]) -> list[LessonWord]:
+    """The app's words and the corrections in; the words with the readings they were taught with before."""
+    former: dict[str, list[str]] = {}
+    for correction in corrections:
+        former.setdefault(correction["word"], []).append(correction["old"])
+    return [{**word, "former_readings": former[word["simplified"]]} if word["simplified"] in former else word for word in words]
 
 
 # --- lessons ------------------------------------------------------------
@@ -775,10 +867,13 @@ def build_mvp(
     settings: Settings,
     components: dict[str, dict[str, Any]] | None = None,
     lookalikes: list[tuple[str, str]] | None = None,
+    corrections: list[Correction] | None = None,
+    spoken: list[dict[str, str]] | None = None,
 ) -> tuple[list[Lesson], list[LessonWord], list[LessonCharacter], dict[str, Any], list[str]]:
     """The export, the curated meanings, the settings, the character
     components (hanzi_components.json keyed by simplified form; none means
-    no sound clues or lookalikes), the curated lookalike pairs in; (lessons, words, characters, counts,
+    no sound clues or lookalikes), the curated lookalike pairs, the corrected
+    readings and the curated senses in; (lessons, words, characters, counts,
     problems) out. Pure: reads and writes nothing."""
     exported = {word["simplified"]: word for word in exported_words}
     characters = {record["simplified"]: record for record in exported_characters}
@@ -790,7 +885,7 @@ def build_mvp(
     eligible = [word for word in ranked if reasons[word["simplified"]] is None]
     examples = examples_by_pair(eligible)
     lessons = add_examples(build_lessons(eligible), examples)
-    words = [lesson_word(word, meanings, exported) for word in eligible]
+    words = add_former_readings([lesson_word(word, meanings, exported) for word in eligible], corrections or [])
     lessons_by_pair = {(new["character"], new["pinyin"]): lesson["number"] for lesson in lessons for new in lesson["new"]}
     taught_characters = list(dict.fromkeys(character for character, _ in lessons_by_pair))
     lesson_characters = [lesson_character(characters[name], lessons_by_pair, meanings, exported) for name in taught_characters if name in characters]
@@ -798,6 +893,7 @@ def build_mvp(
     lesson_characters = add_lookalikes(lesson_characters, components or {}, lookalikes or [])
     problems = mvp_problems(lessons, words, lesson_characters, exported, settings)
     problems += meaning_problems(meanings, exported, characters)
+    problems += correction_problems(corrections or [], exported, characters, spoken or [])
     in_top = [word for word in ranked if word["frequency_rank"] <= settings.top]
     counts = {
         "lessons": len(lessons),
@@ -849,6 +945,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--top", type=int, default=Settings.top, help="use words ranked 1..TOP (default 5000)")
     parser.add_argument("--meanings", type=Path, default=MEANINGS_PATH, help="curated meanings (default curation/meanings.tsv)")
     parser.add_argument("--spoken", type=Path, default=SPOKEN_SENSES_PATH, help="markable senses (default curation/spoken_senses.tsv)")
+    parser.add_argument("--corrected", type=Path, default=CORRECTED_READINGS_PATH, help="corrected readings (default curation/corrected_readings.tsv)")
     arguments = parser.parse_args(argv)
     settings = Settings(top=arguments.top, exclude_g2pw=not arguments.include_g2pw)
     inputs = {
@@ -859,7 +956,9 @@ def main(argv: list[str] | None = None) -> int:
         "meanings.tsv": arguments.meanings.read_bytes(),
         "lookalikes.tsv": LOOKALIKES_PATH.read_bytes(),
         "spoken_senses.tsv": arguments.spoken.read_bytes(),
+        "corrected_readings.tsv": arguments.corrected.read_bytes(),
     }
+    spoken_rows = parse_spoken_senses(inputs["spoken_senses.tsv"].decode("utf-8"))
     lessons, words, characters, counts, problems = build_mvp(
         json.loads(inputs["words.json"]),
         json.loads(inputs["characters.json"]),
@@ -867,10 +966,12 @@ def main(argv: list[str] | None = None) -> int:
         settings,
         {record["simplified"]: record for record in json.loads(inputs["hanzi_components.json"])},
         parse_lookalikes(inputs["lookalikes.tsv"].decode("utf-8")),
+        parse_corrected_readings(inputs["corrected_readings.tsv"].decode("utf-8")),
+        spoken_rows,
     )
     lesson_words = to_json(words)
     spoken, spoken_problems = spoken_senses_pack(
-        parse_spoken_senses(inputs["spoken_senses.tsv"].decode("utf-8")), lessons, words, sha256(lesson_words)
+        spoken_rows, lessons, words, sha256(lesson_words)
     )
     problems += spoken_problems
     if problems:

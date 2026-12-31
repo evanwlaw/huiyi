@@ -175,7 +175,7 @@ export function previewedAnswer(item: Item, data: AppData, exposure: Exposure): 
   if (item.type === 'choose') return exposure.choices?.has(readingKey(item.character, item.pinyin)) ?? false
   if (item.type !== 'meaning') return false
   const word = data.words.get(item.word)
-  return !!word && !!exposure.meanings?.has(wordKey(item.word, word.pinyin))
+  return !!word && [word.pinyin, ...(word.former_readings ?? [])].some((pinyin) => exposure.meanings?.has(wordKey(item.word, pinyin)))
 }
 
 /**

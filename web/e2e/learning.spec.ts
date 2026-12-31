@@ -1,5 +1,6 @@
 import { failSaves, savedEvents } from './saved.ts'
 import { expect, test, type Page } from '@playwright/test'
+import { HAS_CLIPS, pressAndSettle, lessonWords, twoTaps } from './heard.ts'
 
 // One learner, three days, real data: the first 30 lessons, their unlocked
 // words and the next days' reviews, with a reload in between.
@@ -67,7 +68,7 @@ test('a learner works through the first lessons over three days, with progress k
   await setDay(page, 0)
   await page.goto('/')
   await expect(page.locator('.welcome .today').getByText('10 lessons available · 0 reviews due')).toBeVisible()
-  await page.getByRole('button', { name: 'Start' }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'Start' }))
 
   // Practice uses the same shell, with a session header above the card.
   await expect(page.locator('.philosophy')).toBeVisible()
@@ -142,7 +143,7 @@ test('a learner works through the first lessons over three days, with progress k
   await setDay(page, 1)
   await page.reload()
   await expect(page.locator('.welcome .today').getByText(/^10 lessons available · \d+ reviews? due/)).toBeVisible()
-  await page.getByRole('button', { name: 'Start' }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'Start' }))
   // Yesterday's read and choice cards are due; the review comes before any lesson.
   await expect(page.locator('article.card .card-label')).toHaveText(/^(Word review|Character review)$/)
   await finishSession(page, { lesson: 'Not yet', vocabulary: 'new' })
@@ -156,7 +157,7 @@ test('a learner works through the first lessons over three days, with progress k
   const plan = (await page.locator('.welcome .today').innerText()).match(/(\d+) lessons? available/)
   const planned = Number(plan?.[1])
   expect(planned).toBeGreaterThan(0)
-  await page.getByRole('button', { name: 'Start' }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'Start' }))
   let sawMeaningCard = false
   for (let guard = 0; guard < 300; guard++) {
     if ((await page.getByTestId('meaning-card').count()) > 0) sawMeaningCard = true
@@ -260,18 +261,29 @@ test('About links to the full source credits and notices', async ({ page }) => {
   await page.getByRole('link', { name: 'Sources and licenses' }).click()
   await expect(page).toHaveURL(/#\/sources$/)
   const sources = page.locator('.sources')
-  await expect(sources.locator('article')).toHaveCount(9)
+  await expect(sources.locator('article')).toHaveCount(HAS_CLIPS ? 10 : 9)
   await expect(sources.locator('article').filter({ hasText: 'MDBG' })).toContainText('CC-CEDICT')
   await expect(sources.locator('article').filter({ hasText: 'MDBG' })).toContainText('CC BY-SA 4.0')
   await expect(sources.locator('article').filter({ hasText: 'Make Me a Hanzi' })).toContainText('LGPL-3.0-or-later')
-  await expect(sources).toContainText('remain unresolved')
+  await expect(sources.getByRole('link', { name: 'GNU GPL v3' })).toHaveAttribute('href', '/GPL-3.0.txt')
+  await expect(sources).toContainText('training data affect its predictions remains unresolved')
   await expect(sources.getByRole('link', { name: 'data license file' })).toHaveAttribute('href', '/LICENSE')
+  // Every license kept with the app is there. A missing file would be answered with the app's page.
+  const files = [...new Set(await sources.locator('a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')!)))]
+  expect(files.length).toBeGreaterThanOrEqual(5)
+  for (const file of files) expect(await (await page.request.get(file)).text(), file).not.toMatch(/<!doctype/i)
+  const audio = sources.locator('article').filter({ hasText: 'Audio-CMN' })
+  await expect(audio).toHaveCount(HAS_CLIPS ? 1 : 0)
+  if (HAS_CLIPS) {
+    for (const speaker of ['Chen Wang', 'Yue Tan']) await expect(audio).toContainText(speaker)
+    await expect(audio.getByRole('link', { name: 'CC BY-SA 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/')
+  }
 })
 
 test('a lesson shows the sound clue of a character with a reliable sound component', async ({ page }) => {
   await setDay(page, 0)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Start' }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'Start' }))
   for (let guard = 0; guard < 30; guard++) {
     if (await page.locator('.lesson-card .word-ruby[data-word="在"]').isVisible()) break
     await answerCard(page, { lesson: 'Show answer', vocabulary: 'known' })
@@ -308,7 +320,7 @@ test('placement turns the common words a learner taps and reads into quick check
   for (const key of ['ArrowUp', 'ArrowUp', 'Space', 'ArrowUp', 'Space']) await page.keyboard.press(key)
   // Answer every check with the right pinyin, taken from the lesson data.
   await placement.getByRole('button', { name: 'Quick check first' }).click()
-  const words: { simplified: string; display: string }[] = await page.evaluate(async () => (await fetch('/lesson_words.json')).json())
+  const words = lessonWords()
   const pinyin = new Map(words.map((word) => [word.simplified, word.display]))
   const check = page.getByTestId('placement-check')
   for (let index = 0; index < 12; index++) {
@@ -334,7 +346,7 @@ test('placement turns the common words a learner taps and reads into quick check
   await expect(page.getByTestId('progress')).toContainText('12 of')
   await setDay(page, 3)
   await page.reload()
-  await page.getByRole('button', { name: 'Start' }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'Start' }))
   const due = new Set<string>() // words on read cards before the first lesson
   for (;;) {
     const card = page.locator('article.card')
@@ -363,7 +375,7 @@ for (const language of ['en', 'zh', 'zh-pinyin'] as const) test(`an unanswered c
   await page.addInitScript((value) => localStorage.setItem('huiyi.language', value), language)
   await setDay(page, 0)
   await page.goto('/')
-  await page.locator('.welcome .cta').click()
+  await pressAndSettle(page.locator('.welcome .cta'))
   await finishSession(page, { lesson: 'Show answer', vocabulary: 'known' }, language)
   const checked: string[] = []
   for (const day of [1, 2]) {
@@ -372,7 +384,7 @@ for (const language of ['en', 'zh', 'zh-pinyin'] as const) test(`an unanswered c
     await page.locator('section.welcome').waitFor() // the day's plan, with or without a Start button
     const start = page.locator('.welcome .cta')
     if (!(await start.isEnabled())) continue
-    await start.click()
+    await pressAndSettle(start)
     for (let guard = 0; guard < 200; guard++) {
       const card = page.locator('article.card')
       if ((await card.count()) === 0) break
@@ -415,7 +427,7 @@ for (const language of ['en', 'zh', 'zh-pinyin'] as const) test(`an unanswered c
 test('session progress counts the cards answered and still queued, including ones added on the way', async ({ page }) => {
   await setDay(page, 0)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Start' }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'Start' }))
   const bar = page.getByRole('progressbar', { name: 'Session progress' })
   const totals: number[] = []
   for (let answered = 0; answered < 200; answered++) {
@@ -448,9 +460,9 @@ test('only one tab saves: a second tab follows the progress and takes over when 
   await expect(second.getByRole('button', { name: 'Reset progress' })).toHaveCount(0)
 
   // The first tab does a lesson; the second sees it saved.
-  await first.getByRole('button', { name: /^Start/ }).click()
+  await pressAndSettle(first.getByRole('button', { name: /^Start/ }))
   await answerCard(first, { lesson: 'Not yet', vocabulary: 'known' })
-  await first.getByRole('button', { name: /^End session/ }).click()
+  await pressAndSettle(first.getByRole('button', { name: /^End session/ }))
   await expect(second.getByTestId('progress')).toContainText('Lessons done1 of')
 
   // Closing the first tab releases its lock: the second becomes the writer, with the saved log.
@@ -468,9 +480,9 @@ test('without Web Locks, a session open in one tab ends when another tab saves',
   const second = await context.newPage()
   await second.goto('/')
   // Both tabs write here. The first starts a session planned from the empty log.
-  await first.getByRole('button', { name: /^Start/ }).click()
+  await pressAndSettle(first.getByRole('button', { name: /^Start/ }))
   await expect(first.locator('article.card')).toBeVisible()
-  await second.getByRole('button', { name: /^Start/ }).click()
+  await pressAndSettle(second.getByRole('button', { name: /^Start/ }))
   await answerCard(second, { lesson: 'Not yet', vocabulary: 'known' })
   // The first tab's session could grade cards the second already changed: it ends, and says why.
   await expect(first.locator('article.card')).toHaveCount(0)
@@ -480,9 +492,9 @@ test('without Web Locks, a session open in one tab ends when another tab saves',
 
 test('a failed reset keeps progress and reports the failure until a successful retry', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await answerCard(page, { lesson: 'Show answer', vocabulary: 'known' })
-  await page.locator('.session-end').click()
+  await pressAndSettle(page.locator('.session-end'))
   const log = () => savedEvents(page)
   await expect.poll(async () => (await log())[0]?.kind).toBe('lesson')
   const before = await log()
@@ -501,7 +513,7 @@ test('a failed reset keeps progress and reports the failure until a successful r
 
 test('an answer that could not be saved is saved with the next one', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /^Start/ }).click()
+  await pressAndSettle(page.getByRole('button', { name: /^Start/ }))
   await failSaves(page, true)
   await answerCard(page, { lesson: 'Not yet', vocabulary: 'known' }) // lesson 1: not saved
   await expect(page.getByRole('alert')).toContainText('could not be saved')
@@ -513,20 +525,20 @@ test('an answer that could not be saved is saved with the next one', async ({ pa
   expect(kinds[0]).toBe('lesson') // lesson 1, saved late but in order
 })
 
-test('answers distinguish accepted pronunciations without playback or an audit page', async ({ page }) => {
+test('answers distinguish accepted pronunciations, without an audit page', async ({ page }) => {
   await page.goto('/#/audio-check')
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
   await expect(page.getByText(/Play the word|Mandarin voice|listening check/i)).toHaveCount(0)
   await page.goto('/#/word/这个')
   await expect(page.getByText('Also correct here: zhèi ge')).toBeVisible()
-  await expect(page.getByRole('button', { name: /play/i })).toHaveCount(0)
+  if (!HAS_CLIPS) await expect(page.getByRole('button', { name: /play/i })).toHaveCount(0)
 })
 
 test('a learner can leave a session for another page and come back to the same card, answers kept', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('huiyi.language', 'zh-pinyin'))
   await setDay(page, 0)
   await page.goto('/')
-  await page.locator('.welcome .cta').click()
+  await pressAndSettle(page.locator('.welcome .cta'))
   const lesson = page.getByTestId('lesson-card')
   await expect(lesson.locator('.hanzi-large')).toHaveAttribute('data-word', '的')
   const annotatedOn = (character: string) =>
@@ -546,7 +558,7 @@ test('a learner can leave a session for another page and come back to the same c
   await expect(resume).toContainText('0 / 10')
 
   // Back to practice: the same card, from its question.
-  await resume.click()
+  await pressAndSettle(resume)
   await expect(lesson.locator('.hanzi-large')).toHaveAttribute('data-word', '的')
   await expect(lesson.getByRole('button', { name: '显示答案' })).toBeVisible()
   await expect(page.locator('.word-ruby rt').first()).toHaveText('')
@@ -557,7 +569,7 @@ test('a learner can leave a session for another page and come back to the same c
   await page.getByRole('button', { name: '菜单' }).click()
   await page.getByRole('navigation').getByRole('link', { name: '搜索' }).click()
   await expect(resume).toContainText(/1 \/ 1[01]/) // Not yet may queue 的 again for relearning
-  await resume.click()
+  await pressAndSettle(resume)
   await expect(lesson.locator('.hanzi-large')).toHaveAttribute('data-word', '了')
   await expect(page.getByRole('progressbar', { name: '本次进度' })).toHaveAttribute('aria-valuenow', '1')
 
@@ -573,7 +585,7 @@ test('a learner can leave a session for another page and come back to the same c
 test('the shortcut list opens with H, takes the keys while open, and a double press rates one card only', async ({ page }) => {
   await setDay(page, 0)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Start' }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'Start' }))
   const lesson = page.getByTestId('lesson-card')
   await expect(lesson.locator('.hanzi-large')).toHaveAttribute('data-word', '的')
   await page.keyboard.press('h')
@@ -602,9 +614,10 @@ test('the shortcut list opens with H, takes the keys while open, and a double pr
   await page.keyboard.press('Space')
   await expect(lesson.getByRole('button', { name: /^Continue/ })).toBeVisible()
   await page.waitForTimeout(SETTLE)
-  await page.keyboard.press('Space')
-  await page.keyboard.press('Space')
-  await expect(lesson.locator('.hanzi-large')).toHaveAttribute('data-word', '了')
+  await twoTaps(page, async () => {
+    await page.keyboard.press('Space')
+    await expect(lesson.locator('.hanzi-large')).toHaveAttribute('data-word', '了')
+  }, () => page.keyboard.press('Space'))
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
   await page.waitForTimeout(SETTLE)
   await expect(lesson.getByRole('button', { name: 'Show answer' })).toBeVisible()

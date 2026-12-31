@@ -3,6 +3,8 @@ import { useReady } from './careful.ts'
 import { observeAnswers, rememberCharacter, rememberPreviews, rememberReadings } from './previewExposure.ts'
 import { ShortcutList } from './keyboard.tsx'
 import { Answer, answerSyllables, Definitions, entryGroups, ReadingContext, rememberDefinitions, RubyWord, SOUND_MATCH, useShownRecord, WordHanzi } from './components.tsx'
+import { useOffline } from './offline/offline.ts'
+import { FeedbackButton, useFeedbackSubject } from './feedback/feedback.tsx'
 import { useText } from './i18n.tsx'
 import { PlayButton } from './play.tsx'
 import { Icon } from './icons.tsx'
@@ -325,6 +327,7 @@ function WordEntry({ data, state, word: name, onSkip, familiarity }: EntryProps 
     rememberPreviews(data, [word!], true)
     rememberDefinitions(data, word!)
   })
+  useFeedbackSubject(word ? { word: word.simplified, pinyin: word.display, meaning: word.meaning } : { word: name })
   if (!word) {
     const known = [...new Set(name)].filter((character) => data.characters.has(character))
     return (
@@ -390,6 +393,7 @@ function WordEntry({ data, state, word: name, onSkip, familiarity }: EntryProps 
           })}
         </ul>
         {word.entries.length > 0 && <DefinitionSource />}
+        <FeedbackButton about="word" />
         <CourseWord data={data} state={state} word={word} onSkip={onSkip} familiarity={familiarity} />
       </article>
     </Page>
@@ -464,6 +468,13 @@ function CharacterEntry({ data, state, record, reading: hint, onSkip, familiarit
   const rank = (reading: CharacterReading) => reading === lead ? 0 : reading === own ? 1 : 2
   const [, ...others] = [...record.readings].sort((a, b) => rank(a) - rank(b))
   const display = (reading: CharacterReading) => reading === own ? word!.display : reading.display
+
+  const inOrder = [lead, ...others]
+  useFeedbackSubject({
+    word: character,
+    pinyin: inOrder.map(display).join(' · '),
+    meaning: inOrder.map((each) => each === own ? word!.meaning : readableDefinition(each.meaning)).join(' · '),
+  })
 
   /** A reading's meaning, context and definitions, then what helps to remember it. */
   const body = (reading: CharacterReading) => {
@@ -550,6 +561,7 @@ function CharacterEntry({ data, state, record, reading: hint, onSkip, familiarit
           </p>
         )}
         {word && word.entries.length > 0 && <DefinitionSource />}
+        <FeedbackButton about="word" />
         {word && own ? (
           <CourseWord data={data} state={state} word={word} before={lead === own ? [] : [lead]} after={others.filter((each) => each !== own)} onSkip={onSkip} />
         ) : (
@@ -564,6 +576,7 @@ function CharacterEntry({ data, state, record, reading: hint, onSkip, familiarit
 
 export function AboutPage() {
   const { t } = useText()
+  const offline = useOffline()
   return (
     <Page title={t('about.title')}>
       <section className="prose">
@@ -578,6 +591,7 @@ export function AboutPage() {
           <summary><Icon name="keyboard" />{t('about.keyboardTitle')}</summary>
           <ShortcutList elsewhere />
         </details>
+        <p className="note" data-testid="version">{t('about.version', { version: __APP_VERSION__ })} {t(offline === 'none' ? 'offline.none' : 'offline.ready')}</p>
       </section>
     </Page>
   )
@@ -612,6 +626,9 @@ export function SourcesPage() {
       ['bert-base-chinese · Tokenizer', 'https://huggingface.co/google-bert/bert-base-chinese', 'Google', APACHE, 'source.tokenizer'],
     ]],
   ]
+  if (__HAS_CLIPS__) groups.push(['source.audio', 'source.recordings', [
+    ['Audio-CMN (2015)', 'https://github.com/hugolpz/audio-cmn', 'Chen Wang, Yue Tan, Nicolas Vion, Hugo Pierre Lopez', CC],
+  ]])
   return (
     <Page title={t('nav.sources')}>
       <div className="sources">
@@ -633,7 +650,7 @@ export function SourcesPage() {
           </section>
         ))}
         <h2>{t('source.notice')}</h2>
-        <p>{t('source.limits')}</p>
+        <p>{t('source.limits', { link: <a href={localNotice('GPL-3.0.txt')} target="_blank" rel="noreferrer">GNU GPL v3</a> })}</p>
         <p>{t('about.notice', { link: <a href={localNotice('LICENSE')} target="_blank" rel="noreferrer">{t('about.licenseFile')}</a> })}</p>
 
       </div>

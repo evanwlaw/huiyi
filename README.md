@@ -33,6 +33,14 @@ cd web && npm install && npm run dev
 
 Then open the address Vite prints (usually http://localhost:5173).
 
+Play buttons appear only if the pronunciation clips are built, before
+`npm run dev`. This needs [ffmpeg](https://ffmpeg.org) and about 170 MB:
+
+```bash
+python -m pipeline.download  # adds audio-cmn's recordings to data/raw/, skips what is there
+python -m pipeline.clips     # the clips, into data/build/mvp/audio/ (about 2 minutes)
+```
+
 Tests: `pytest` for the pipeline. In `web/`, `npm test` runs the learning
 logic tests and `npm run e2e` runs the browser tests; the first time, run
 `npx playwright install chromium`. `npm run e2e:webkit` runs them in
@@ -71,16 +79,21 @@ design](docs/learning-design.md):
 | [Data design](docs/data-design.md) | Source data, pronunciation rules, export formats and licensing questions |
 | [Curriculum review](docs/curriculum-review.md) | Agent-assisted checks of opening lessons, character meanings and sound clues |
 | [Interface](docs/interface.md) | Responsive layouts, language modes, keyboard navigation and accessibility |
-| [Pilot guide](docs/pilot.md) | Participant privacy, the two-week protocol and how to interpret results |
-| [Roadmap](docs/roadmap.md) | Implementation status, open questions and checks before a hosted pilot |
+| [Opening without a connection](docs/offline.md) | How the app is kept on the device, how new versions arrive and how to turn it off |
+| [Send feedback](docs/feedback.md) | What a report contains, the receiver, its limits and how to turn it on |
+| [Pilot guide](docs/pilot.md) | How a two-week test with learners would run. Not planned |
+| [Roadmap](docs/roadmap.md) | Implementation status, open questions and release checks |
 
 ## License
 
 - **Code** in this repository is licensed under the GNU Affero General Public
   License v3.0. See [LICENSE](LICENSE).
-- **Generated data** in `data/build/` is not covered by the AGPL. Each part keeps
-  the license of the source it was derived from. See
+- **Generated word data** in `data/build/`, including the app's lesson files, is
+  licensed as a whole under the [GNU GPL v3](data/build/GPL-3.0.txt), not the AGPL.
+  Every source keeps its own credit, license and notice. See
   [data/build/LICENSE](data/build/LICENSE).
+- **Pronunciation clips**, built from audio-cmn, stay under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They are not in this repository.
 - **Raw source files** in `data/raw/` are not included in this repository.
   Run `python -m pipeline.download` to fetch them.
 
@@ -89,13 +102,14 @@ design](docs/learning-design.md):
 | Source | Used for | License |
 |---|---|---|
 | [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cedict) (published by MDBG) | Words, pinyin, definitions, simplified/traditional forms | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) `dictionary.txt` (commit `bddc96d`) | Character decomposition, radicals, etymology hints | [LGPL-3.0-or-later](https://www.gnu.org/licenses/lgpl-3.0.html) |
+| [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) `dictionary.txt` (commit `bddc96d`) | Character decomposition, radicals, etymology hints. The app's sound clues and lookalikes are derived from it | [LGPL-3.0-or-later](https://www.gnu.org/licenses/lgpl-3.0.html) |
 | [HSK 3.0 word and character lists](https://github.com/elkmovie/hsk30) by Pleco Inc. (commit `7f3d4fd`), from the official standard GF0025-2021 (source: [www.chinesetest.cn](https://www.chinesetest.cn)) | Learning order: HSK level of each word and character, handwriting lists | [MIT](https://github.com/elkmovie/hsk30/blob/master/LICENSE), © 2021 Pleco Inc. See note below. |
 | [Shiberu Chinese (Mandarin) Word Frequency List 2026](https://shiberu.app/chinese-frequency-list) by Shiberu | Word frequency, Simplified (mainland) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | [Shiberu Traditional Chinese (Taiwan) Word Frequency List 2026](https://shiberu.app/traditional-chinese-frequency-list) by Shiberu | Word frequency, Traditional (Taiwan) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | [Unihan database](https://www.unicode.org/reports/tr38/) (Unicode 18.0.0) `Unihan_Readings.txt`, by Unicode, Inc. | Character readings and how often each reading is used, to tell which reading a word uses (一个 → 个 gè) and to add readings CC-CEDICT lacks (钥 yào) | [Unicode License v3](https://www.unicode.org/license.txt) |
 | [普通话异读词审音表](https://zh.wikisource.org/w/index.php?oldid=2550568) (1985), Wikisource transcription, revision 2550568 | The official mainland ruling on disputed readings: where it reads a character one way in every word (统读, e.g. 究 jiū), it settles disagreements about phrase pinyin | Public domain: an official government document, excluded from copyright by Article 5(1) of the PRC Copyright Law ([as marked on Wikisource](https://zh.wikisource.org/wiki/Template:PD-PRC-exempt)) |
 | [g2pW](https://github.com/GitYCC/g2pW) pronunciation model ([YC-Chen/g2pW](https://huggingface.co/YC-Chen/g2pW), revision `fb4784f`, `G2PWModel-v2-onnx.zip`) with the [bert-base-chinese](https://huggingface.co/google-bert/bert-base-chinese) tokenizer (revision `8f23c25`) | A second opinion on the pinyin of phrases CC-CEDICT doesn't list (长时间 → cháng). Run separately; only its predictions are used, the model is not redistributed | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) (model weights, code and tokenizer). Training data: no stated license, see note below. |
+| [audio-cmn](https://github.com/hugolpz/audio-cmn) (commit `3b48e38`): Audio-CMN (2015), Chen Wang, Yue Tan, Nicolas Vion, Hugo Pierre Lopez | Recordings of words (Yue Tan) and syllables (Chen Wang), trimmed, evened out in volume and joined into the app's clips | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 
 Notes:
 - MDBG does not allow scripted downloads of CC-CEDICT. Download

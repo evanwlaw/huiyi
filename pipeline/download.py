@@ -17,6 +17,8 @@ Sources:
 - 普通话异读词审音表 (1985, public domain as a Chinese government document),
   Wikisource's transcription at a pinned revision. The official ruling on
   mainland readings of characters with disputed pronunciations.
+- audio-cmn (CC BY-SA 4.0), human recordings of words and syllables, from
+  GitHub at a pinned commit. Needs git. About 123 MB.
 
 Usage: python -m pipeline.download [--force]
 """
@@ -31,6 +33,8 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -160,6 +164,13 @@ SHENYIN_LICENSE_MARKS = ("{{PD-CN}}", "{{PD-PRC-exempt}}")
 CEDICT_LINE = re.compile(r"^\S+ \S+ \[[^\]]*\] /.*/$")
 # Number, then a space (words) or a tab (characters), then the entry: "238 门"
 HSK_LINE = re.compile(r"^\d+[ \t]\S")
+
+
+AUDIO_URL = "https://github.com/hugolpz/audio-cmn"
+AUDIO_COMMIT = "3b48e380c5eb5d23c1d3d815d52c182a812c81c8"
+AUDIO_OUT_NAME = "audio-cmn"
+AUDIO_LICENSE = "CCBYSA-4.0"  # as its README writes it
+AUDIO_MIN_FILES = {"64k/hsk": 8_500, "64k/syllabs": 1_700}
 
 
 def fetch(url: str) -> bytes:
@@ -544,6 +555,70 @@ def download_shenyin(raw_dir: Path, force: bool, now: str) -> dict[str, Any] | N
     )
 
 
+def fetch_commit(url: str, commit: str, patterns: list[str], folder: Path) -> None:
+    """Part of a git repository at one commit, written into a new folder. git
+    refuses a file that is not exactly the one in that commit."""
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    for command in (
+        ["remote", "add", "origin", url],
+        ["sparse-checkout", "set", "--no-cone", *patterns],
+        ["fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit],
+        ["checkout", "-q", commit],
+    ):
+        subprocess.run(["git", "-C", str(folder), *command], check=True)
+    shutil.rmtree(folder / ".git")
+
+
+def check_audio(folder: Path) -> dict[str, int]:
+    """audio-cmn's folder in; the number of recordings in each part out.
+
+    Raises ValueError if recordings are missing, a word whose reading must be
+    told apart (行, 长) has no syllable for it, or the license changed.
+    """
+    if AUDIO_LICENSE not in (folder / "README.md").read_text("utf-8"):
+        raise ValueError(f"audio-cmn's README no longer states {AUDIO_LICENSE}; check the license")
+    counts = {part: len(list((folder / part).glob("cmn-*.mp3"))) for part in AUDIO_MIN_FILES}
+    for part, minimum in AUDIO_MIN_FILES.items():
+        if counts[part] < minimum:
+            raise ValueError(f"audio-cmn's {part} has only {counts[part]} recordings, expected {minimum}")
+    for syllable in ("xing2", "hang2", "chang2", "zhang3"):
+        if not (folder / "64k/syllabs" / f"cmn-{syllable}.mp3").is_file():
+            raise ValueError(f"audio-cmn has no recording of {syllable}")
+    return counts
+
+
+def download_audio(raw_dir: Path, force: bool, now: str) -> dict[str, Any] | None:
+    """Fetch the parts of audio-cmn the clips are built from, at the pinned
+    commit, into raw_dir. git checks every file against that commit.
+
+    Returns a manifest record, or None if skipped.
+    """
+    out_path = raw_dir / AUDIO_OUT_NAME
+    if out_path.exists() and not force:
+        print(f"skip  {out_path.name} (exists; use --force to redo)")
+        return None
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=raw_dir) as scratch:
+        folder = Path(scratch) / AUDIO_OUT_NAME
+        fetch_commit(AUDIO_URL, AUDIO_COMMIT, ["/README.md", *(f"/{part}/" for part in AUDIO_MIN_FILES)], folder)
+        counts = check_audio(folder)
+        files = sorted(path for path in folder.rglob("*") if path.is_file())
+        listing = "".join(f"{sha256_hex(path.read_bytes())}  {path.relative_to(folder).as_posix()}\n" for path in files)
+        if out_path.exists():
+            shutil.rmtree(out_path)
+        folder.rename(out_path)
+    print(f"ok    {out_path.name} ({sum(counts.values())} recordings)")
+    return make_record(AUDIO_URL, listing.encode("utf-8"), now, {
+        "folder": out_path.name,
+        "sha256_of": "one line per file, sorted: its SHA-256, two spaces, its path",
+        "bytes": sum(path.stat().st_size for path in out_path.rglob("*") if path.is_file()),
+        "commit": AUDIO_COMMIT,
+        "license": "CC BY-SA 4.0",
+        "speakers": {"64k/hsk": "Yue Tan", "64k/syllabs": "Chen Wang"},
+        "recordings": counts,
+    })
+
+
 def main(argv: list[str] | None = None, raw_dir: Path = RAW_DIR) -> int:
     """Command-line args in, exit code out (1 if a source is still missing)."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -574,6 +649,7 @@ def main(argv: list[str] | None = None, raw_dir: Path = RAW_DIR) -> int:
         ),
         ("unihan-readings", lambda: download_unihan(raw_dir, args.force, now)),
         ("shenyin-1985", lambda: download_shenyin(raw_dir, args.force, now)),
+        ("audio-cmn", lambda: download_audio(raw_dir, args.force, now)),
     ]
     for name, step in steps:
         record = step()

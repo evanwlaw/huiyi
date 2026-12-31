@@ -1,0 +1,78 @@
+# What someone heard, or saw to be faulty, in audio-cmn's whole-word
+# recordings. Their files are named by spelling only, so where the dictionary
+# has another pronunciation of the word, pipeline/clips.py does not use a recording
+# until it is listed here. Read by pipeline/clips.py; edit by hand.
+#   word      the simplified word, as in the recording's file name
+#   pinyin    the reading, tone numbers, as in lesson_words.json
+#   answer    yes: the recording has this reading, light tones included, by ear or
+#             by measured pitch. no: it must not be used for it, also when it
+#             has the Taiwan reading and the lesson the mainland one; the word
+#             then gets joined syllables, or no Play button if there are none
+#   note      who listened and when, or what is wrong
+余	yu2	no	other voices and noise on the recording (picture of the sound, 2026-12-30)
+不知不觉	bu4 zhi1 bu4 jue2	no	the last syllable is cut off in the source file (picture of the sound, 2026-12-30)
+毛笔	mao2 bi3	no	the end is cut off in the source file (picture of the sound, 2026-12-30)
+血	xue4	no	says xuě: the pitch falls and then rises (measured twice, 2026-12-30)
+东西	dong1 xi5	yes	Evan, by ear, 2026-12-30
+起来	qi3 lai5	yes	Evan, by ear, 2026-12-30
+地方	di4 fang5	yes	Evan, by ear, 2026-12-30
+多少	duo1 shao5	yes	Evan, by ear, 2026-12-30
+告诉	gao4 su5	yes	Evan, by ear, 2026-12-30
+故事	gu4 shi5	yes	Evan, by ear, 2026-12-30
+老婆	lao3 po5	yes	Evan, by ear, 2026-12-30
+人家	ren2 jia5	yes	Evan, by ear, 2026-12-30
+队伍	dui4 wu5	yes	Evan, by ear, 2026-12-30
+打算	da3 suan5	yes	Evan, by ear, 2026-12-30
+妻子	qi1 zi5	yes	Evan, by ear, 2026-12-30
+好处	hao3 chu5	yes	Evan, by ear, 2026-12-30
+小子	xiao3 zi5	yes	Evan, by ear, 2026-12-30
+说法	shuo1 fa5	yes	Evan, by ear, 2026-12-30
+生意	sheng1 yi5	yes	Evan, by ear, 2026-12-30
+本事	ben3 shi5	yes	Evan, by ear, 2026-12-30
+孙子	sun1 zi5	yes	Evan, by ear, 2026-12-30
+因为	yin1 wei4	no	says yin1 wei2 (pitch measured, 2026-12-31)
+曲线	qu1 xian4	no	says qu3 xian4 (pitch measured, 2026-12-31)
+噢	o1	no	says another tone (pitch measured, 2026-12-31)
+里面	li3 mian4	yes	pitch measured, 2026-12-31, not heard
+前面	qian2 mian4	yes	pitch measured, 2026-12-31, not heard
+父亲	fu4 qin1	yes	pitch measured, 2026-12-31, not heard
+成绩	cheng2 ji4	no	the recording says cheng2 ji1, the Taiwan reading (pitch measured; Evan chose the mainland reading, 2026-12-31)
+哈哈	ha1 ha1	yes	Evan, by ear, 2026-12-31
+面积	mian4 ji1	yes	Evan, by ear, 2026-12-31
+刺激	ci4 ji1	yes	Evan, by ear, 2026-12-31
+气氛	qi4 fen1	yes	Evan, by ear, 2026-12-31
+意识	yi4 shi2	yes	Evan, by ear, 2026-12-31
+指望	zhi3 wang4	yes	Evan, by ear, 2026-12-31
+折磨	zhe2 mo2	yes	Evan, by ear, 2026-12-31
+目的	mu4 di4	yes	Evan, by ear, 2026-12-31
+寿命	shou4 ming4	yes	Evan, by ear, 2026-12-31
+上面	shang4 mian4	yes	Evan, by ear, 2026-12-31
+下面	xia4 mian4	yes	Evan, by ear, 2026-12-31
+外面	wai4 mian4	yes	Evan, by ear, 2026-12-31
+知道	zhi1 dao4	yes	Evan, by ear, 2026-12-31
+垃圾	la1 ji1	yes	Evan, by ear, 2026-12-31
+那边	na4 bian5	yes	Evan, by ear, 2026-12-31
+休息	xiu1 xi5	yes	Evan, by ear, 2026-12-31
+喜欢	xi3 huan5	yes	Evan, by ear, 2026-12-31
+回来	hui2 lai5	yes	Evan, by ear, 2026-12-31
+太阳	tai4 yang5	yes	Evan, by ear, 2026-12-31
+照顾	zhao4 gu5	yes	Evan, by ear, 2026-12-31
+看来	kan4 lai5	yes	Evan, by ear, 2026-12-31
+下来	xia4 lai5	yes	Evan, by ear, 2026-12-31
+刚刚	gang1 gang5	yes	Evan, by ear, 2026-12-31
+回去	hui2 qu5	yes	Evan, by ear, 2026-12-31
+谁	shei2	yes	Evan, by ear, 2026-12-31
+这个	zhe4 ge5	yes	Evan, by ear, 2026-12-31
+那个	na4 ge5	yes	Evan, by ear, 2026-12-31
+这些	zhe4 xie1	yes	Evan, by ear, 2026-12-31
+那些	na4 xie1	yes	Evan, by ear, 2026-12-31
+这样	zhe4 yang4	yes	Evan, by ear, 2026-12-31
+那样	na4 yang4	yes	Evan, by ear, 2026-12-31
+这边	zhe4 bian1	yes	Evan, by ear, 2026-12-31
+咱们	zan2 men5	yes	Evan, by ear, 2026-12-31
+成熟	cheng2 shu2	yes	Evan, by ear, 2026-12-31
+似的	shi4 de5	yes	Evan, by ear, 2026-12-31
+大厦	da4 sha4	yes	Evan, by ear, 2026-12-31
+暴露	bao4 lu4	yes	Evan, by ear, 2026-12-31
+模样	mu2 yang4	yes	Evan, by ear, 2026-12-31
+一会儿	yi1 hui4 r5	yes	Evan, by ear, 2026-12-31

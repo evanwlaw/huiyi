@@ -105,7 +105,7 @@ describe('the assessment guard', () => {
   })
 
   it('keeps the Settings sample and language buttons safe while a card is paused', () => {
-    const page = createElement(SettingsPage, { preferences: DEFAULT_PREFERENCES, onPreferences: () => {}, onVoice: () => {} })
+    const page = createElement(SettingsPage, { preferences: DEFAULT_PREFERENCES, onPreferences: () => {} })
     const reading = settings({ withhold: hanSet('字学') })
     const html = markup(createElement(TextContext.Provider, { value: reading }, page))
     expect(html).toContain('书<rt>shū</rt>')

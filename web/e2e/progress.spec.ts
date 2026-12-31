@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { pressAndSettle, twoTaps } from './heard.ts'
 import { allowHanging, cueKeys, failSaves, KEY, savedEvents } from './saved.ts'
 
 const DAY = 86_400_000
@@ -37,9 +38,9 @@ async function seed(page: Page, log: string | null, day = 8) {
 
 /** Answers the one card waiting for review, 不: two events, the answer and that the word was known. */
 async function review(page: Page) {
-  await page.getByRole('button', { name: /Review only/ }).click()
+  await pressAndSettle(page.getByRole('button', { name: /Review only/ }))
   await page.getByRole('button', { name: 'Show answer', exact: true }).click()
-  await page.getByRole('button', { name: /^Got it/ }).click()
+  await pressAndSettle(page.getByRole('button', { name: /^Got it/ })) // the last grade
 }
 
 /** The build that undoes the move, in place of the app (playwright.config.ts). */
@@ -192,7 +193,7 @@ test('skipping the words selected skips no check, and a skipped 的 is taught as
   await expect(page.getByTestId('skip-word')).toHaveText('Restore')
   await page.goto('/#/')
   await expect(page.locator('.today')).toContainText('10 lessons')
-  await page.getByRole('button', { name: /^Start/ }).click()
+  await pressAndSettle(page.getByRole('button', { name: /^Start/ }))
   const card = page.getByTestId('introduction-card')
   await expect(card).toContainText('You skipped 的, but other words use this reading.')
   await page.getByRole('button', { name: 'Continue' }).click()
@@ -370,7 +371,7 @@ test('without locks both tabs save the earlier way: one answer ends the other ta
   const other = await context.newPage()
   await other.clock.setFixedTime(new Date(START + 25 * DAY))
   await other.goto(new URL('/', page.url()).href)
-  await other.getByRole('button', { name: /Review only/ }).click()
+  await pressAndSettle(other.getByRole('button', { name: /Review only/ }))
   await expect(other.getByRole('button', { name: 'Show answer', exact: true })).toBeVisible()
   await review(page)
   await expect.poll(async () => JSON.parse((await entry(page))!).length).toBe(4)
@@ -404,7 +405,7 @@ test('progress saved by a newer version is left alone, and the earlier copy is n
 
 test('an answer survives a page closed right after the tap, and one that could not be saved survives a reload', async ({ page, context }) => {
   await seed(page, LOG, 25)
-  await page.getByRole('button', { name: /Review only/ }).click()
+  await pressAndSettle(page.getByRole('button', { name: /Review only/ }))
   await page.getByRole('button', { name: 'Show answer', exact: true }).click()
   await page.getByRole('button', { name: /^Got it/ }).evaluate((button) => {
     ;(button as HTMLElement).click()
@@ -420,7 +421,7 @@ test('an answer survives a page closed right after the tap, and one that could n
   expect(await next.evaluate(() => localStorage.getItem('huiyi.unsaved.v1'))).toBeNull()
 
   await failSaves(next, true)
-  await next.getByRole('button', { name: /^Start/ }).click()
+  await pressAndSettle(next.getByRole('button', { name: /^Start/ }))
   await next.getByRole('button', { name: 'Show answer', exact: true }).click()
   await next.getByRole('button', { name: /^Got it/ }).click()
   await expect(next.getByRole('alert')).toContainText('could not be saved')
@@ -440,7 +441,8 @@ test('a double-click never deletes or undoes: the second click waits for what th
     await expect(button).toBeEnabled()
     await button.scrollIntoViewIfNeeded()
     const { x, y, width, height } = (await button.boundingBox())!
-    await page.mouse.dblclick(x + width / 2, y + height / 2, { delay: 40 })
+    const press = (clickCount: number) => page.mouse.click(x + width / 2, y + height / 2, { clickCount })
+    await twoTaps(page, () => press(1), () => press(2))
   }
   await page.goto('/#/word/不')
   await twice(page.getByTestId('skip-word'))
@@ -563,7 +565,7 @@ test.describe('Step 3 safeguards', () => {
   test('restore keeps an open introduction ungraded', async ({ page }) => {
     await skipWord(page, '的')
     await page.goto('/#/')
-    await page.getByRole('button', { name: /^Start/ }).click()
+    await pressAndSettle(page.getByRole('button', { name: /^Start/ }))
     const card = page.getByTestId('introduction-card')
     await expect(card).toBeVisible()
     await page.goto('/#/word/的')
@@ -583,7 +585,7 @@ test.describe('Step 3 safeguards', () => {
       await seed(page, pair, 1)
       if (!paused) await skipWord(page, '他')
       await page.goto('/#/')
-      await page.getByRole('button', { name: /Review only/ }).click()
+      await pressAndSettle(page.getByRole('button', { name: /Review only/ }))
       const card = page.getByTestId('choice-card')
       await expect(card).toBeVisible()
       if (!paused) {
@@ -638,6 +640,8 @@ test.describe('Step 3 safeguards', () => {
         other.on('dialog', dialog => dialog.accept())
         await other.getByRole('button', { name: 'Reset progress' }).click()
         await expect.poll(() => entry(other)).not.toBe(before)
+        // The new history is saved first and the old cues go after it: a tab closed in between leaves them (cues.spec.ts).
+        await expect.poll(() => cueKeys(other)).toEqual([])
       } else await importReadings(other)
       await other.close()
       await page.goto('/#/placement')

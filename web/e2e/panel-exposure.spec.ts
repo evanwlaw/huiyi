@@ -2,6 +2,7 @@
 // 银行 names its measure word as 个[ge4]. Opening it is a lookup of 个, as on
 // the full entry (docs/learning-design.md, "Independent reading checks").
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 import { cardKey, replay, type LearnerEvent } from '../src/model/learner.ts'
 import { pinyinIn, toneMarks } from '../src/references.ts'
 import { mark, onlyLessons } from './familiar.ts'
@@ -23,7 +24,7 @@ async function start(context: BrowserContext, page: Page, log: object[]) {
     localStorage.setItem(key, value)
   }, [KEY, JSON.stringify(log)])
   await page.goto('/')
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
 }
 const card = (page: Page) => page.getByTestId('read-card')
 const show = (page: Page) => page.getByRole('button', { name: 'Show answer', exact: true }).click()
@@ -58,7 +59,7 @@ test('with the panel closed, 个 stays an independent review', async ({ context,
   await got(page)
   await expect.poll(async () => (await answers(page, '银行')).length).toBe(1)
   await at(page, NOW + 10 * MINUTE)
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', '个')
   await show(page)
   await got(page)
@@ -145,7 +146,7 @@ test('the closed line on 多少 holds 少 for 30 minutes and leaves the 多少 a
   await expect(page.locator('.review-action')).toBeDisabled()
   expect(await due(page, '少', 'shao3')).toBe(NOW + 10 * MINUTE)
   await at(page, NOW + 30 * MINUTE)
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', '少')
 })
 
@@ -178,7 +179,7 @@ test('the closed line on 多少 holds the 少 character choice', async ({ contex
   await expect(page.locator('.review-action')).toBeDisabled()
   expect(await answers(page, '少')).toEqual([])
   await at(page, NOW + 30 * MINUTE)
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(page.getByTestId('choice-card')).toBeVisible()
   await expect(page.getByTestId('choice-card').locator('.blank')).toHaveCount(1)
 })
@@ -196,7 +197,7 @@ async function hui(context: BrowserContext, page: Page) {
     localStorage.setItem(key, value)
   }, [KEY, JSON.stringify([ge])])
   await page.goto('/')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.locator('article.card .word-ruby').first()).toHaveAttribute('data-word', '会')
   await show(page)
 }
@@ -215,7 +216,7 @@ test('showing the 机会 example without opening it leaves 个 free', async ({ c
   expect((await cueKeys(page)).filter(key => key.includes('个'))).toEqual([])
   await finishLesson(page)
   await at(page, NOW + 10 * MINUTE)
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', '个')
 })
 
@@ -270,7 +271,7 @@ const introduction = (page: Page) => page.getByTestId('introduction-card')
 const choiceCard = (page: Page) => page.getByTestId('choice-card')
 const meaningCard = (page: Page) => page.getByTestId('meaning-card')
 const clue = (page: Page) => page.getByTestId('sound-clue')
-const end = (page: Page) => page.getByRole('button', { name: 'End session', exact: true }).click()
+const end = (page: Page) => pressAndSettle(page.getByRole('button', { name: 'End session', exact: true }))
 const saved = async (page: Page, kind: string) => (await log(page)).filter(event => event.kind === kind)
 
 async function skip(page: Page, word: string) {
@@ -281,7 +282,7 @@ async function skip(page: Page, word: string) {
 }
 /** Starts practice and shows the lesson's answer, first reading any words offered as new before it. */
 async function learn(page: Page) {
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.locator('article.card:visible')).toBeVisible()
   while (await card(page).count()) {
     const word = await card(page).locator('.word-ruby').getAttribute('data-word')
@@ -298,7 +299,7 @@ async function heldUntil(page: Page, word: string, pinyin: string, from = NOW) {
   expect(await due(page, word, pinyin), 'held, not rescheduled').toBe(NOW + 10 * MINUTE)
   await at(page, from + 30 * MINUTE)
   await expect(page.getByTestId('held')).toHaveCount(0)
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', word)
 }
 
@@ -317,7 +318,7 @@ for (const [lesson, word, pinyin] of [['请', '情', 'qing2'], ['这种', '中',
 test('a skipped 请 introduces its reading with the same clue, which holds 情', async ({ context, page }) => {
   await only(context, page, ['请'], [soon('情', 'qing2')])
   await skip(page, '请')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(introduction(page)).toBeVisible()
   await expect(clue(page)).toContainText('情')
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -341,7 +342,7 @@ test('会 has no clue and leaves 情 an independent review', async ({ context, p
   await got(page)
   await expect.poll(async () => (await saved(page, 'lesson')).length).toBe(1)
   await at(page, NOW + 10 * MINUTE)
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', '情')
   await show(page)
   await got(page)
@@ -358,7 +359,7 @@ test('a clue does not hold the 情 character choice', async ({ context, page }) 
   await got(page)
   await expect.poll(async () => (await saved(page, 'lesson')).length).toBe(3)
   await at(page, NOW + 10 * MINUTE)
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(choiceCard(page).locator('.blank')).toHaveCount(1)
 })
 
@@ -380,7 +381,7 @@ test('a clue does not make the 中 lesson count as assisted', async ({ context, 
 for (const when of ['before', 'after']) {
   test(`a 个 meaning card left ${when} its answer holds the reading card`, async ({ context, page }) => {
     await only(context, page, [], [newWord, soon('个', 'ge4')])
-    await page.locator('.review-action').click()
+    await pressAndSettle(page.locator('.review-action'))
     await expect(meaningCard(page)).toBeVisible()
     if (when === 'after') await meaningCard(page).locator('.choice').click()
     await page.clock.setFixedTime(NOW + 20 * MINUTE)
@@ -391,7 +392,7 @@ for (const when of ['before', 'after']) {
 
 test('an answered 个 meaning card keeps its grade and date', async ({ context, page }) => {
   await only(context, page, [], [newWord, soon('个', 'ge4')])
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await meaningCard(page).locator('.choice').click()
   await expect(meaningCard(page).locator('.note').filter({ hasText: 'recently' })).toHaveCount(0)
   await meaningCard(page).locator('.choice').last().click()
@@ -403,7 +404,7 @@ test('an answered 个 meaning card keeps its grade and date', async ({ context, 
 
 test('a 许多 choice card left unanswered holds the 许多 reading card', async ({ context, page }) => {
   await only(context, page, [], [...many, soon('许多', 'xu3 duo1')])
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(choiceCard(page).locator('.word-ruby')).toContainText('许')
   await page.clock.setFixedTime(NOW + 20 * MINUTE)
   await end(page)
@@ -412,7 +413,7 @@ test('a 许多 choice card left unanswered holds the 许多 reading card', async
 
 test('an answered choice card keeps its grade and date', async ({ context, page }) => {
   await only(context, page, [], [...many, soon('许多', 'xu3 duo1')])
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await choiceCard(page).getByRole('button', { name: /多/ }).click()
   await expect.poll(async () => (await answers(page, '多')).length).toBe(1)
   expect((await answers(page, '多'))[0]).toMatchObject({ card: 'choose', answer: 'got', context: '许多' })
@@ -421,7 +422,7 @@ test('an answered choice card keeps its grade and date', async ({ context, page 
 
 test('多少 does not hold the 多 choice: its closed line repeats the reading the answer gives', async ({ context, page }) => {
   await only(context, page, [], [...many, howMany])
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', '多少')
   await show(page)
   await got(page)
@@ -491,14 +492,14 @@ test('every pinyin label on the 请 lesson is covered', async ({ context, page }
 test('every pinyin label on the 请 introduction is covered', async ({ context, page }) => {
   await only(context, page, ['请'], [])
   await skip(page, '请')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(introduction(page)).toBeVisible()
   expect(await uncovered(page)).toEqual([])
 })
 
 test('every pinyin label on the 多少 reading card is covered, panel closed and open', async ({ context, page }) => {
   await only(context, page, [], [howMany])
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await show(page)
   await expect(page.locator('.entries-also')).toBeVisible()
   const closed = (await labels(page)).located.length
@@ -511,7 +512,7 @@ test('every pinyin label on the 多少 reading card is covered, panel closed and
 
 test('every pinyin label on the 个 meaning card is covered, before and after its answer', async ({ context, page }) => {
   await only(context, page, [], [newWord])
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(meaningCard(page)).toBeVisible()
   expect(await uncovered(page)).toEqual([])
   await meaningCard(page).locator('.choice').click()
@@ -521,7 +522,7 @@ test('every pinyin label on the 个 meaning card is covered, before and after it
 
 test('every pinyin label on the 许多 choice card is covered', async ({ context, page }) => {
   await only(context, page, [], [...many, taught(333, '许多', 'xu3 duo1', '许|xu3', NOW - MINUTE)])
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(choiceCard(page).locator('.word-ruby')).toContainText('许')
   expect(await uncovered(page)).toEqual([])
 })
@@ -558,7 +559,7 @@ async function held(page: Page) {
 
 test('familiar words on the 学校 lesson: nothing before the answer, then 同学 waits', async ({ context, page }) => {
   await knows(context, page, [classmate])
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.locator('article.lesson-card')).toBeVisible()
   await expect(known(page)).toHaveCount(0)
   expect(await classmateCues(page)).toEqual([])
@@ -572,7 +573,7 @@ test('familiar words on the 学校 lesson: nothing before the answer, then 同�
 
 test('a word marked New to me is not listed and stays an independent review', async ({ context, page }) => {
   await knows(context, page, [classmate], 'new')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await show(page)
   await expect(known(page)).toHaveCount(0)
   expect(await classmateCues(page)).toEqual([])
@@ -590,7 +591,7 @@ test('familiar words on the 学校 introduction make 同学 wait', async ({ cont
   await page.goto('/#/')
   await clearCues(page) // the entry is a lookup of its own
   await page.reload()
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.getByTestId('introduction-card')).toBeVisible()
   await expect(known(page)).toContainText('同')
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -600,7 +601,7 @@ test('familiar words on the 学校 introduction make 同学 wait', async ({ cont
 
 test('familiar words on a 学校 reading review: nothing before the answer, then 同学 waits', async ({ context, page }) => {
   await knows(context, page, [read('学校', 'xue2 xiao4', NOW - DAY), classmate])
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', '学校')
   await expect(known(page)).toHaveCount(0)
   expect(await classmateCues(page)).toEqual([])
@@ -631,7 +632,7 @@ test('a listed 学生 records no meaning; its pop-up does, and holds the meaning
   await mark(page, '学', { 学生: 'use' })
   await clearCues(page)
   await page.reload()
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await show(page)
   await expect(known(page)).toContainText('生')
   await expect.poll(async () => (await cueKeys(page)).length).toBeGreaterThan(0)
@@ -649,7 +650,7 @@ test('a listed 学生 records no meaning; its pop-up does, and holds the meaning
 
 test('the hover tip on 学生 records its meaning when shown', async ({ context, page }) => {
   await knows(context, page, [])
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await show(page)
   const example = page.getByRole('button', { name: '学生', exact: true })
   await expect(example).toBeVisible()

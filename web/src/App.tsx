@@ -1,6 +1,8 @@
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clearPreviews, continuePreviews, evidenceGap, includePreviews, previewHistory, rememberReveal, setPreviewHistory } from './previewExposure.ts'
+import { ignorePointerBriefly, ignoreSecondTap } from './careful.ts'
 import { ChoiceCard, IntroductionCard, LessonCard, MeaningCard, ReadCard } from './cards.tsx'
+import { FeedbackProvider } from './feedback/feedback.tsx'
 import { FamiliarityControls, type ChangeReport } from './familiarity.tsx'
 import { FamiliarPage } from './familiarPage.tsx'
 import { FamiliarContext, type FindFamiliar } from './familiarWords.tsx'
@@ -14,7 +16,9 @@ import { Icon } from './icons.tsx'
 import { OtherTab, SaveError, SessionHeader } from './components.tsx'
 import { Breakdown, KnownWords } from './breakdown.tsx'
 import { Home, type Tally, type Notice } from './home.tsx'
-import { usePreferences, useVoice } from './prefs.ts'
+import { useQuietUpdate } from './offline/offline.ts'
+import { UpdateBar } from './offline/updateBar.tsx'
+import { usePreferences } from './prefs.ts'
 import { SettingsPage } from './settings.tsx'
 import { Shell } from './shell.tsx'
 import { KeyboardContext, type Layout, CharacterShortcuts, ESCAPE, useKeyboardHints, useShortcut } from './keys.ts'
@@ -60,7 +64,7 @@ import { loadClips, type Clips } from './clips.ts'
 import { ClipContext } from './play.tsx'
 
 async function fetchJson(name: string) {
-  const response = await fetch(`${import.meta.env.BASE_URL}${name}`)
+  const response = await fetch(`${import.meta.env.BASE_URL}${__DATA_PATH__}${name}`)
   if (!response.ok) throw new Error(`${name}: ${response.status}`)
   return response.json()
 }
@@ -92,7 +96,7 @@ export default function App() {
   // The app's own list of markable senses; a local preview may replace it.
   const preview: string | undefined = import.meta.env.VITE_HUIYI_FAMILIARITY_URL
   const { pack, isLoading: isPackLoading } = useFamiliarityPack(data,
-    USE_NEW_STORAGE ? preview || `${import.meta.env.BASE_URL}spoken_senses.json` : undefined, !!preview)
+    USE_NEW_STORAGE ? preview || `${import.meta.env.BASE_URL}${__DATA_PATH__}spoken_senses.json` : undefined, !!preview)
   const reporting = useRef(false)
   /** Lessons answered with the Not yet button on this page; the log cannot tell it from an assisted Show answer. */
   const saidNotYet = useRef(new Set<string>())
@@ -102,7 +106,6 @@ export default function App() {
   const [location, openPage] = useRoute()
   const [query, remember] = useState('')
   const [preferences, setPreferences] = usePreferences()
-  const [voice, setVoice] = useVoice()
   const [clips, setClips] = useState<Clips>()
   const [lastLayout, rememberLayout] = useState<Layout>('arrows')
   const [helpOpen, setHelpOpen] = useState(false)
@@ -125,6 +128,14 @@ export default function App() {
     if (location.page !== 'practice' || !open) setHelpOpen(false)
     if (location.page === 'practice' && !open) window.location.replace(href(HOME))
   }, [location, open])
+  // The last grade and End session both put Home where the card was: the
+  // second tap of a double tap must not use what appears there.
+  const isPracticing = open !== null && location.page === 'practice'
+  const wasPracticing = useRef(false)
+  useLayoutEffect(() => {
+    if (wasPracticing.current && !open) ignoreSecondTap()
+    wasPracticing.current = isPracticing
+  }, [isPracticing, open])
   const [tally, setTally] = useState<Tally>(EMPTY_TALLY)
   /** What the open question tests, set by the card (i18n.tsx, useAssessmentGuard). */
   const [guard, setGuardState] = useState<Guard>(NO_GUARD)
@@ -144,8 +155,14 @@ export default function App() {
     if (!session) setHeldGuard(NO_GUARD)
   }, [session])
   useEffect(() => {
-    // The clips' list first, so that no Play button appears late. It is small, and never an error.
-    Promise.all([loadData(), __HAS_CLIPS__ ? loadClips(import.meta.env.BASE_URL).then(setClips) : undefined]).then(([loaded]) => setData(loaded), (error: Error) => setLoadError(error.message))
+    // Home has nothing to play: it does not wait for the clips' list. A page
+    // opened by its address waits up to 2 seconds, so that no Play button appears late.
+    const list = (waitMs: number) => (__HAS_CLIPS__ ? loadClips(import.meta.env.BASE_URL, waitMs).then((loaded) => setClips(() => loaded)) : undefined)
+    const isHome = route.page === 'home'
+    Promise.all([loadData(), isHome ? undefined : list(2000)]).then(([loaded]) => {
+      setData(loaded)
+      if (isHome) void list(60_000)
+    }, (error: Error) => setLoadError(error.message))
     loadRedirects().then(setRedirects)
   }, [])
   useEffect(() => {
@@ -220,6 +237,9 @@ export default function App() {
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [isUnsaved])
+
+  // A new version waits for the end of anything that a reload would interrupt.
+  useQuietUpdate(!!open || progressBlocked || !!journal?.isGone || route.page === 'placement' || route.page === 'import')
 
   // The log is replayed against the current curriculum (model/curriculum.ts).
   // Validation (events.ts, storage.ts) should make replay safe; if it still
@@ -320,17 +340,20 @@ export default function App() {
       changeScheme: controls => setPreferences({ controls }), helpOpen, setHelpOpen,
     }}>
       <CharacterShortcuts.Provider value={preferences.shortcuts === 'on'}>
-        <ClipContext.Provider value={{ clips, voice }}>
+        <ClipContext.Provider value={clips}>
         <SearchQuery.Provider value={{ query, remember, from: route.page === 'word' || route.page === 'character' ? route.from : undefined }}>
           <GuardContext.Provider value={setGuard}>
             <FamiliarContext.Provider value={findFamiliar}>
               <TextContext.Provider value={{ language: preferences.language, ...activeGuard }}>
+                <FeedbackProvider page={route.page}>
                 <Shell route={route} preferences={preferences} onPreferences={setPreferences} session={layout.session} top={layout.top}>
                   {practice && <Activity mode={layout.session ? 'visible' : 'hidden'}>{practice}</Activity>}
+                  <UpdateBar page={href(route)} isPracticing={!!open} isUnsaved={!!journal?.pending.length || isUnsaved} />
                   {reportRecovery}
                   {downloadNotice && (downloadNotice !== 'recovery.separate' || pendingReports) && <DownloadNotice notice={downloadNotice} />}
                   {children}
                 </Shell>
+                </FeedbackProvider>
               </TextContext.Provider>
             </FamiliarContext.Provider>
           </GuardContext.Provider>
@@ -435,7 +458,8 @@ export default function App() {
     })
     const review = newEvents.find((event) => event.kind === 'review')
     // The summary's "new words" are unlocked ones; a word known by ear is not new.
-    const isNewWord = review?.kind === 'review' && review.first && session?.mode !== 'heard'
+    // One whose answer had just been shown was not a first try without help.
+    const isNewWord = review?.kind === 'review' && review.first && !review.primed && session?.mode !== 'heard'
     setTally((current) => ({
       learning: current.learning + (activityOf(item) === 'learning' ? 1 : 0),
       cards: current.cards + 1,
@@ -574,7 +598,7 @@ export default function App() {
       ) : route.page === 'skipped' ? (
         <SkippedPage data={data} state={state} onSkip={onSkip} />
       ) : route.page === 'settings' ? (
-        <SettingsPage preferences={preferences} onPreferences={setPreferences} onVoice={setVoice} />
+        <SettingsPage preferences={preferences} onPreferences={setPreferences} />
       ) : route.page === 'known' ? (
         <KnownWords data={data} pack={pack} isLoading={isPackLoading} answer={answerOf}
           summary={readingSummary(state, replayed.log, marked, (word) => data.words.get(word)?.pinyin)} />
@@ -745,7 +769,9 @@ function EndSession({ onEnd }: { onEnd: () => void }) {
 function ResumeBar({ mode, done, total }: { mode: SessionMode; done: number; total: number }) {
   const { t, s } = useText()
   return (
-    <a className="resume-bar" href={href({ page: 'practice' })} data-testid="resume-session">
+    <a className="resume-bar" href={href({ page: 'practice' })} data-testid="resume-session"
+      // End session appears under it: the second tap of a double tap must not use it.
+      onClick={(event) => { if (event.detail > 0) ignorePointerBriefly() }}>
       <span className="resume-label">
         <Icon name="back" size={18} />
         <span>{t(mode === 'review' ? 'home.resumeReview' : mode === 'heard' ? 'heard.resume' : 'session.resume')}</span>

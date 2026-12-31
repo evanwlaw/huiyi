@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { HAS_CLIPS, pressAndSettle, lessonWords } from './heard.ts'
 import { loadData } from '../scripts/data.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
 import { unlockedWords } from '../src/model/session.ts'
@@ -102,7 +103,7 @@ test('pinyin stays on in sessions and placement, except on the characters a ques
   // Lesson 1 asks the learner to read 的. The session header and the card's
   // own instructions keep their pinyin; 的 loses it everywhere, and the
   // word's own pinyin slot stays empty.
-  await page.locator('.welcome .cta').click()
+  await pressAndSettle(page.locator('.welcome .cta'))
   const lesson = page.getByTestId('lesson-card')
   await expect(lesson.locator('.hanzi-large')).toHaveAttribute('data-word', '的')
   await expect(lesson.locator('.word-ruby rt')).toHaveText([''])
@@ -301,7 +302,7 @@ test('the same shell surrounds every route and keeps the panel clear of the foot
       placement: '[data-testid="placement"]', '': '.welcome',
     }
     for (const [path, selector] of Object.entries(routes)) {
-      if (path === 'practice') await page.locator('.cta').click()
+      if (path === 'practice') await pressAndSettle(page.locator('.cta'))
       else await page.goto('/#/' + path)
       await expect(page.locator(selector).first()).toBeVisible()
       const footer = page.locator('footer')
@@ -335,7 +336,7 @@ test('the panel sticks on a tall desktop and scrolls with the page on a short on
 
 test('wide practice retains card width, guards the panel and resumes the revealed answer', async ({ browser }) => {
   const page = await open(browser, { width: 1440, storage: { 'huiyi.language': 'zh-pinyin' } })
-  await page.locator('.welcome .cta').click()
+  await pressAndSettle(page.locator('.welcome .cta'))
   await expect(page.locator('.brand-subtitle')).toHaveCount(2)
   await expect(page.locator('.philosophy-art')).toBeVisible()
   const card = page.getByTestId('lesson-card')
@@ -354,7 +355,7 @@ test('wide practice retains card width, guards the panel and resumes the reveale
   await expect(page.locator('nav [aria-current]')).toHaveAccessibleName('数据来源')
   await page.keyboard.press('d')
   await page.keyboard.press('n')
-  await page.getByTestId('resume-session').click()
+  await pressAndSettle(page.getByTestId('resume-session'))
   await expect(page.getByRole('checkbox')).toBeChecked()
   await expect(card.locator('.entries')).toHaveAttribute('open', '')
   await page.keyboard.press('e')
@@ -377,7 +378,7 @@ test('disabling character shortcuts persists, hides their hints and keeps native
   await page.reload()
   await expect(control).not.toBeChecked()
   await page.keyboard.press('Escape')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await page.keyboard.press('a')
   await page.keyboard.press('h')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -401,7 +402,7 @@ test('disabling character shortcuts persists, hides their hints and keeps native
 
 test('neither IME nor a held shortcut changes the assessment', async ({ browser }) => {
   const page = await open(browser, { width: 390 })
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await page.keyboard.press('Space')
   for (const event of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
     await page.locator('main').dispatchEvent('keydown', { key: 'ArrowRight', ...event })
@@ -453,7 +454,7 @@ test('a choice cannot escape through fixed branding, shortcuts or language butto
     width: 1440,
     storage: { 'huiyi.language': 'zh-pinyin', 'huiyi.events.v1': JSON.stringify(events) },
   })
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   const checked: string[] = []
   for (let i = 0; i < events.length; ++i) {
     const options = page.locator('.choices.characters .choice')
@@ -493,7 +494,7 @@ test('Home pauses the exact question and answer, and completed answers survive r
   const home = page.locator('nav').getByRole('link', { name: 'Home', exact: true })
   const resume = page.getByRole('button', { name: 'Resume practice' })
   const events = async () => (await savedEvents(page)).map((event) => event.kind)
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.locator('button.example, .definition-tip, .mini-entry, .entries')).toHaveCount(0)
   await home.click()
   await expect(resume).toBeVisible()
@@ -506,7 +507,7 @@ test('Home pauses the exact question and answer, and completed answers survive r
   await page.keyboard.press('n')
   await page.keyboard.press('e')
   await page.locator('.masthead .brand').click()
-  await resume.click()
+  await pressAndSettle(resume)
   await expect(page.locator('.toggle input')).toBeChecked()
   await expect(page.locator('.entries')).toHaveAttribute('open', '')
   await page.locator('footer .brand').focus()
@@ -515,7 +516,7 @@ test('Home pauses the exact question and answer, and completed answers survive r
   await expect(page.locator('.site-footer .brand-subtitle')).toBeVisible()
   await page.locator('footer').getByRole('link', { name: 'About' }).click()
   await page.locator('footer .brand').click()
-  await resume.click()
+  await pressAndSettle(resume)
   await expect(page.locator('.toggle input')).toBeChecked()
   await expect(page.locator('.entries')).toHaveAttribute('open', '')
   expect(await events()).toEqual([])
@@ -523,11 +524,11 @@ test('Home pauses the exact question and answer, and completed answers survive r
   await page.keyboard.press('Space')
   await expect(page.locator('.word-ruby')).toHaveAttribute('data-word', '了')
   await home.click()
-  await resume.click()
+  await pressAndSettle(resume)
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
-  await page.locator('.session-end').click()
+  await pressAndSettle(page.locator('.session-end'))
   await expect(page.locator('.cta')).toContainText('Start')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.locator('.lesson-card')).toBeVisible()
   await page.reload()
   await expect(page.locator('.cta')).toContainText('Start')
@@ -537,7 +538,7 @@ test('Home pauses the exact question and answer, and completed answers survive r
 
 test('examples preview on hover and focus, dismiss in order and return from the full entry', async ({ browser }) => {
   const page = await open(browser, { width: 1440 })
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await page.locator('.choice.primary').click()
   const example = page.getByRole('button', { name: '真的', exact: true })
   const tip = page.getByRole('tooltip')
@@ -573,7 +574,7 @@ test('examples preview on hover and focus, dismiss in order and return from the 
   await example.click()
   await dialog.locator('.full-entry').click()
   await expect(page.getByTestId('word-page')).toBeVisible()
-  await page.getByTestId('resume-session').click()
+  await pressAndSettle(page.getByTestId('resume-session'))
   await expect(example).toBeVisible()
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -590,7 +591,7 @@ test('an example with a long entry fits the smallest screen and a missing entry 
     await route.fulfill({ response, json: words.filter((item: { simplified: string }) => item.simplified !== '的话') })
   })
   await page.reload()
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await page.locator('.choice.primary').click()
   await expect(page.locator('.say-it-in')).toContainText('的话')
   await expect(page.getByRole('button', { name: '的话' })).toHaveCount(0)
@@ -613,7 +614,7 @@ for (const language of ['zh', 'zh-pinyin']) test('的 keeps safe Chinese navigat
     at, kind: 'lesson', lesson, word, pinyin, readings: [`${word}|${pinyin}`], recognition: 'read_correct',
   }))
   const page = await open(browser, { width: 390, storage: { 'huiyi.language': language, 'huiyi.events.v1': JSON.stringify(events) } })
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await page.locator('.menu-button').click()
   const nav = page.locator('nav')
   await expect(nav.getByRole('link', { name: '跳过熟词' })).toBeVisible()
@@ -623,12 +624,12 @@ for (const language of ['zh', 'zh-pinyin']) test('的 keeps safe Chinese navigat
   await expect(page.locator('.welcome')).toBeVisible()
   await expect(page.locator('.welcome, .site-footer')).toHaveCount(2)
   await expect(page.locator('footer .brand')).toBeVisible()
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   const wrong = page.locator('.choices.characters .choice').filter({ hasNotText: '的' }).first()
   await wrong.click()
   const picked = await page.locator('.choice-card').getAttribute('data-picked')
   await page.locator('footer .brand').click()
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.locator('.choice-card')).toHaveAttribute('data-picked', picked!)
   await expect(page.locator('.choice.wrong')).toBeVisible()
   await page.locator('.choice.primary').click()
@@ -646,7 +647,7 @@ for (const [label, scheme, move] of [['Arrow keys', 'arrows', 'ArrowRight'], ['W
     await page.reload()
     await expect(option).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Escape')
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await page.keyboard.press('Space')
     await expect(page.locator('.meaning')).toBeVisible()
     for (const key of ['1', '3', 'Space', ...(scheme === 'both' ? [] : [scheme === 'wasd' ? 'ArrowRight' : 'd'])]) await page.keyboard.press(key)
@@ -659,7 +660,7 @@ for (const [label, scheme, move] of [['Arrow keys', 'arrows', 'ArrowRight'], ['W
       await page.keyboard.press('d')
     }
     await page.locator('footer .brand').click()
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await expect(page.locator('.good')).toHaveAttribute('aria-current', 'true')
     await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
     await page.keyboard.press('Space')
@@ -672,7 +673,7 @@ for (const [label, scheme, move] of [['Arrow keys', 'arrows', 'ArrowRight'], ['W
 
 test('the sidebar stays flush with both viewport edges while Sources scrolls', async ({ browser }) => {
   const page = await open(browser, { width: 1280, hash: '#/sources' })
-  await expect(page.locator('.sources article')).toHaveCount(9)
+  await expect(page.locator('.sources article')).toHaveCount(HAS_CLIPS ? 10 : 9)
   for (const height of [900, 360]) {
     await page.setViewportSize({ width: 1280, height })
     for (const y of [0, 600, 99999]) {
@@ -696,7 +697,7 @@ test('help changes the active layout without disturbing a revealed lesson', asyn
   const arrows = ['ArrowLeft', 'ArrowRight', 'Space']
   const wasd = ['A', 'D', 'Space']
   const newWordKey = page.locator('.toggle .kbd')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await press('?')
   await expect(dialog).toHaveCount(0)
   await press('n')
@@ -761,7 +762,7 @@ test('help changes the active layout without disturbing a revealed lesson', asyn
 
 test('the dictionary links to the word page and keeps the card for the return', async ({ browser }) => {
   const page = await open(browser, { width: 390 })
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await page.locator('.choice.primary').click()
   await page.locator('.entries summary').click()
   await page.locator('.entries .full-entry').click()
@@ -781,7 +782,7 @@ for (const width of [390, 1024]) {
     await page.locator('.scheme-picker button').last().tap()
     await page.goto('/')
     await expect(page.locator('.cta .kbd')).toBeHidden()
-    await page.locator('.cta').tap()
+    await pressAndSettle(page.locator('.cta'), 'tap')
     const hidden = async () => {
       await expect(page.locator('.session-end')).toBeVisible()
       await expect(page.locator('.keyboard-help, .control-hint, .kbd').filter({ visible: true })).toHaveCount(0)
@@ -802,7 +803,7 @@ for (const width of [390, 1024]) {
     await page.locator('.choice.good').tap()
     await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
     await hidden()
-    await page.locator('.session-end').tap()
+    await pressAndSettle(page.locator('.session-end'), 'tap')
     await page.goto('/#/placement')
     await page.locator('.choice.primary').tap()
     await page.locator('.word-toggle').first().tap()
@@ -816,7 +817,7 @@ for (const width of [390, 1024, 1366]) {
   test('keyboard input on a touch screen survives later taps at ' + width, async ({ browser }) => {
     const page = await browser.newPage({ hasTouch: true, isMobile: width < 1366, viewport: { width, height: 844 } })
     await page.goto('/')
-    await page.locator('.cta').tap()
+    await pressAndSettle(page.locator('.cta'), 'tap')
     const hint = page.locator('.control-hint')
     const help = page.locator('.keyboard-help')
     await expect(hint).toBeHidden()
@@ -853,7 +854,7 @@ for (const width of [390, 1440]) {
     const page = await browser.newPage({ hasTouch: false, isMobile: false, viewport: { width, height: 844 } })
     await page.goto('/')
     await expect(page.locator('.cta .kbd')).toBeVisible()
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await expect(page.locator('.keyboard-help')).toBeVisible()
     await expect(page.locator('.control-hint')).toBeVisible()
     await page.locator('.choice.primary').click()
@@ -896,7 +897,7 @@ test('the daily plan offers one session and resumes its exact card from either H
   await expect(review).toHaveAccessibleDescription('No reviews are eligible now.')
   await page.keyboard.press('Enter')
   await expect(guided).toBeEnabled()
-  await guided.click()
+  await pressAndSettle(guided)
   await expect(page.locator('.progress-count')).toHaveText('0 / 10 · Learning')
   await home.click()
   await expect(guided).toHaveAccessibleName('Resume practice')
@@ -905,7 +906,7 @@ test('the daily plan offers one session and resumes its exact card from either H
   await expect(guided).toBeVisible()
   await page.waitForTimeout(300)
   await page.keyboard.press('Space')
-  await page.locator('.session-end').click()
+  await pressAndSettle(page.locator('.session-end'))
   await expect(guided).toHaveAccessibleName('Start practice')
   await page.context().close()
 })
@@ -913,20 +914,20 @@ test('the daily plan offers one session and resumes its exact card from either H
 test('a touch-only learner can start and end either kind of session with due reviews', async ({ browser }) => {
   const page = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
   await page.goto('/')
-  await page.locator('.cta').tap()
+  await pressAndSettle(page.locator('.cta'), 'tap')
   await page.locator('.choice').first().tap()
   await page.locator('.choice.primary').tap()
   await page.locator('footer .brand').tap()
   await expect(page.locator('.review-action')).toBeDisabled()
-  await page.locator('.cta').tap()
-  await page.locator('.session-end').tap()
+  await pressAndSettle(page.locator('.cta'), 'tap')
+  await pressAndSettle(page.locator('.session-end'), 'tap')
   await expect(page.locator('.review-action')).toBeEnabled()
   await expect(page.locator('.home-actions kbd:visible')).toHaveCount(0)
-  await page.locator('.review-action').tap()
+  await pressAndSettle(page.locator('.review-action'), 'tap')
   await expect(page.locator('.progress-count')).toHaveText('0 / 1 · Review')
   await page.locator('.choice.primary').tap()
   await expect(page.locator('.entries kbd')).toBeHidden()
-  await page.locator('.session-end').tap()
+  await pressAndSettle(page.locator('.session-end'), 'tap')
   await expect(page.locator('.cta')).toBeEnabled()
   await page.context().close()
 })
@@ -989,14 +990,14 @@ for (const lookedUp of [true, false]) {
       readings: ['的|de5'], recognition: 'read_correct',
     }
     const page = await open(browser, { width: 1024, storage: { 'huiyi.events.v1': JSON.stringify([learned]) } })
-    await page.getByRole('button', { name: /Review only/ }).click()
+    await pressAndSettle(page.getByRole('button', { name: /Review only/ }))
     await expect(page.locator('.read-card .word-ruby')).toHaveAttribute('data-word', '的')
     if (lookedUp) {
       await page.locator('nav a[href="#/search"]').click()
       await page.getByRole('searchbox').fill('的')
       await page.locator('.results a').first().click()
       await expect(page.getByTestId('word-page')).toBeVisible()
-      await page.getByTestId('resume-session').click()
+      await pressAndSettle(page.getByTestId('resume-session'))
     }
     await page.locator('.choice.primary').click()
     await page.locator('.good').click()
@@ -1019,21 +1020,21 @@ for (const lookup of ['search', 'character', 'after reveal']) {
       await expect(page.locator('.character-page .word-ruby rt')).toHaveText('gè')
       await page.locator('.masthead .brand').click()
     }
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await expect(page.locator('.read-card .word-ruby')).toHaveAttribute('data-word', '个')
     if (lookup === 'search') {
       await page.locator('nav a[href="#/search"]').click()
       await page.getByRole('searchbox').fill('一个')
       await expect(page.locator('.results .pinyin').first()).toBeVisible()
       await expect.poll(() => previews(page)).not.toEqual([])
-      await page.getByTestId('resume-session').click()
+      await pressAndSettle(page.getByTestId('resume-session'))
     }
     await page.locator('.choice.primary').click()
     if (lookup === 'after reveal') {
       await page.locator('.entries summary').click()
       await page.locator('.full-entry').click()
       await expect(page.getByTestId('word-page')).toBeVisible()
-      await page.getByTestId('resume-session').click()
+      await pressAndSettle(page.getByTestId('resume-session'))
     }
     await page.locator('.good').click()
     await expect.poll(async () => (await savedEvents(page)).length).toBeGreaterThan(1)
@@ -1046,7 +1047,7 @@ for (const lookup of ['search', 'character', 'after reveal']) {
 
 test('keyboard selection announces the plain Chinese label and hint once', async ({ browser }) => {
   const page = await open(browser, { width: 1024, storage: { ...firstRead, 'huiyi.language': 'zh-pinyin' } })
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await page.locator('.choice.primary').click()
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('ArrowRight')
@@ -1155,21 +1156,21 @@ for (const language of ['en', 'zh', 'zh-pinyin'] as const) {
     expect(await today(page)).toBe(text.several)
     if (language === 'zh-pinyin') await expect(page.locator('.today rt').first()).toHaveText('gè')
     // Practice holds exactly the words Home announced.
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await expect(page.locator('.read-card')).toBeVisible()
     await expect(page.locator('.progress-count')).toContainText('0 / 6')
     await page.context().close()
 
     // Paused after one of two words: Home counts the one left.
     const paused = await open(browser, { width: 390, storage: storage(2) })
-    await paused.locator('.cta').click()
+    await pressAndSettle(paused.locator('.cta'))
     await paused.getByRole('button', { name: language === 'en' ? 'Show answer' : '显示答案', exact: true }).click()
     await paused.getByRole('button', { name: language === 'en' ? /^Got it/ : '读对了' }).click()
     await expect(paused.locator('.progress-count')).toContainText('1 / 2')
     await paused.locator('.masthead .brand').click()
     expect(await today(paused)).toBe(text.one)
     // Days later it still counts the paused session, not a new plan: by then reviews due would leave no room for new words.
-    await paused.locator('.cta').click()
+    await pressAndSettle(paused.locator('.cta'))
     await paused.clock.setFixedTime(new Date(START + 4 * 86_400_000))
     await paused.locator('.masthead .brand').click()
     expect((await today(paused))!.split(' · ')[0]).toBe(text.one.split(' · ')[0])
@@ -1222,7 +1223,7 @@ test('placement keeps choices across Back, reload and edits without upgrading a 
   const options = check.locator('.choice-label')
   const word = check.locator('.hanzi-large')
   const result = page.getByTestId('placement-result')
-  const words: { simplified: string; display: string }[] = await page.evaluate(async () => (await fetch('/lesson_words.json')).json())
+  const words = lessonWords()
   const display = new Map(words.map(w => [w.simplified, w.display]))
   const correct = async () => display.get((await word.textContent())!)!
   const begin = flow.getByRole('button', { name: 'Begin' })
@@ -1360,7 +1361,7 @@ for (const revealed of [false, true]) {
     const page = await open(browser, { width: 1280 })
     // This seed samples 的, the first lesson, on the first screen.
     await page.clock.setFixedTime(new Date('2026-12-18T09:00:00.022Z'))
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     const card = page.getByTestId('lesson-card')
     await expect(card.locator('.hanzi-large')).toHaveText('的')
     if (revealed) await card.locator('.primary').click()
@@ -1372,7 +1373,7 @@ for (const revealed of [false, true]) {
     await flow.getByRole('button', { name: /Stop tapping/ }).click()
     await flow.getByRole('button', { name: 'Quick check first' }).click()
     await expect(page.getByTestId('placement-check')).toBeVisible()
-    await page.getByTestId('resume-session').click()
+    await pressAndSettle(page.getByTestId('resume-session'))
     if (revealed) await card.locator('.good').click()
     else {
       await card.locator('.primary').click()
@@ -1389,7 +1390,7 @@ for (const revealed of [false, true]) {
 for (const mixed of [true, false]) {
   test('placement results with paused practice and ' + (mixed ? 'mixed answers' : 'all misses'), async ({ browser }) => {
     const page = await open(browser, { width: 1280 })
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     const bar = page.getByRole('progressbar')
     await expect(bar).toBeVisible()
     const track = await bar.boundingBox()
@@ -1408,7 +1409,7 @@ for (const mixed of [true, false]) {
     expect(checkTrack!.x).toBeCloseTo(track!.x, 0)
     expect(checkTrack!.y).toBeCloseTo(track!.y, 0)
     const words: { simplified: string; display: string; meaning: string }[] =
-      await page.evaluate(async () => (await fetch('/lesson_words.json')).json())
+      lessonWords()
     for (let i = 0; i < 4; i++) {
       const text = await flow.locator('.hanzi-large').textContent()
       const correct = words.find(w => w.simplified === text)!.display

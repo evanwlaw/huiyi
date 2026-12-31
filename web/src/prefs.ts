@@ -81,35 +81,6 @@ function storage(): Storage | null {
   }
 }
 
-const VOICE_KEY = 'huiyi.voice'
-
-/** The chosen voice's id, on this device; empty until one is chosen. Which ids exist is the clips' list, not the app's. */
-export function useVoice(): [string, (voice: string) => void] {
-  const [voice, setVoice] = useState(() => {
-    try {
-      return storage()?.getItem(VOICE_KEY) ?? ''
-    } catch {
-      return ''
-    }
-  })
-  useEffect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === VOICE_KEY) setVoice(event.newValue ?? '')
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
-  const choose = useCallback((next: string) => {
-    setVoice(next)
-    try {
-      storage()?.setItem(VOICE_KEY, next)
-    } catch {
-      // The choice still applies to this page.
-    }
-  }, [])
-  return [voice, choose]
-}
-
 /** The preferences, kept in step with localStorage and other tabs. */
 export function usePreferences(): [Preferences, (change: Partial<Preferences>) => void] {
   const [preferences, setPreferences] = useState<Preferences>(() => readPreferences((key) => storage()?.getItem(key) ?? null))

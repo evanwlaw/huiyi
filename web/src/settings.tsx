@@ -9,7 +9,7 @@ import { Icon } from './icons.tsx'
 import type { Preferences, PinyinPosition } from './prefs.ts'
 import { APPEARANCES, LanguagePicker } from './shell.tsx'
 import { useContext } from 'react'
-import { chosenVoice, ClipContext, PLAY_KEY } from './play.tsx'
+import { ClipContext, PLAY_KEY } from './play.tsx'
 import type { MessageKey } from './messages.ts'
 
 const POSITIONS: { value: PinyinPosition; label: MessageKey }[] = [
@@ -17,10 +17,8 @@ const POSITIONS: { value: PinyinPosition; label: MessageKey }[] = [
   { value: 'under', label: 'settings.below' },
 ]
 
-const VOICE_NAMES: Partial<Record<string, MessageKey>> = { female: 'audio.female', male: 'audio.male' }
-
-export function SettingsPage({ preferences, onPreferences, onVoice }: { preferences: Preferences; onPreferences: (change: Partial<Preferences>) => void; onVoice: (voice: string) => void }) {
-  const { clips, voice } = useContext(ClipContext)
+export function SettingsPage({ preferences, onPreferences }: { preferences: Preferences; onPreferences: (change: Partial<Preferences>) => void }) {
+  const clips = useContext(ClipContext)
   const { t, s, protectedCharacter } = useText()
   const sample = [['字', 'zì'], ['学', 'xué'], ['书', 'shū']].find(([character]) => !protectedCharacter(character))
   useShortcut(ESCAPE, () => navigate({ page: 'home' }))
@@ -90,21 +88,6 @@ export function SettingsPage({ preferences, onPreferences, onVoice }: { preferen
           ))}
         </div>
       </div>
-      {clips && (
-        <div className="settings-row">
-          <div>
-            <h2>{t('audio.voice')}</h2>
-            <p>{t('audio.voiceNote')}</p>
-          </div>
-          <div className="segmented" role="group" aria-label={s('audio.voice')}>
-            {clips.voices.map((each) => (
-              <button key={each.id} type="button" aria-pressed={chosenVoice(clips, voice) === each.id} onClick={() => onVoice(each.id)}>
-                <span>{VOICE_NAMES[each.label] ? t(VOICE_NAMES[each.label]!) : each.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <div className="settings-row">
         <div>
           <h2 id="controls-label">{t('settings.controls')}</h2>

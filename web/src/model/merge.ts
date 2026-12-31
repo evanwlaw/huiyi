@@ -43,8 +43,8 @@
 // the phone that showed 不是 does not mark an answer given minutes later on
 // an offline laptop, which counts as unaided.
 
-import { applyEvent, cardKey, countLesson, emptyState, eventDay, introduceReadings, localDay, wordKey, type LearnerState, type Recognition } from './learner.ts'
-import { reconcile } from './curriculum.ts'
+import { applyEvent, cardKey, countLesson, emptyState, eventDay, introduceReadings, isLessonMiss, localDay, wordKey, type LearnerState, type Recognition } from './learner.ts'
+import { reconcile, withCurrentReadings } from './curriculum.ts'
 import { LADDER, type CardState, type Scheduler } from './scheduler.ts'
 import { canonicalJson, isLearning, requireKnownRules, type LearningEvent, type ProgressEvent } from './events.ts'
 import { historyOf, type RejectedTime } from './history.ts'
@@ -125,7 +125,7 @@ function applyRules(state: LearnerState, event: LearningEvent, seen: Seen, count
     const earlier = seen.lessons.get(anchor)
     if (earlier !== undefined) {
       introduceReadings(state, event, scheduler) // rule 1
-      if (event.recognition !== 'read_wrong' && event.recognition !== 'not_yet') return
+      if (!isLessonMiss(event)) return
       const key = cardKey('read', event.word, event.pinyin)
       state.cards.set(key, scheduler.next(state.cards.get(key)!, 'missed', Date.parse(event.at))) // rule 2
       if (earlier !== 'placed') return
@@ -207,9 +207,11 @@ export interface Replayed {
  */
 export function replayEvents(events: readonly ProgressEvent[], data: AppData, scheduler: Scheduler = LADDER, trustClocks = false): Replayed {
   events.forEach(requireKnownRules)
-  const { ordered, rejected, missing, isSettled, isKnownAfter } = historyOf(combine(events), trustClocks)
+  // Combined first: two copies of an event must match as they were saved.
+  const { ordered, rejected, missing, isSettled, isKnownAfter } = historyOf(withCurrentReadings(combine(events), data), trustClocks)
   const recorded = new Map(ordered.map((event) => [event.id, event])) // reconcile copies events
-  const known = (event: LearningEvent, others: ProgressEvent[]) => isKnownAfter(recorded.get(event.id)!, others.map((other) => recorded.get(other.id)!))
+  // One at a time: the first that is not known settles it, and a much-reviewed card has thousands.
+  const known = (event: LearningEvent, others: ProgressEvent[]) => others.every((other) => isKnownAfter(recorded.get(event.id)!, [recorded.get(other.id)!]))
   const bounds = new Map(rejected.map((each) => [each.event.id, each]))
   // reconcile keeps every field of an event; it only rematches lessons.
   const log = reconcile(ordered.filter(isLearning), data) as LearningEvent[]
@@ -234,7 +236,8 @@ export function replayEvents(events: readonly ProgressEvent[], data: AppData, sc
  * event is known to have come before it, and rules 4 and 5 do not arise.
  * Null otherwise.
  */
-function extended(before: Replayed, lessons: Seen['lessons'], last: ProgressEvent, added: readonly ProgressEvent[], data: AppData, scheduler: Scheduler): Replayed | null {
+function extended(before: Replayed, lessons: Seen['lessons'], last: ProgressEvent, saved: readonly ProgressEvent[], data: AppData, scheduler: Scheduler): Replayed | null {
+  const added = withCurrentReadings(saved, data)
   let previous = last
   for (const event of added) {
     if (event.device !== previous.device || event.sequence !== previous.sequence + 1 || event.after || Date.parse(event.at) < Date.parse(previous.at)) return null

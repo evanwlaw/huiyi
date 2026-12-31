@@ -2,7 +2,7 @@
 // and see Home count it after two days. Real characters and data.
 import { expect, test, type Page } from '@playwright/test'
 import { mark, row } from './familiar.ts'
-import { card, DAY, events, got, heardButton, later, MINUTE, NOW, pressHeard, settle, show, start } from './heard.ts'
+import { card, DAY, events, got, heardButton, later, MINUTE, NOW, pressHeard, settle, show, start, twoTaps } from './heard.ts'
 
 test.skip(!!process.env.VITE_HUIYI_FAMILIARITY_URL, 'A preview pack replaces the app’s own word list.')
 
@@ -75,6 +75,7 @@ test('a paused word session blocks the others, and drops a word the learner unma
   await expect(page.locator('.review-action')).toBeDisabled()
 
   await page.goto('/#/familiar?group=10')
+  await expect(row(page, '学生')).toBeVisible()
   await settle(page)
   await row(page, first!).getByRole('button', { name: 'New to me', exact: true }).click()
   await expect(row(page, first!)).toContainText('Saved · New to me')
@@ -121,14 +122,14 @@ test('a word looked up while the session is open is not asked', async ({ context
   expect(await events(page)).toHaveLength(1)
 })
 
-/** Two presses at one place, as a double tap makes them. */
-async function doubleTap(page: Page) {
+/** Two presses at one place, as a double tap makes them, seen by the page as 150 ms apart. */
+async function tapTwiceThere(page: Page) {
   const box = (await heardButton(page).boundingBox())!
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-  await page.mouse.click(x, y)
-  await page.waitForTimeout(150)
-  await page.mouse.click(x, y, { clickCount: 2 })
-  await page.waitForTimeout(700)
+  await twoTaps(page, async () => {
+    await page.mouse.click(x, y)
+    await expect(card(page)).toBeVisible()
+  }, () => page.mouse.click(x, y, { clickCount: 2 }))
 }
 
 test('a double tap on Resume saves no grade', async ({ context, page }) => {
@@ -140,7 +141,7 @@ test('a double tap on Resume saves no grade', async ({ context, page }) => {
   await show(page)
   await page.goto('/#/')
   await expect(heardButton(page)).toContainText('Resume known words')
-  await doubleTap(page)
+  await tapTwiceThere(page)
   await expect(card(page).getByRole('button', { name: /^Got it/ })).toBeVisible()
   expect(await events(page)).toEqual([])
 })
@@ -156,7 +157,7 @@ for (const [width, answerAt] of [[320, 467], [375, 481]]) {
     // Scroll until the button sits where the card's Show answer will be.
     await heardButton(page).evaluate((each, at) => window.scrollBy(0, each.getBoundingClientRect().top + 22 - at), answerAt)
     const tapped = (await heardButton(page).boundingBox())!
-    await doubleTap(page)
+    await tapTwiceThere(page)
     const answer = page.getByRole('button', { name: 'Show answer', exact: true })
     await expect(answer).toBeVisible()
     const box = (await answer.boundingBox())!

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type BrowserContext, type Page } from '@playwright/test'
+import { settle } from './heard.ts'
 
 /** A generated file as the app serves it. Read from disk: a response is gone if the page leaves while it is being read. */
 export const generated = <T>(name: string) => JSON.parse(readFileSync(join(process.env.HUIYI_DATA ?? '../data/build/mvp', name), 'utf-8')) as T
@@ -19,7 +20,7 @@ export async function mark(page: Page, group: string, answers: Record<string, ke
   // A group ignores presses for a moment after it appears (the second tap of a
   // double tap), so the wait starts once it is there.
   await expect(row(page, Object.keys(answers)[0])).toBeVisible()
-  await page.waitForTimeout(700)
+  await settle(page)
   for (const [word, answer] of Object.entries(answers)) {
     await row(page, word).getByRole('button', { name: LABEL[answer], exact: true }).click()
     await expect(row(page, word)).toContainText('Saved · ' + LABEL[answer])

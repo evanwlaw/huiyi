@@ -14,7 +14,7 @@ export function ShortcutList({ elsewhere = false }: { elsewhere?: boolean }) {
   const { t } = useText()
   const { scheme } = useContext(KeyboardContext)
   const enabled = useContext(CharacterShortcuts)
-  const { clips } = useContext(ClipContext)
+  const clips = useContext(ClipContext)
   const columns = elsewhere || scheme === 'both' ? layouts : [scheme]
   const rows: [MessageKey, (layout: Layout) => ReactNode][] = []
   const common = (action: MessageKey, name: string) => rows.push([action, () => <Keycap name={name} />])

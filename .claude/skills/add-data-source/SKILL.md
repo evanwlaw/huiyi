@@ -1,4 +1,5 @@
 ---
+name: add-data-source
 description: Checklist for adding a new data source to the HUIYI pipeline. Use when adding or updating any dataset, dictionary, audio set, or word list.
 ---
 1. Find the license on the source's own site. Quote it to me and stop if it's unclear or non-commercial-only.

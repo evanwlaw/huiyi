@@ -70,7 +70,7 @@ function HomeAction({ mode, resume, reason, count, onStart }: {
         disabled={!!reason} aria-describedby={reason ? reasonId : undefined} title={reason && mode !== 'heard' ? s(reason) : undefined}
         onClick={(event) => {
           // The card appears under this button: the second tap of a double tap must not use it.
-          if (mode === 'heard' && event.detail > 0) ignorePointerBriefly()
+          if (event.detail > 0) ignorePointerBriefly()
           onStart(mode)
         }}>
         <span>{t(label)}{count !== undefined && count > 0 && !resume && <span className="action-count"> · {count}</span>}</span>
@@ -154,6 +154,7 @@ export function Home({
   // Fixed when Home opens: a list or an answer arriving later moves nothing under a finger.
   const [isListed] = useState(!!known)
   const [isOffered] = useState(!!known && !known.isAnswered)
+  const [isNewHere] = useState(log.length === 0 && missing === 0 && savedReports === 0)
   const remaining = figures.nextDueAt === null ? null : figures.nextDueAt - now
   useEffect(() => {
     const update = () => refresh(n => n + 1)
@@ -233,6 +234,7 @@ export function Home({
         <div className="welcome-copy">
           <p className="eyebrow">{t('home.eyebrow')}</p>
           <h1 id="welcome-title">{figures.lessonsDone === 0 ? t('home.welcomeNew') : t('home.welcomeReturning')}</h1>
+          {isNewHere && <p className="welcome-purpose" data-testid="purpose">{t('home.purpose')}</p>}
           {!writer ? (
             <OtherTab role={role} />
           ) : (

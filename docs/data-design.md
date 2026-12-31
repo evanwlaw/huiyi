@@ -236,7 +236,7 @@ build time or git state.
 Each row names a lesson word's dictionary entry, a permanent sense token, the
 current CC-CEDICT definition that locates it and a short label. Saved reports
 name the word, pinyin and token, so a token is never changed or reused. The
-labels adapt CC-CEDICT definitions and carry its CC BY-SA 4.0 obligations.
+labels adapt CC-CEDICT definitions and are part of the combined data.
 The rows are agent-reviewed. 100 words are grouped for marking. The product
 owner read the first 39 in the app and found no wrong meaning; six of their
 meanings have since been reworded. The other 61 have had agent review only, and
@@ -247,20 +247,61 @@ file's `snapshot` is the SHA-256 of `lesson_words.json`.
 
 ### Pronunciation clips
 
-**No clips are included.** The app can play them, but no source has been
-imported. A later release is planned to use recordings of real speakers from
-audio-cmn (whole words) and the AllSet Learning Pronunciation Wiki (single
-syllables), after their licenses are confirmed at the source. See the
-[roadmap](roadmap.md#step-5-evaluate-mandarin-voices-and-add-dictionary-audio).
+The clips are human recordings from [audio-cmn](https://github.com/hugolpz/audio-cmn),
+at a pinned commit: 8,596 words and phrases spoken by Yue Tan and 1,707 single
+syllables spoken by Chen Wang. `python -m pipeline.clips` builds one clip for
+each word and reading it can be sure of.
 
-When clips exist, the app reads `audio/manifest.json` (version 1: voices, then
-each word, lexical pinyin and one content-hashed mp3 per voice). It does not
-depend on what made the files. `python -m pipeline.audio --clips <folder>`
-checks the manifest against the lesson words and copies it into
-`data/build/mvp/audio`, which Git ignores. Rebuilding the lesson data leaves
-that folder in place. The web build copies all of `data/build/mvp`, clips
-included, so confirm the rights to any installed clips before publishing a
-build.
+**The risk is the wrong reading.** The word recordings are named by spelling
+only: `cmn-东西.mp3` could be dōngxi "thing" or dōngxī "east and west". The
+syllables are named by pinyin (`cmn-hang2.mp3`), so they are certain. For each
+reading, in this order:
+
+| Case | Clip |
+|---|---|
+| Recorded, and the dictionary gives no other pronunciation of the word (surnames and cross-references aside), or [recordings.tsv](../curation/recordings.tsv) says someone heard this reading | The whole recording |
+| Not recorded, or another pronunciation exists (行, 长, 教授, 血), and every syllable has a file | The syllables, joined |
+| Anything else | None, and no Play button |
+
+Another pronunciation can be a separate entry (行 xíng and háng) or only a note
+inside one: 血 xuè has "colloquial pr. [xie3] or [xue3]", and its recording does
+say xuě. Both hold the recording back until `recordings.tsv` has an answer for
+it. "Taiwan pr." notes do not. Some differences are in no dictionary: the
+recording of 因为 says yīn wéi. Only listening or measuring the pitch finds
+those, and an answer of `no` then keeps the recording out. Where a recording
+follows Taiwan and the lesson the mainland (成绩 chéng jī and chéng jì), the
+mainland reading decides.
+
+A joined word is played with the tone changes a speaker makes: 你好 as ní hǎo,
+不是 as bú shì, 一样 as yí yàng. The stored pinyin does not change. Three third
+tones in a row get no clip, because the change depends on how the word divides.
+No syllable has a light tone: the source's few files so named (`ba5`) hold
+seconds of talk and are never used. So a word with a light tone has a clip only
+if it was recorded whole.
+
+With the current lesson data, 4,716 of 4,792 lesson words have a clip: 3,339
+recorded whole, 254 single syllables and 1,123 joined. Of the 1,000 most
+frequent, 972 do.
+
+**What is done to the sound.** Silence, background noise and separate clicks at
+both ends are cut, the volume is evened out and syllables are joined. Pitch,
+speed and tone are never changed.
+
+**Mostly not checked by ear.** The build cannot tell which reading or tone a
+recording has. Evan listened to 56 whole recordings that are in use and heard
+the reading shown; three more (里面, 前面, 父亲) fit it by measured pitch. The
+rest rely on the dictionary having no other pronunciation. 196 words taught with
+a light tone use a whole recording, and 164 of those have not been heard: they
+may have a full tone. An answer in `recordings.tsv` settles one word: `yes` uses
+its recording, `no` never does.
+
+The build needs ffmpeg. It writes `data/build/mvp/audio`, which Git ignores:
+`manifest.json` (version 2: the source commit, then a file name for each
+"word pinyin", joined ones apart) and `clips/<hash of the file>.mp3`, 48 MB in
+all. `pipeline/audio.py` first checks every file and name against the lesson
+words. Rebuilding the lesson data leaves the folder in place; build the clips
+again afterwards, so that new words get theirs. The web build copies the
+folder, so a published build includes the clips.
 
 The license files in `data/build/` are copied alongside when building
 anywhere else.
@@ -527,6 +568,11 @@ can take priority over a new or unmatched Taiwan reading.
 Letters and unmatched positions get `null`. A syllable count mismatch
 leaves every slot `null`.
 
+**Correcting a reading the app already teaches** also needs a row in
+[corrected_readings.tsv](../curation/corrected_readings.tsv), or learners who
+practiced the word start it again. See
+[Corrected readings](learning-design.md#corrected-readings).
+
 **Manual corrections.** In [pronunciations.tsv](../curation/pronunciations.tsv),
 separate alternatives with `|` and supply one syllable per position. The
 build rejects unknown words, unsupported sounds and dropped dictionary
@@ -573,7 +619,15 @@ Run [g2pW](../pipeline/predict_g2pw.py) in its separate environment.
 Only predictions from `data/raw/g2pw_readings.json` enter the merge.
 HUIYI does not redistribute the model.
 
-AGPL-3.0 covers project code. When redistributing generated data, include
+**The combined word data is published under GPLv3.** This is the owner's
+decision, from a reading of the licenses, not legal advice. The generated files
+mix data under CC BY-SA 4.0 and LGPL-3.0-or-later. GPLv3 can cover both:
+Creative Commons lists it as [compatible with CC BY-SA 4.0](https://creativecommons.org/compatible-licenses/),
+and LGPL-3.0 data may also be shared under it. Someone reusing the combined
+files follows GPLv3. Someone who takes one source from its own publisher
+follows that source's license.
+
+AGPL-3.0 covers project code only. When redistributing generated data, include
 [data/build/LICENSE](../data/build/LICENSE) and the applicable notices
 below. The [README](../README.md#data-sources) lists the downloads.
 
@@ -581,14 +635,15 @@ below. The [README](../README.md#data-sources) lists the downloads.
 |---|---|
 | [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) | Credit CC-CEDICT and MDBG. Retain the source header's CEDICT credit to Paul Andrew Denisowski (© 1997, 1998). Download manually from MDBG. |
 | Shiberu | Credit the 2026 [simplified](https://shiberu.app/chinese-frequency-list) and [traditional](https://shiberu.app/traditional-chinese-frequency-list) lists by name. Keep both links and the upstream credits in `data/build/LICENSE`. |
-| [Make Me a Hanzi](https://github.com/skishore/makemeahanzi/blob/bddc96d41bef78427ed0e034e9f7e31d71fd1b92/COPYING) | Keep `dictionary.txt` derivatives under LGPL-3.0-or-later. Retain notices, identify changes and dates, include [LGPLv3](../data/build/LGPL-3.0.txt) and [GPLv3](../data/build/GPL-3.0.txt), and provide corresponding source for non-source distributions. Stroke graphics are excluded. |
+| [Make Me a Hanzi](https://github.com/skishore/makemeahanzi/blob/bddc96d41bef78427ed0e034e9f7e31d71fd1b92/COPYING) | The app's sound clues and lookalikes are derived from `dictionary.txt`, as are the decomposition fields. Retain notices, identify changes and dates, include [LGPLv3](../data/build/LGPL-3.0.txt) and [GPLv3](../data/build/GPL-3.0.txt), and provide corresponding source for non-source distributions. Stroke graphics are excluded. |
 | HSK | Include [Pleco's copyright and MIT notice](../data/build/MIT-hsk30.txt) with copies or substantial portions of its transcription. The official lists have no stated license. |
 | Unihan | Include the [Unicode License v3 copyright and permission notice](../data/build/Unicode-License-v3.txt) with the data or its documentation. |
+| audio-cmn | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), as its README states. The clips keep that license, apart from the GPLv3 word data. Give its full citation on the Sources page, link it and state the changes. The 2013 syllable files still carry a CC BY-SA 3.0 tag. |
 | 1985 审音表 | [Wikisource](https://zh.wikisource.org/wiki/普通话异读词审音表) marks the official document as public domain in mainland China. The build records revision 2550568. |
 
 For **CC-CEDICT and both Shiberu lists**, retain source and license links,
-note changes and keep HUIYI's adaptations under
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+note changes and say that the adaptation is under GPLv3, the compatible license
+HUIYI applies.
 
 Taiwan's [Ministry of Education dictionaries](https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/index.html) restrict adaptation and
 simplified conversion. Some pypinyin phrase data has unclear reuse terms.
@@ -596,21 +651,14 @@ Neither source feeds the pipeline.
 
 #### Step 5 export checks
 
-The JSON examples show internal records. The build keeps Make Me a
-Hanzi's fields in their own file, lists the sources behind each exported
-field in `build_info.json` and copies the license files. These make the
-parts identifiable; they don't by themselves establish compliance. Before
-distributing an export, check how the data is combined and which terms
-apply to each part.
+The build keeps Make Me a Hanzi's own fields in a separate file, lists the
+sources behind each exported field in `build_info.json` and copies the license
+files. Before distributing an export:
 
-- Trace each exported field to its sources. Keep Make Me a Hanzi's
-  decomposition, radical and etymology independently identifiable and
-  reusable under LGPL-3.0-or-later alongside the CC BY-SA dictionary
-  and frequency data.
-- Check whether [CC BY-SA 4.0, sections 3–4](https://creativecommons.org/licenses/by-sa/4.0/legalcode.en)
-  also covers the assembled database. Field labels alone cannot resolve
-  that question. Distribution terms must preserve recipients' rights
-  under each applicable license.
+- Trace each exported field to its sources, so that every source is credited.
+  `tests/test_credits.py` fails if a source in the build has no credit in the
+  data LICENSE or on the Sources page.
 - Verify the actual download includes the credits, change notices and
-  license texts listed above, plus access to corresponding source where
-  [LGPLv3](../data/build/LGPL-3.0.txt) requires it.
+  license texts listed above, and that the data can be had in the form HUIYI
+  edits it: the curation files and pipeline in the public repository, as
+  [GPLv3](../data/build/GPL-3.0.txt) requires.

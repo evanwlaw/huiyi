@@ -4,6 +4,7 @@
 // due 3 days after its first success. Helped, it stays there or is held with
 // no grade. Unaided, it moves to step 2, due 7 days after the answer (day 11).
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { pressAndSettle, lessonWords } from './heard.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
 import { KEY, savedEvents } from './saved.ts'
 
@@ -83,7 +84,7 @@ const go = async (page: Page, hash: string) => {
   await page.evaluate(hash => { location.hash = hash }, hash)
   await settle(page)
 }
-const review = (page: Page) => page.locator('.review-action').click()
+const review = (page: Page) => pressAndSettle(page.locator('.review-action'))
 const show = (page: Page) => page.getByRole('button', { name: 'Show answer', exact: true }).click()
 const got = (page: Page) => page.getByRole('button', { name: /^Got it/ }).click()
 
@@ -155,7 +156,7 @@ async function reachRetry(page: Page, kind: 'choice' | 'meaning') {
 for (const { kind, log, key } of kinds) {
   test(`${kind === 'choice' ? 'L1' : 'L2'} a missed ${kind} is asked again in the session, and a right retry advances it`, async ({ context }) => {
     const page = await open(context, log)
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await respond(page, kind, false)
     await expect.poll(() => answers(page, '他')).toEqual(['missed'])
     await reachRetry(page, kind)
@@ -202,7 +203,7 @@ for (const { kind, log, key } of kinds) {
 
 test('L3 a missed reading is asked again in the session, and a right retry advances it', async ({ context }) => {
   const page = await open(context, DUE)
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await show(page)
   await page.getByRole('button', { name: 'Missed' }).click()
   for (let lessons = 0; lessons < 3; lessons++) {
@@ -234,29 +235,29 @@ test('L6 a reading being relearned is asked again at once after an abandoned rev
 for (const [id, button] of [['L4', 'Show answer'], ['L5', 'Not yet']] as const) {
   test(`${id} a lesson abandoned after “${button}” cannot be read correctly at once`, async ({ context }) => {
     const page = await open(context, [])
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await page.getByRole('button', { name: button, exact: true }).click()
     await expect(page.locator('.lesson-card rt').first()).toBeVisible()
     await reload(page)
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await show(page)
     await expect(page.locator('.lesson-card .good')).toHaveCount(0)
     await expect(page.locator('.lesson-card')).toContainText('You saw this reading recently')
     await page.getByRole('button', { name: 'Continue' }).click()
-    await expect.poll(() => answers(page, '的')).toEqual(['not_yet'])
+    await expect.poll(() => answers(page, '的')).toEqual(['not_yet primed'])
     expect((await card(page, 'read|的|de5')).step).toBe(-1)
   })
 }
 
 test('control: uninterrupted lessons still save read_correct, one after another and after a pause', async ({ context }) => {
   const page = await open(context, [])
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   for (const word of ['的', '了', '我']) {
     await expect(page.locator('.lesson-card .hanzi-large')).toContainText(word)
     await show(page)
     if (word === '了') { // the paused card keeps its own unaided attempt
       await go(page, '#/')
-      await page.locator('.cta').click()
+      await pressAndSettle(page.locator('.cta'))
     }
     await got(page)
     await expect.poll(() => answers(page, word)).toEqual(['read_correct'])
@@ -267,12 +268,12 @@ test('control: uninterrupted lessons still save read_correct, one after another 
 test('X7 a first reading revealed, abandoned and then right is primed, not an unaided first success', async ({ context }) => {
   const placed = (lesson: number, word: string, pinyin: string) => ({ ...he, lesson, word, pinyin, readings: [word + '|' + pinyin], recognition: 'placed', check_in_days: 9 })
   const page = await open(context, [placed(4, '是', 'shi4'), placed(7, '不', 'bu4')])
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.getByTestId('read-card')).toHaveAttribute('data-kind', 'first-read')
   await show(page)
   await settle(page)
   await reload(page)
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await show(page)
   await got(page)
   await expect.poll(() => answers(page, '不是')).toEqual(['got primed'])
@@ -382,7 +383,7 @@ test('clock set back: a second reveal counts from its own time, although the fir
   await reload(page)
   await review(page) // a future time alone is ignored, so the review is offered
   await show(page)
-  await page.getByRole('button', { name: 'End session' }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'End session' }))
   await expectHeld(page) // at once, on the same page
   for (const minutes of [5.5, 10, 35 - 1 / MINUTE]) {
     await minute(context, minutes)
@@ -479,7 +480,7 @@ for (const gap of [true, false]) {
     await flow.getByRole('button', { name: /Stop tapping/ }).click()
     await flow.getByRole('button', { name: 'Quick check first' }).click()
     const word = await flow.locator('.hanzi-large').textContent()
-    const display = await page.evaluate(async word => (await (await fetch('/lesson_words.json')).json()).find((each: { simplified: string }) => each.simplified === word).display, word)
+    const display = lessonWords().find(each => each.simplified === word)!.display
     if (gap) await fail(page, { local: 'get' })
     await flow.locator('.choice').filter({ has: page.getByText(display, { exact: true }) }).click()
     await expect(page.getByTestId('placement-result')).toBeVisible()

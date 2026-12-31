@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 
 // Dictionary entries (docs/interface.md, "Dictionary entries") and the marks
 // under linked hanzi, on the real build and the real lesson data.
@@ -41,9 +42,8 @@ async function mark(page: Page, link: Locator) {
   const clip = { x: Math.floor(area.box.left) - 4, y: Math.floor(area.glyph.bottom), width: Math.ceil(area.box.width) + 8, height: Math.ceil(area.box.bottom - area.glyph.bottom) + 4 }
   const image = (await page.screenshot({ clip })).toString('base64')
   const line = await page.evaluate(async ({ image, clip }) => {
-    const picture = new Image()
-    picture.src = 'data:image/png;base64,' + image
-    await picture.decode()
+    // Not an <img>: the app's security headers refuse a picture given as text.
+    const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(image), (each) => each.charCodeAt(0))], { type: 'image/png' }))
     const canvas = document.createElement('canvas')
     canvas.width = picture.width
     canvas.height = picture.height
@@ -103,7 +103,7 @@ for (const position of ['over', 'under']) {
       for (const link of await similar.all()) await expectOwnMark(page, link)
       // 我国 as an example on the 我 card.
       await page.goto('/')
-      await page.locator('.cta').click()
+      await pressAndSettle(page.locator('.cta'))
       await expect(page.locator('.word-ruby')).toHaveAttribute('data-word', '我')
       await page.locator('.choice.primary').click()
       const examples = page.locator('button.example')
@@ -138,7 +138,7 @@ test('银行 shows its reading, meaning and script first, without a Dictionary l
   await expect(entry.locator('.traditional-line')).toHaveText('Traditional 銀行')
   await expect(entry.locator('.facts').first()).toContainText('Taught in lesson 489')
   await expect(entry).not.toContainText(/Dictionary|All definitions/)
-  await expect(entry.locator('kbd, [aria-keyshortcuts], .full-entry')).toHaveCount(0)
+  await expect(entry.locator('kbd:not([data-testid=play] kbd), [aria-keyshortcuts]:not([data-testid=play]), .full-entry')).toHaveCount(0)
   await expect(entry.getByTestId('other-readings')).toHaveCount(0)
   // The rest of the record is there without any activation.
   await expect(entry.getByTestId('definitions')).toHaveText('Measure word: 家 jiā, 个/個 gè')
@@ -213,7 +213,7 @@ for (const shortcuts of ['on', 'off']) {
     await page.clock.setFixedTime(NOW)
     await prefer(page, { 'huiyi.shortcuts': shortcuts, 'huiyi.events.v1': JSON.stringify(lessons) })
     await page.goto('/')
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     const card = page.getByTestId('lesson-card')
     await page.keyboard.press('e')
     await expect(card.locator('.entries')).toHaveCount(0) // nothing before the answer
@@ -227,13 +227,13 @@ for (const shortcuts of ['on', 'off']) {
     const entry = page.getByTestId('word-page')
     await expect(entry).toBeVisible()
     await page.keyboard.press('e')
-    await expect(entry.locator('details:not(.familiarity-sense), [aria-keyshortcuts]')).toHaveCount(0)
+    await expect(entry.locator('details:not(.familiarity-sense), [aria-keyshortcuts]:not([data-testid=play])')).toHaveCount(0)
     await expect(entry.getByText('capable; competent')).toBeVisible()
     await page.goto('/#/search')
     await page.getByRole('searchbox').fill('')
     await page.keyboard.type('here')
     await expect(page.getByRole('searchbox')).toHaveValue('here')
-    await page.getByTestId('resume-session').click()
+    await pressAndSettle(page.getByTestId('resume-session'))
     await expect(open).toHaveCount(shortcuts === 'on' ? 1 : 0)
   })
 }
