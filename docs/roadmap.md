@@ -2,7 +2,7 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Now — Wave 7, put HUIYI online.** Approved 2026-12-30. The app work merged on 2026-12-31 in [PR #27](https://github.com/evanwlaw/huiyi/pull/27): recorded audio, opening without a connection, Send feedback and security headers. What remains of its [plan](#wave-7-plan) is publishing at `learn.projecthui.com`. Wave 6, “read the words you can already say”, merged on 2026-12-30 in [PR #26](https://github.com/evanwlaw/huiyi/pull/26): a learner marks a word known by ear, practices reading it, and sees how many marked words they can now read, for 100 everyday words. Steps 1–4 are complete. Nothing is publicly released.
+**Wave 7: HUIYI is online.** Version 0.7.0 was published at `learn.projecthui.com` on 2026-12-31. Approved 2026-12-30. The app work merged on 2026-12-31 in [PR #27](https://github.com/evanwlaw/huiyi/pull/27): recorded audio, opening without a connection, Send feedback and security headers. The [plan](#wave-7-plan) lists what is still open. Wave 6, “read the words you can already say”, merged on 2026-12-30 in [PR #26](https://github.com/evanwlaw/huiyi/pull/26): a learner marks a word known by ear, practices reading it, and sees how many marked words they can now read, for 100 everyday words. Steps 1–4 are complete.
 
 ## Product overview
 
@@ -20,7 +20,7 @@ HUIYI has working lessons, reviews, progress and a dictionary. What sets it apar
 | Wider dictionary, personal lists, slang, both scripts | Planned for 1.0, after the core | 11, 13–15 |
 | Optional accounts and sync | Last part of 1.0 | [Architecture](#architecture-decisions) |
 
-- **Waves.** Work is planned in waves, each with one outcome for the learner. Waves 1–6 are merged. Wave 7's app work is merged, and its launch remains. Waves 8 and 9 are the recommended order and are not yet approved.
+- **Waves.** Work is planned in waves, each with one outcome for the learner. Waves 1–6 are merged. Wave 7 was published on 2026-12-31. Waves 8 and 9 are the recommended order and are not yet approved.
 
 | Wave | Outcome | Steps |
 |---|---|---|
@@ -52,7 +52,7 @@ Checked the whole roadmap against `main` at `ee0482b` on 2026-12-29, after [PR #
 3. **Audio last.** Add recordings from the [chosen source](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) after the owner has listened to a sample. If audio is delayed, the launch goes ahead without it.
 4. **Launch.** Complete [hosting](#public-hosting) and the [release check](#release-check), then publish with the owner's explicit approval.
 
-**Merged on 2026-12-31, not published:** opening without a connection ([design](offline.md)), Send feedback ([design](feedback.md)), recorded audio, corrected pinyin that keeps progress, security headers and the license text. Two independent audits covered this work. On 2026-12-31 the owner tried version 0.7.0 on an iPhone at the [test address](hosting.md): Play, opening without a connection and Send feedback worked. Android has not been tried.
+**Published on 2026-12-31:** opening without a connection ([design](offline.md)), Send feedback ([design](feedback.md)), recorded audio, corrected pinyin that keeps progress, security headers and the license text. Two independent audits covered this work. On 2026-12-31 the owner tried version 0.7.0 on an iPhone at the [test address](hosting.md): Play, opening without a connection and Send feedback worked. Android has not been tried.
 
 The [defects](defect-log.md) planned for this wave are closed. DEF-064 waits until the accuracy report is used and DEF-077 until sync. DEF-074 and DEF-101 are accepted.
 
@@ -68,11 +68,11 @@ Decided by the owner on 2026-12-30, from the coordinator's reading of the licens
 
 ## Public hosting
 
-**Planned for Wave 7, not set up.** Owner decision, 2026-12-30: the working app is hosted at `learn.projecthui.com`. No account is needed, and progress stays in the learner's browser. A server for accounts and sync comes later, in Wave 9.
+**Published on 2026-12-31.** Owner decision, 2026-12-30: the working app is hosted at `learn.projecthui.com`. No account is needed, and progress stays in the learner's browser. A server for accounts and sync comes later, in Wave 9.
 
 - [x] **Host, owner decision, 2026-12-31:** Cloudflare, uploaded with Wrangler as one Worker ([hosting](hosting.md)), the setup Cloudflare recommends for new sites in place of Pages. The word data and audio are not in Git, so merging never publishes. A release is a chosen commit with a version and a tag, tried at a preview address first. The first is 0.7; 1.0 comes with accounts and sync.
 - [x] `info@projecthui.com`, the contact address on the privacy page, forwards to the owner. Tested on 2026-12-31.
-- [ ] Connect the subdomain. The owner controls the domain's settings.
+- [x] Connect the subdomain. Published on 2026-12-31 with the owner's approval.
 - [ ] Settle the address before launch. Browsers store progress separately for each address, so moving later would leave learners' progress behind unless they export and import it.
 - [ ] Finish the source license and credit checks in the [release check](#release-check) before publishing.
 - [ ] Verify the hosted copy on real phones: first load, offline use, updates that keep progress, export and import.
