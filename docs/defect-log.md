@@ -6,12 +6,12 @@ What has gone wrong while building HUIYI, why it was not caught sooner, and whet
 
 Updated on 2026-12-31 during Wave 7, covering 2026-12-19 to 2026-12-31.
 
-- **114 defects recorded.** 110 are fixed in `main` and 4 are open. 31 were high severity, 40 medium and 43 low. No open defect is high severity, and none blocks publishing.
-- **101 are product or data defects,** 9 are test defects and 4 are errors in measures or project records.
-- **24 of 114 share one theme:** the app showed an answer without recording it, or recorded one the learner had not seen. It appeared in every build period except the Wave 2 storage work.
-- **47 were found after the code was committed or the work was handed over,** 63 in review before commit and 4 during the build.
+- **115 defects recorded.** 111 are fixed and 4 are open. 31 were high severity, 41 medium and 43 low. No open defect is high severity.
+- **102 are product or data defects,** 9 are test defects and 4 are errors in measures or project records.
+- **24 of 115 share one theme:** the app showed an answer without recording it, or recorded one the learner had not seen. It appeared in every build period except the Wave 2 storage work.
+- **48 were found after the code was committed or the work was handed over,** 63 in review before commit and 4 during the build.
 - **9 came from, or were widened by, an earlier fix:** DEF-003, DEF-013, DEF-033, DEF-034, DEF-036, DEF-037, DEF-046, DEF-058, DEF-074.
-- The app has not been released. Almost all of these were found with synthetic learners, so they show what could go wrong, not harm to real learners.
+- The app went online on 2026-12-31. Almost all of these were found with synthetic learners, so they show what could go wrong, not harm to real learners.
 
 | Period | Defects | High | Found after commit |
 |---|---:|---:|---:|
@@ -23,7 +23,7 @@ Updated on 2026-12-31 during Wave 7, covering 2026-12-19 to 2026-12-31.
 | Step 6 (Wave 4) | 9 | 4 | 7 |
 | Wave 5 | 15 | 0 | 5 |
 | Wave 6 | 17 | 2 | 6 |
-| Wave 7, in progress | 19 | 2 | 4 |
+| Wave 7, in progress | 20 | 2 | 5 |
 
 **Do not rank periods, models or waves by these counts.** Tasks differed in size and risk, and later work was audited harder. A thorough audit finds more, including old defects: DEF-053 to DEF-057 were found in Wave 4 but written earlier.
 
@@ -56,6 +56,7 @@ DEF-063, DEF-066 to DEF-073, DEF-075, DEF-076 and DEF-078 were fixed in Wave 5 a
 
 | Item | Kind |
 |---|---|
+| `check-site` does not test that the plain `http://` address redirects (DEF-115) | Coverage gap |
 | Meanings of rarer words and single characters are not checked for everyday use. The 650 most common multi-character words are (DEF-079) | Gap |
 | A tap on Settings was once lost while the WebKit menu opened. It passed 12 of 12 reruns, with no cause found | Suspected |
 | The redesigned dictionary entry has no dark-theme test | Coverage gap |
@@ -77,7 +78,7 @@ Environment failures, such as port clashes between browser suites, are not count
 | Interface | 21 | 0 | 005, 006, 007, 008, 028, 066, 067, 068, 072, 073, 083, 084, 088, 091, 093, 095, 097, 099, 102, 104, 108 |
 | Test reliability | 10 | 1 | 013, 051, 052, 060, 075, 076, 078, 085, 096, 113 |
 | Measurement and records | 8 | 0 | 061, 062, 064, 065, 092, 111, 112, 114 |
-| Integration between parts | 9 | 0 | 016, 050, 077, 087, 090, 094, 105, 109, 110 |
+| Integration between parts | 10 | 0 | 016, 050, 077, 087, 090, 094, 105, 109, 110, 115 |
 | Language data checks | 8 | 3 | 038, 063, 079, 080, 081, 103, 106, 107 |
 
 ### Answer exposure
@@ -313,3 +314,4 @@ Dates are 2026, discovery dates. *Origin* names a session or model only where a 
 | DEF-112 | 12-31 | The license file says the g2pW question must be resolved before release, but not that the lesson data contains no g2pW readings. Published, the site would seem to break its own rule. | Low | Claude, Wave 7 builder | Claude Opus audit, before commit | Nobody had read the text as it would appear on the live site. | `86d66c8`: the proposed license file says so | Measurement and records |
 | DEF-113 | 12-31 | A new test of the Home line fails in the private preview build, although the app is correct. | Low | Claude, Wave 7 builder | Claude, coordinator’s full run, before commit | That build uses its own word list, which does not have 学校. The builder’s last run covered only some test files in that build. | `86d66c8`: the test skips that build, as five other files do | Test reliability |
 | DEF-114 | 12-31 | The built app leaves out the MIT notice of React, which the license requires in every copy. | Low | Inherited | Claude, coordinator’s license check, after commit | Bundling removes license comments. The credit checks covered data, audio and the font, not code libraries. | `c678acc`: `NOTICES.txt` is made from the libraries in the build, and one without a license stops it | Measurement and records |
+| DEF-115 | 12-31 | Opening `http://learn.projecthui.com` shows the app without a secure connection. It cannot open offline there, and browsers keep its progress apart from the secure address. | Medium | Claude, coordinator’s hosting setup | Claude, coordinator’s check minutes after publishing | The setting is Cloudflare’s, not the app’s, and the hosting guide and `check-site` did not mention it. The test address could not show it. | Always Use HTTPS turned on by the owner, 12-31. The plain address now redirects | Integration between parts |

@@ -43,6 +43,8 @@ These are not in the repository:
 
 - the settings that must stay off so that pages arrive unchanged
   ([list](offline.md#what-the-host-must-do));
+- **Always Use HTTPS**, on. Without it the site also opens at a plain `http://`
+  address, where it cannot work offline and keeps separate progress;
 - the rate rule for feedback ([values](feedback.md#the-receiver));
 - the forwarding of `info@projecthui.com`, the contact address on the privacy
   page.
