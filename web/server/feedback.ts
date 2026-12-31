@@ -15,7 +15,7 @@ export interface ReportStore {
 
 /** The part of Cloudflare's D1 database used here. */
 export interface D1Database {
-  prepare(sql: string): { bind(...values: (string | number | null)[]): { run(): Promise<{ meta: { changes: number } }> } }
+  prepare(sql: string): { bind(...values: (string | number | null)[]): { run(): Promise<{ meta: { changes: number } }>; first(column: string): Promise<unknown> } }
 }
 
 /** New reports accepted a day: a flood cannot fill the database. */
@@ -43,6 +43,10 @@ export const d1Store = (database: D1Database, dailyMax = DAILY_MAX): ReportStore
 /** The database and the time in; every report that arrived 12 months ago or earlier is deleted, as the privacy page promises. */
 export const deleteOld = (database: D1Database, now: number): Promise<unknown> =>
   database.prepare("DELETE FROM reports WHERE day <= date(?, '-12 months')").bind(new Date(now).toISOString().slice(0, 10)).run()
+
+/** The database and a day in; how many different messages arrived that day. */
+export const countOn = async (database: D1Database, day: string): Promise<number> =>
+  Number(await database.prepare('SELECT COUNT(*) AS messages FROM reports WHERE day = ?').bind(day).first('messages'))
 
 const answer = (status: number, body: object, headers?: Record<string, string>) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers } })

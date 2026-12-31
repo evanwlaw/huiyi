@@ -1,13 +1,14 @@
 {
   "name": "huiyi-web",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "type": "module",
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:site": "VITE_FEEDBACK_URL=/api/feedback npm run build",
+    "feedback": "npx wrangler@4 d1 execute huiyi-feedback --remote --json --command \"SELECT day, times, kind, page, word, pinyin, meaning, comment, language, version FROM reports ORDER BY day DESC, rowid DESC LIMIT 50\"",
     "try-site": "rm -rf dist-test && cp -R dist dist-test && node -e \"const fs=require('fs'),f='dist-test/_headers';fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace('/*\\n','/*\\n  X-Robots-Tag: noindex\\n'))\" && npx wrangler@4 deploy --env test",
     "preview": "vite preview",
     "test": "vitest run",

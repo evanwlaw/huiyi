@@ -77,6 +77,11 @@ restored for 7 days on the free plan and 30 on the paid one
 ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)).
 The privacy page says 7, so changing plan means changing that text.
 
+**Telling the owner.** The same daily run sends one email if messages arrived on
+the UTC day that has just ended, so a message is announced within a day. The
+email gives only their number: a copy in a mailbox would outlive the 12 months.
+`npm run feedback`, in `web/`, prints the latest 50.
+
 **Limits on abuse.** The function accepts 300 different reports a day, so a
 flood cannot fill the database; after that it answers 429 until the next day.
 Someone can still use up a day's limit on purpose, and nothing stops that

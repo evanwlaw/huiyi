@@ -729,6 +729,9 @@ Noto Sans CJK SC and Microsoft YaHei for Chinese.
 `web/src/icons.tsx`: 24-unit grid, 1.75 stroke, `aria-hidden`, with the
 accessible name on the control.
 
+**Favicon.** A blue H (`#0a385d`) on white, in `web/src/assets/icon/`: an SVG, and
+a 180 px PNG for browsers that do not take SVG and for iPhone bookmarks.
+
 **Artwork.** The welcome banner and the philosophy panel show the Oriental
 Pearl Tower across the Huangpu: a day scene in the light theme and a night
 scene in the dark one, a horizontal composition for the banner and a
@@ -803,4 +806,3 @@ The original art and fonts are described above.
 - **Untranslated model messages.** Messages that come from the learning model, such as a damaged-log error, stay in English in every mode.
 - **Annotation spacing.** Native ruby widens a character to fit a long syllable (程 *chéng*), so annotated lines are spaced unevenly. This is how browsers lay out ruby.
 - **Artwork provenance.** The supplied README describes 1200 × 720 and 512 × 520 WebP files, but the files supplied are larger PNGs; the conversion uses the files as they are. The README calls the art artistic interpretations whose building placements are not verified.
-- **Favicon.** The app currently has no favicon.
