@@ -18,9 +18,18 @@
   // Feedback older than 12 months is deleted daily, as the privacy page says. UTC.
   "triggers": { "crons": ["0 8 * * *"] },
   "d1_databases": [{ "binding": "FEEDBACK", "database_name": "huiyi-feedback", "database_id": "24e586c8-3045-4f0b-95aa-06509370a6c0" }],
-  // Test copies write to a database of their own.
-  "previews": {
-    "d1_databases": [{ "binding": "FEEDBACK", "database_name": "huiyi-feedback-preview", "database_id": "42bf75b6-6e13-4565-a74e-cbb18e420084" }]
+  // The test copy (wrangler deploy --env test): a project of its own, with its
+  // own address and database, so it cannot touch the real site. Its files are
+  // the same build, with a header that asks search engines not to list it.
+  "env": {
+    "test": {
+      "name": "learn-huiyi-test",
+      "workers_dev": true,
+      "routes": [],
+      "triggers": { "crons": [] },
+      "assets": { "directory": "./dist-test", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/api/feedback"] },
+      "d1_databases": [{ "binding": "FEEDBACK", "database_name": "huiyi-feedback-preview", "database_id": "42bf75b6-6e13-4565-a74e-cbb18e420084" }]
+    }
   },
   // Request logs would hold visitors' addresses.
   "observability": { "enabled": false }

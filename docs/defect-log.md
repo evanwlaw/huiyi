@@ -6,7 +6,7 @@ What has gone wrong while building HUIYI, why it was not caught sooner, and whet
 
 Updated on 2026-12-31 during Wave 7, covering 2026-12-19 to 2026-12-31.
 
-- **114 defects recorded.** 109 are fixed in `main` and 5 are open. 31 were high severity, 40 medium and 43 low. No open defect is high severity. DEF-114 must be fixed before publishing.
+- **114 defects recorded.** 110 are fixed in `main` and 4 are open. 31 were high severity, 40 medium and 43 low. No open defect is high severity, and none blocks publishing.
 - **101 are product or data defects,** 9 are test defects and 4 are errors in measures or project records.
 - **24 of 114 share one theme:** the app showed an answer without recording it, or recorded one the learner had not seen. It appeared in every build period except the Wave 2 storage work.
 - **47 were found after the code was committed or the work was handed over,** 63 in review before commit and 4 during the build.
@@ -43,7 +43,7 @@ One entry per root cause, not per symptom or failed check. **High** means false 
 
 ## Open defects
 
-DEF-063, DEF-066 to DEF-073, DEF-075, DEF-076 and DEF-078 were fixed in Wave 5 and closed when it merged in PR #25. DEF-081, DEF-083, DEF-084, DEF-086 to DEF-089, DEF-091, DEF-092, DEF-094 and DEF-095 closed when Wave 6 merged in PR #26. DEF-065, DEF-079, DEF-080, DEF-082, DEF-085, DEF-090, DEF-093, DEF-096 to DEF-100 and DEF-102 to DEF-113 closed when Wave 7 merged in PR #27.
+DEF-063, DEF-066 to DEF-073, DEF-075, DEF-076 and DEF-078 were fixed in Wave 5 and closed when it merged in PR #25. DEF-081, DEF-083, DEF-084, DEF-086 to DEF-089, DEF-091, DEF-092, DEF-094 and DEF-095 closed when Wave 6 merged in PR #26. DEF-065, DEF-079, DEF-080, DEF-082, DEF-085, DEF-090, DEF-093, DEF-096 to DEF-100 and DEF-102 to DEF-113 closed when Wave 7 merged in PR #27, and DEF-114 when PR #28 merged.
 
 | ID | Defect | Severity | Blocks | Next action |
 |---|---|---|---|---|
@@ -51,7 +51,6 @@ DEF-063, DEF-066 to DEF-073, DEF-075, DEF-076 and DEF-078 were fixed in Wave 5 a
 | DEF-074 | Another tab can mark a word as seen after a Reset or replacing import | Low | Nothing | Accepted. Fix if it is seen in real use |
 | DEF-077 | A word with conflicting answers from two devices leaves the known-words list unexplained | Low | Nothing | Explain it on the list, before sync is built. “I use it” against “I understand it” also counts as a conflict, though both mean the word is known |
 | DEF-101 | Turning offline use back on takes extra page loads when an old tab is open | Low | Nothing | Accepted, listed as a known limit |
-| DEF-114 | The built app leaves out React’s copyright and license notice | Low | Release | Close when the launch branch merges |
 
 ### Suspected issues, gaps and accepted limits
 
@@ -313,4 +312,4 @@ Dates are 2026, discovery dates. *Origin* names a session or model only where a 
 | DEF-111 | 12-31 | The license file omits the line “CEDICT - Copyright (C) 1997, 1998 Paul Andrew Denisowski”. The Sources page has it. | Low | Inherited | Claude Opus audit, after commit | The credits test looks for the link only. | `86d66c8`: the line is in the proposed license file | Measurement and records |
 | DEF-112 | 12-31 | The license file says the g2pW question must be resolved before release, but not that the lesson data contains no g2pW readings. Published, the site would seem to break its own rule. | Low | Claude, Wave 7 builder | Claude Opus audit, before commit | Nobody had read the text as it would appear on the live site. | `86d66c8`: the proposed license file says so | Measurement and records |
 | DEF-113 | 12-31 | A new test of the Home line fails in the private preview build, although the app is correct. | Low | Claude, Wave 7 builder | Claude, coordinator’s full run, before commit | That build uses its own word list, which does not have 学校. The builder’s last run covered only some test files in that build. | `86d66c8`: the test skips that build, as five other files do | Test reliability |
-| DEF-114 | 12-31 | The built app leaves out the MIT notice of React, which the license requires in every copy. | Low | Inherited | Claude, coordinator’s license check, after commit | Bundling removes license comments. The credit checks covered data, audio and the font, not code libraries. | Corrected in the launch branch: `NOTICES.txt` is made from the libraries in the build, and one without a license stops it. Not merged **Open** | Measurement and records |
+| DEF-114 | 12-31 | The built app leaves out the MIT notice of React, which the license requires in every copy. | Low | Inherited | Claude, coordinator’s license check, after commit | Bundling removes license comments. The credit checks covered data, audio and the font, not code libraries. | `c678acc`: `NOTICES.txt` is made from the libraries in the build, and one without a license stops it | Measurement and records |

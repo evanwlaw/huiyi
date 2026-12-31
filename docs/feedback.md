@@ -119,6 +119,6 @@ then says the report was not sent.
 
 - The learner's comment can still hold personal details. The dialog asks them
   not to add any; nothing checks.
-- The receiver and the deletion were tested in Cloudflare's local runtime, not
-  yet on Cloudflare itself.
+- The receiver was tested on Cloudflare. The deletion was tested only in its
+  local runtime, because nothing is 12 months old yet.
 - There is no keyboard shortcut, since the control is used rarely.

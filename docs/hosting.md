@@ -7,8 +7,8 @@ HUIYI runs on Cloudflare at `learn.projecthui.com`, as one Worker described in
 - **`/api/feedback`** runs `web/server/worker.ts`, the receiver for
   [Send feedback](feedback.md).
 - **Once a day** the same Worker deletes feedback older than 12 months.
-- **Feedback** is kept in a D1 database, `huiyi-feedback`. Test copies write to
-  another one, `huiyi-feedback-preview`.
+- **Feedback** is kept in a D1 database, `huiyi-feedback`. The test copy
+  writes to another one, `huiyi-feedback-preview`.
 
 **Merging never publishes.** The word data and audio are not in Git, so the app
 is built on the owner's computer and uploaded with Wrangler, Cloudflare's
@@ -19,17 +19,19 @@ command-line tool. Publishing is a separate decision each time.
 From `web/`, on a clean `main`, with the word data and clips built:
 
 ```bash
-npm run build:site                                     # the app, with feedback on
-npx wrangler@4 preview --name try                      # a test copy, at an address it prints
-npm run check-site -- https://TEST-ADDRESS dist        # it arrived unchanged
+npm run build:site                  # the app, with feedback on
+npm run try-site                    # uploads a test copy of that build
+npm run check-site -- https://TEST-ADDRESS dist-test
 ```
 
-Try the test copy on a phone: play a word, open it without a connection, send
-feedback. Anyone with its address can open it. Then, from the same `dist`:
+The test copy is a project of its own, `learn-huiyi-test`, with its own address
+and feedback database. Anyone with the address can open it, and it asks search
+engines not to list it. Try it on a phone: play a word, open it without a
+connection, send feedback. Then publish the same `dist`:
 
 ```bash
-npx wrangler@4 deploy
-npm run check-site -- https://learn.projecthui.com dist
+npx wrangler@4 deploy --env=""
+npm run check-site -- https://learn.projecthui.com dist --every-clip
 ```
 
 Tag the commit with the version in `web/package.json`. To go back, build and
