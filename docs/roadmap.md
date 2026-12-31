@@ -25,7 +25,7 @@ HUIYI has working lessons, reviews, progress and a dictionary. What sets it apar
 | Wave | Outcome | Steps |
 |---|---|---|
 | 6, merged | The main idea works from start to finish: mark a word, practice reading it, see progress | 8, 9, 10 |
-| 7, in progress | HUIYI is online at `learn.projecthui.com` for anyone to use, without an account, with recorded words to listen to and a way to report problems: [plan](#wave-7-plan), audio, [Send feedback](#send-feedback), known defects fixed, real phones, source licenses, hosting | 5, release checks |
+| 7, published 2026-12-31 | HUIYI is online at `learn.projecthui.com` for anyone to use, without an account, with recorded words to listen to and a way to report problems: [plan](#wave-7-plan), audio, [Send feedback](#send-feedback), known defects fixed, real phones, source licenses, hosting | 5, release checks |
 | 8 | More to read: more words, personal lists, slang, both scripts, and a starting point based on listening as well as reading | 7, 11, 13–15 |
 | 9 | Optional accounts, sync and the 1.0 release | [Architecture](#architecture-decisions) |
 

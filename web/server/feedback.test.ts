@@ -29,7 +29,10 @@ function database() {
   sqlite.exec(readFileSync(new URL('./feedback.sql', import.meta.url).pathname, 'utf-8'))
   return {
     rows: () => sqlite.prepare('SELECT * FROM reports ORDER BY rowid').all(),
-    prepare: (sql: string) => ({ bind: (...values: (string | number | null)[]) => ({ run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) } }) }) }),
+    prepare: (sql: string) => ({ bind: (...values: (string | number | null)[]) => ({
+      run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) } }),
+      first: async (column: string) => sqlite.prepare(sql).all(...values)[0]?.[column],
+    }) }),
   }
 }
 
@@ -103,6 +106,36 @@ describe('the daily deletion', () => {
     expect(await daysAfter('2026-12-31', '2028-02-01')).toBe(0) // after missed days
     expect(await daysAfter('2027-02-28', '2028-02-27')).toBe(1) // the next year is a leap year
     expect(await daysAfter('2027-02-28', '2028-02-28')).toBe(0)
+  })
+})
+
+describe('the daily email', () => {
+  const RUN = Date.parse('2027-01-01T00:10:00Z')
+  /** Runs the day's jobs over these messages; the emails sent, and the error if any. */
+  async function run(messages: [key: string, day: string][], env: { ALERT_TO?: string; isDown?: boolean } = { ALERT_TO: 'owner@example.com' }) {
+    const d1 = database()
+    for (const [key, day] of messages) await d1Store(d1).add(key, day, REPORT)
+    const sent: { from: string; to: string; subject: string; text: string }[] = []
+    const EMAIL = { send: async (message: (typeof sent)[number]) => { if (env.isDown) throw new Error('email is down'); sent.push(message) } }
+    const error = await worker.scheduled({ scheduledTime: RUN }, { FEEDBACK: d1, ASSETS, EMAIL, ALERT_TO: env.ALERT_TO }).then(() => null, String)
+    return { sent, error, left: d1.rows().length }
+  }
+
+  it('counts only the day that has just ended, and never repeats what a message says', async () => {
+    const { sent, error } = await run([['a', '2026-12-31'], ['b', '2026-12-31'], ['before', '2026-12-30'], ['today', '2027-01-01']])
+    expect(error).toBeNull()
+    expect(sent).toEqual([{ from: 'info@projecthui.com', to: 'owner@example.com', subject: 'HUIYI: 2 new feedback messages', text: expect.stringContaining('2 messages arrived on 2026-12-31') }])
+    expect(JSON.stringify(sent)).not.toMatch(/háng|银行/)
+  })
+
+  it('sends nothing on a day without messages', async () => {
+    expect(await run([['before', '2026-12-30']])).toEqual({ sent: [], error: null, left: 1 })
+  })
+
+  it('still deletes old messages when the email fails, and reports the failure', async () => {
+    const messages: [string, string][] = [['new', '2026-12-31'], ['old', '2025-06-01']]
+    expect(await run(messages, { ALERT_TO: 'owner@example.com', isDown: true })).toEqual({ sent: [], error: expect.stringContaining('email is down'), left: 1 })
+    expect(await run(messages, {})).toEqual({ sent: [], error: expect.stringContaining('ALERT_TO is not set'), left: 1 })
   })
 })
 

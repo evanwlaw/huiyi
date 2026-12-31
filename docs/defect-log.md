@@ -56,6 +56,8 @@ DEF-063, DEF-066 to DEF-073, DEF-075, DEF-076 and DEF-078 were fixed in Wave 5 a
 
 | Item | Kind |
 |---|---|
+| Twice, in 0.7.0 and in 0.7.1, the feedback window did not open after a click in the iPhone WebKit test that reloads the page (`feedback.spec.ts:193`). Cause unknown | Possible defect or test timing |
+| The phone menu test (`design.spec.ts:173`) timed out once in WebKit, then passed 50 of 50 repeats | Unexplained test failure |
 | `check-site` does not test that the plain `http://` address redirects (DEF-115) | Coverage gap |
 | Meanings of rarer words and single characters are not checked for everyday use. The 650 most common multi-character words are (DEF-079) | Gap |
 | A tap on Settings was once lost while the WebKit menu opened. It passed 12 of 12 reruns, with no cause found | Suspected |

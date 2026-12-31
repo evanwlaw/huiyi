@@ -6,7 +6,8 @@ HUIYI runs on Cloudflare at `learn.projecthui.com`, as one Worker described in
 - **The app** is files. Cloudflare serves them without running any of our code.
 - **`/api/feedback`** runs `web/server/worker.ts`, the receiver for
   [Send feedback](feedback.md).
-- **Once a day** the same Worker deletes feedback older than 12 months.
+- **Once a day**, just after midnight UTC, the same Worker deletes feedback
+  older than 12 months and emails the owner if any arrived that day.
 - **Feedback** is kept in a D1 database, `huiyi-feedback`. The test copy
   writes to another one, `huiyi-feedback-preview`.
 
@@ -46,6 +47,9 @@ These are not in the repository:
 - **Always Use HTTPS**, on. Without it the site also opens at a plain `http://`
   address, where it cannot work offline and keeps separate progress;
 - the rate rule for feedback ([values](feedback.md#the-receiver));
+- the secret `ALERT_TO`, the address the daily email goes to. It must be
+  verified under Email Routing. Set it with
+  `npx wrangler@4 secret put ALERT_TO --env=""`;
 - the forwarding of `info@projecthui.com`, the contact address on the privacy
   page.
 
