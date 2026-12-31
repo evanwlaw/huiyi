@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createIdentityResolver, type CatalogRow, type IdentityRef, type SenseTarget } from './model/dictionaryIdentity.ts'
+import { currentReading } from './model/curriculum.ts'
 import type { ResolveSense } from './model/familiarity.ts'
 import type { AppData, Lesson } from './model/types.ts'
 
@@ -44,11 +45,17 @@ export function readFamiliarityPack(input: unknown, data: AppData): FamiliarityP
     rows.set(key, { head, form, pinyin, category, display })
   }
 
-  let resolve: ResolveSense
+  let resolveExact: ResolveSense
   try {
-    resolve = createIdentityResolver(input.registry, rows.values())
+    resolveExact = createIdentityResolver(input.registry, rows.values())
   } catch {
     return
+  }
+  // A mark saved under a reading that was corrected since still names its sense.
+  const resolve: ResolveSense = (target) => {
+    if (!isObject(target) || !text(target.word) || !text(target.pinyin)) return resolveExact(target)
+    const pinyin = currentReading(target.word, target.pinyin, data)
+    return resolveExact(pinyin === target.pinyin ? target : { ...target, pinyin })
   }
   const words = new Map<string, ReportSense[]>()
   const lessons = new Map<string, ReportSense>()

@@ -2,6 +2,7 @@
 
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useFocusReturn } from './careful.ts'
+import { FeedbackButton } from './feedback/feedback.tsx'
 import { KeyboardHelp } from './keyboard.tsx'
 import type { ActivityKind } from './model/session.ts'
 import { Controls } from './controls.tsx'
@@ -172,7 +173,10 @@ export function SessionHeader({ children, ...progress }: ActivityProgress & { ch
   return (
     <div className="session-header">
       {children}
-      <KeyboardHelp />
+      <div className="session-tools">
+        <FeedbackButton compact />
+        <KeyboardHelp />
+      </div>
       {progress.total > 0 && <SessionProgress {...progress} />}
     </div>
   )

@@ -9,16 +9,20 @@ from pathlib import Path
 import pytest
 
 from pipeline.mvp import (
+    CORRECTED_HEADER,
+    CORRECTED_READINGS_PATH,
     MEANINGS_PATH,
     SPOKEN_HEADER,
     Settings,
     build_mvp,
     clean_definition,
     character_meaning,
+    correction_problems,
     g2pw_problems,
     ineligible_reason,
     main,
     mvp_problems,
+    parse_corrected_readings,
     parse_meanings,
     reading_pairs,
     short_meaning,
@@ -279,15 +283,18 @@ def test_main_writes_reproducible_files(tmp_path: Path) -> None:
     (source / "redirects.json").write_text(json.dumps({"甚么": "什么", "銀行": "银行"}, ensure_ascii=False), "utf-8")
     # The curated spoken senses name real lesson words; the fixture has none of them.
     (source / "spoken.tsv").write_text("\t".join(SPOKEN_HEADER) + "\n", "utf-8")
+    (source / "corrected.tsv").write_text("\t".join(CORRECTED_HEADER) + "\n了解\tliao3 jie2\tliao3 jie3\ttest\n", "utf-8")
     for run in ("first", "second"):
         assert main(["--input", str(source), "--output", str(tmp_path / run), "--meanings", str(source / "meanings.tsv"),
-                     "--spoken", str(source / "spoken.tsv")]) == 0
+                     "--spoken", str(source / "spoken.tsv"), "--corrected", str(source / "corrected.tsv")]) == 0
     for name in ("lessons.json", "lesson_words.json", "lesson_characters.json", "spoken_senses.json", "mvp_info.json", "LICENSE"):
         assert (tmp_path / "first" / name).read_bytes() == (tmp_path / "second" / name).read_bytes()
     info = json.loads((tmp_path / "first" / "mvp_info.json").read_text("utf-8"))
     assert info["settings"] == {"top": 5000, "exclude_g2pw": True}
     assert info["counts"]["lesson_words_depending_on_g2pw"] == 0
     assert "hanzi_components.json" in info["inputs"]
+    written = json.loads((tmp_path / "first" / "lesson_words.json").read_text("utf-8"))
+    assert [(word["simplified"], word["former_readings"]) for word in written if "former_readings" in word] == [("了解", ["liao3 jie2"])]
     redirects = json.loads((tmp_path / "first" / "redirects.json").read_text("utf-8"))
     assert redirects == {"銀行": "银行"}  # 什么 is not a lesson word in the fixture
 
@@ -361,3 +368,68 @@ def test_text_only_export_keeps_entries_and_reading_specific_context() -> None:
     taught = next(r for c in characters if c["simplified"] == "的" for r in c["readings"] if r["lesson"])
     taught["meaning"] = "wrong sense"
     assert any("meanings disagree" in p for p in mvp_problems(lessons, words, characters, BY_WORD, Settings()))
+
+
+# --- corrected readings -------------------------------------------------
+
+
+def correction(word: str, old: str, new: str) -> list[dict]:
+    return parse_corrected_readings("\t".join(CORRECTED_HEADER) + f"\n{word}\t{old}\t{new}\ttest\n")
+
+
+def laopo(second_meaning: str = "(coll.) wife") -> dict:
+    """老婆 as exported: one CC-CEDICT entry under both readings."""
+    def entry(pinyin: str, meaning: str) -> dict:
+        return {"pinyin": pinyin, "traditional": "老婆", "is_surname": False, "definitions": [meaning]}
+
+    return {"老婆": {"default_reading": "lao3 po5", "readings": [entry("lao3 po5", "(coll.) wife"), entry("lao3 po2", second_meaning)]}}
+
+
+def test_a_correction_joins_two_ways_to_say_one_meaning() -> None:
+    assert correction_problems(correction("老婆", "lao3 po2", "lao3 po5"), laopo(), {}, []) == []
+
+
+@pytest.mark.parametrize(
+    ("word", "old", "new", "exported", "reason"),
+    [
+        ("行", "hang2", "xing2", BY_WORD, "two readings with different meanings"),  # a row, and OK
+        ("不是", "bu4 shi5", "bu4 shi4", BY_WORD, "two readings with different meanings"),  # a fault, and is not
+        ("老婆", "lao3 po2", "lao3 po5", laopo("old woman"), "two readings with different meanings"),
+        ("老婆", "lao3 po5", "lao3 po2", laopo(), "taught as lao3 po5"),  # the wrong way round
+        ("为", "wei2", "wei4", {"为": {"default_reading": "wei4", "readings": []}}, "another reading of the character"),
+        ("门", "men5", "men2", BY_WORD, "not exported"),
+    ],
+)
+def test_a_correction_never_joins_two_real_readings(word: str, old: str, new: str, exported: dict, reason: str) -> None:
+    problems = correction_problems(correction(word, old, new), exported, BY_CHARACTER, [])
+    assert len(problems) == 1 and reason in problems[0]
+
+
+def test_a_correction_is_refused_while_a_markable_sense_uses_the_old_reading() -> None:
+    spoken = [{"word": "老婆", "pinyin": "lao3 po2"}]
+    assert "still lists" in correction_problems(correction("老婆", "lao3 po2", "lao3 po5"), laopo(), {}, spoken)[0]
+
+
+def test_build_stops_at_an_unsafe_correction() -> None:
+    problems = build_mvp(WORDS, CHARACTERS, FIXTURE_MEANINGS, Settings(), corrections=correction("行", "hang2", "xing2"))[-1]
+    assert any("different meanings" in problem for problem in problems)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "老婆\tlao3 po2\tlao3 po5\t",  # no source
+        "老婆\tlǎo pó\tlao3 po5\tx",  # tone marks
+        "老婆\tlao3 po5\tlao3 po5\tx",  # no change
+        "老婆\tlao3 po2\tlao3 po5\tx\n老婆\tlao3 po2\tlao3 po4\tx",  # one old reading, two new ones
+    ],
+)
+def test_parse_corrected_readings_rejects_malformed_rows(rows: str) -> None:
+    with pytest.raises(ValueError):
+        parse_corrected_readings("\t".join(CORRECTED_HEADER) + "\n" + rows + "\n")
+
+
+def test_the_readings_taught_before_release_are_listed() -> None:
+    # What the app taught until 0e034f5: removing a row would restart these words for anyone who practiced them.
+    listed = {(row["word"], row["old"]) for row in parse_corrected_readings(CORRECTED_READINGS_PATH.read_text("utf-8"))}
+    assert {("老婆", "lao3 po2"), ("打算", "da3 suan4"), ("队伍", "dui4 wu3")} <= listed

@@ -1,24 +1,26 @@
-"""Install private pronunciation clips beside the app's data.
+"""Check pronunciation clips and put them beside the app's data.
 
-A clips folder holds manifest.json and the mp3 files it names, one folder per
-voice. The manifest is checked against the lesson words, then it and those
-files alone are copied to data/build/mvp/audio. Nothing is generated here, and
-the app does not depend on how the clips were made.
+pipeline/clips.py builds the clips and calls install. A clips folder holds
+manifest.json and clips/<hash of the file>.mp3. The manifest is checked against
+the lesson words, then it and the files it names, alone, are copied to
+data/build/mvp/audio.
 
 A check cannot hear a clip: it proves that each file belongs to a word and
 reading the app teaches, not that the voice says it correctly.
 
-Run: python -m pipeline.audio --clips FOLDER [--output DIR] [--words FILE]
+Run alone, for a folder built elsewhere:
+python -m pipeline.audio --clips FOLDER [--output DIR] [--words FILE]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 import tempfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from pipeline.build import sha256
@@ -40,38 +42,35 @@ def check_manifest(manifest: Any, known: set[tuple[str, str]], folder: Path) -> 
     """A parsed manifest, the lesson readings and the clips folder in;
     (the files to copy, one message per problem) out. Reads the named files."""
     try:
-        if manifest["version"] != 1:
-            return [], [f"manifest version {manifest['version']!r} is not 1"]
-        voices = [voice["id"] for voice in manifest["voices"]]
-        clips = [(clip["word"], clip["pinyin"], dict(clip["files"])) for clip in manifest["clips"]]
-    except (KeyError, TypeError, ValueError):
-        return [], ["manifest.json does not have the version 1 shape"]
-    files: list[str] = []
+        if manifest["version"] != 2:
+            return [], [f"manifest version {manifest['version']!r} is not 2"]
+        clips = [(*key.split(" ", 1), name) for part in ("recorded", "joined") for key, name in manifest[part].items()]
+        clips = [(word, pinyin, str(name)) for word, pinyin, name in clips]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return [], ["manifest.json does not have the version 2 shape"]
+    files: set[str] = set()
     problems: list[str] = []
     seen: set[tuple[str, str]] = set()
     root = folder.resolve()
-    for word, pinyin, named in clips:
+    for word, pinyin, name in clips:
         label = f"{word} {pinyin}"
+        path = root / "clips" / f"{name}.mp3"
         if (word, pinyin) not in known:
             problems.append(f"{label}: the lesson words have no such word with this reading")
         if (word, pinyin) in seen:
             problems.append(f"{label}: listed twice")
         seen.add((word, pinyin))
-        for voice, name in named.items():
-            path = PurePosixPath(name)
-            if voice not in voices:
-                problems.append(f"{label}: unknown voice {voice}")
-            elif path.is_absolute() or ".." in path.parts or "\\" in name or path.suffix != ".mp3":
-                problems.append(f"{label}: {name} is not an mp3 path inside the folder")
-            elif not (root / path).resolve().is_relative_to(root):
-                problems.append(f"{label}: {name} leads outside the folder")
-            elif not (root / path).is_file():
-                problems.append(f"{label}: {name} is missing")
-            elif len(path.stem) < 16 or not sha256((root / path).read_bytes()).startswith(path.stem):
-                problems.append(f"{label}: {name} does not match the content hash in its name")
-            else:
-                files.append(name)
-    return files, problems
+        if not re.fullmatch(r"[0-9a-f]{12}", name):
+            problems.append(f"{label}: {name} is not a file name of 12 hexadecimal digits")
+        elif not path.resolve().is_relative_to(root):
+            problems.append(f"{label}: {name} leads outside the folder")
+        elif not path.is_file():
+            problems.append(f"{label}: {name} is missing")
+        elif not sha256(path.read_bytes()).startswith(name):
+            problems.append(f"{label}: {name} does not match the content hash in its name")
+        else:
+            files.add(f"clips/{name}.mp3")
+    return sorted(files), problems
 
 
 def install(clips: Path, output: Path, words: Path) -> list[str]:
@@ -108,7 +107,7 @@ def install(clips: Path, output: Path, words: Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     """Command-line arguments in; exit code out (1: nothing was changed)."""
-    parser = argparse.ArgumentParser(description="Install private pronunciation clips beside the app's data.")
+    parser = argparse.ArgumentParser(description="Put pronunciation clips beside the app's data.")
     parser.add_argument("--clips", type=Path, required=True, help="folder with manifest.json and the clips")
     parser.add_argument("--output", type=Path, default=MVP_DIR / "audio", help="folder to write (default data/build/mvp/audio)")
     parser.add_argument("--words", type=Path, help="lesson_words.json (default: beside the output folder)")

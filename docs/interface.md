@@ -53,7 +53,8 @@ and “From remembering to understanding”. The whole lockup links Home.
 A single compact footer sits in the last grid row. It reaches the bottom
 of the viewport on short pages and follows both content and artwork on
 longer pages. Its lockup places 回忆 → 会意 beside the wordmark, with the
-tagline underneath. About, Sources and Settings are the only other links.
+tagline underneath. About, Sources and Settings are the only other links, with Send feedback
+beside them in builds that have a receiver.
 On phones the links centre below the lockup. Brand links change colour
 on hover and retain a visible keyboard focus ring. Either lockup pauses
 active practice in the same way as Home in the menu.
@@ -86,8 +87,10 @@ choice requires suppressing the phrase. Keep the English text in place.
 | Skipped words (`#/skipped`) | One row per word and reading. When spellings repeat, the row and Restore label include pinyin. An obsolete reading without a dictionary match uses its stored tone numbers. The last row of Progress always links here, even at zero. The empty list explains how to skip a word. A word's dictionary page has Skip this word or Restore. |
 | Import (`#/import`) | Choose a file, then a preview of its answers, dates, lessons and words, how many are new and how many exist only here. Replacing asks again, says what is deleted and offers a backup. |
 | Progress problems | One page in place of Home, for progress that does not answer (Try again), is damaged (download), or exists in two copies (choose, after seeing what is deleted). Practice is not offered on it. |
-| About | Audience, philosophy, method, local progress, keyboard reference and a link to Sources. |
-| Sources (`#/sources`) | Visible editorial sections with prominent questions, warm source links, descriptions and muted attribution. Preserve original links, usage, notices and unresolved distribution questions. Keep these aligned with the export LICENSE and provenance records. |
+| About | Audience, philosophy, method, local progress, keyboard reference and a link to Sources. The last line gives the app's version and whether it opens [without a connection](offline.md) on this device. |
+| Send feedback | A dialog over the current page, opened from the footer, the session header or a dictionary entry: what is wrong, an optional comment and a list of all that will be sent. Present only in builds with a receiver. See [Send feedback](feedback.md). |
+| New version | A bar above the page with **Update**, never while a session is open. See [Opening without a connection](offline.md). |
+| Sources (`#/sources`) | Visible editorial sections with prominent questions, warm source links, descriptions and muted attribution. Preserve original links, usage, notices, the GPLv3 statement for the combined data and the open g2pW question. Keep these aligned with the export LICENSE and provenance records. |
 | Settings | Language, pinyin above or below, appearance, keyboard controls and single-key shortcuts, with each affected key and its action listed. |
 
 Quick Check counts questions before the cursor in the current sample. Back
@@ -113,6 +116,8 @@ The session header sits in the same column as the card.
 - **Keyboard** on the right opens [keyboard help](#keyboard-and-focus).
   The button appears with keyboard hints. The H keycap also requires
   single-key shortcuts to be enabled.
+- **Send feedback**, a flag beside it, reports a problem without showing
+  or using up the open question.
 - **Progress** shows completed and planned activities of the current kind.
   Learning uses persimmon for curriculum lessons, unlocked words and immediate
   reinforcement. Review uses steel blue for scheduled retrieval. Each count
@@ -147,7 +152,11 @@ control still receives normal Space and Enter activation.
 
 The active card lives at `#/practice`. Following Home pauses it.
 Other pages offer a return link with the whole session’s count.
-Completing the queue opens the summary on Home.
+Completing the queue opens the summary on Home. Its first-try figure counts
+only new words asked without help. For 600 ms after a session ends or a button on
+Home or the resume bar opens a card, mouse and touch presses do nothing: the
+second tap of a double tap would otherwise use what appears there. After a key
+press there is no pause.
 
 React Activity keeps the card, selected option, checkbox and open
 dictionary mounted while disconnecting effects, including shortcuts and
@@ -218,6 +227,11 @@ uses the same progress figure as the home page's "Lessons done", so it
 follows the saved log: placing words or completing a lesson changes it;
 visits and reloads do not. The placement offer appears under the same
 condition. The tagline "From remembering to understanding" is unchanged.
+
+Below the headline, a visitor with nothing saved reads “Learn to read the
+Chinese you already understand.” (学会读你已经听得懂的中文。), the one line that
+says what the app is for. The first saved answer or mark ends it. Whether it
+shows is fixed while Home is open, so the page does not jump.
 
 ### Home progress
 
@@ -343,10 +357,7 @@ Review only: **Read known words · 8**, with the number the session will ask
 (key R). It is outlined, not filled. When it cannot be used it stays in place,
 and a line below says why: when the words are ready, that none needs reading
 now (with a link to mark more), or that another session is paused. While its
-own session is paused it reads **Resume known words**. A mouse or touch press
-on it, to start or resume, makes the app ignore further presses for 600 ms, so
-the second tap of a double tap cannot reveal or grade the card that appears
-there; the keyboard is not delayed. Under the Progress row,
+own session is paused it reads **Resume known words**. Under the Progress row,
 a sentence says [how many of the marked words can be read](learning-design.md#words-you-can-read).
 
 The list has the words marked “I use it”, then those marked “I understand it”,
@@ -394,20 +405,22 @@ A Play button sits under the word on an answered lesson or reading card and on
 a dictionary entry, beside another reading of that entry, and at the end of a
 row in the list of marked words. It is a labelled button with the app's sound
 icon, at least 44 px, and P on cards and entries. It exists only when there is
-a clip for that exact word, reading and voice; see
+a clip for that exact word and reading; see
 [Hearing a word](learning-design.md#hearing-a-word).
 
 - One clip plays at a time. Another Play, the next card or leaving the page
   stops it, including a clip still loading.
 - The second tap of a double tap that brought the button on screen does nothing
   (600 ms).
-- A failure shows “Audio is unavailable.” in a fixed message for four seconds,
-  so no button moves.
+- A clip made of joined syllables says “Syllables recorded one by one, not
+  natural speech.” under the button. In a list row, which has no room, it says
+  so in the fixed message while it plays.
+- A fixed message, which moves no button, says “Loading the audio.” when a clip
+  takes longer than 0.4 seconds, and “Audio is unavailable.” for four seconds
+  when it fails.
 - Whether a button exists is fixed when its place appears. A clip list arriving
-  later adds nothing under a finger.
-
-Settings offers **Voice** (Female or Male) when clips exist. It is kept on this
-device (`huiyi.voice`).
+  later adds nothing under a finger. Home therefore loads without waiting for
+  the list, and a page opened by its address waits up to 2 seconds for it.
 
 ### Dictionary entries
 
@@ -756,6 +769,7 @@ and exercise the real lesson data.
 |---|---|
 | `npm test` and `npm run ui-pinyin` | Templates, alternatives for single-character collisions, dictionary readings, preferences, shortcut matching and learning logic |
 | `npm run e2e` | Chromium learning flows, moving, skipping and importing progress, several tabs, placement, replay, focus, rapid keys and aliases, opt-out, composition events, menu and help, resume state, search history, credits, theme assets and responsive layout |
+| `offline.spec.ts`, in both browser suites | Opening without a connection, new versions, broken updates, full storage, played clips and the switch-off build, on its own server with real 404s |
 | `npm run e2e:webkit` | iPhone 13 emulation and the design suite in desktop WebKit |
 | `npm run e2e:store` | The IndexedDB progress storage, moving progress to it and back, and imports, in desktop Chromium and WebKit. Needs no lesson data. |
 | `npm run phones -- FILE` | Opening and answering on emulated phones with a slowed processor and a long history |

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { countWork } from './countWork.ts'
 import { random, shuffle } from './choices.ts'
 import { reconcile } from './curriculum.ts'
 import { legacyEvents, recordEvents, RULES_VERSION, type ProgressEvent, type UnrecordedEvent } from './events.ts'
@@ -396,6 +397,11 @@ describe('overlapping work: cases found in the Step 3A review', () => {
       expect(dueDay(stateOf(events), '不')).toBe(15)
     })
 
+    it('a repeat whose answer had just been seen is no miss, as for a review', () => {
+      const looked = on('laptop', 1, days(11), { ...lesson(7, 'not_yet'), primed: true } as UnrecordedEvent)
+      expect(readCard(stateOf([...taught, looked]), '不')).toEqual(readCard(stateOf(taught), '不'))
+    })
+
     it('a failure before the other device\'s lesson does not undo progress made since', () => {
       const failed = [on('laptop', 1, -days(1), lesson(7, 'not_yet')), on('laptop', 2, -days(1), read('不', 'got'))] // due day 0
       const card = readCard(stateOf([...taught, ...failed]), '不')!
@@ -782,13 +788,15 @@ describe('what each event came after', () => {
       }
     })
 
-    it('takes time in proportion to the number of events', () => {
+    it('takes work in proportion to the number of events', () => {
+      // Shared events 1 to 6n, then 5n more in each copy.
       const run = (from: number, count: number, offset: number) => Array.from({ length: count }, (_, index) => on('A', from + index, from + index + offset, read('他', 'got')))
-      const copyOf = (label: string, offset: number) => run(6001, 5000, offset).map((event) => ({ ...event, id: `${label}-${event.sequence}` }))
-      const events = [...run(1, 6000, 0), ...copyOf('x', 0), ...copyOf('y', 0.5)]
-      const begun = performance.now()
-      expect(replayOrder(events)).toHaveLength(16000)
-      expect(performance.now() - begun).toBeLessThan(1000)
+      const work = (n: number) => {
+        const copyOf = (label: string, offset: number) => run(6 * n + 1, 5 * n, offset).map((event) => ({ ...event, id: `${label}-${event.sequence}` }))
+        const events = [...run(1, 6 * n, 0), ...copyOf('x', 0), ...copyOf('y', 0.5)]
+        return countWork(() => replayOrder(events))
+      }
+      expect(work(1000) / work(100)).toBeLessThan(15) // 100 if each event walked back along its history
     })
   })
 

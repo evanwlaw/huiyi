@@ -1,5 +1,7 @@
 # HUIYI pilot
 
+> **Not planned.** The owner decided on 2026-12-30 to release without a pilot. This guide is kept in case one is run later. Hosting, licenses and release checks are in the [roadmap](roadmap.md#wave-7-plan).
+
 A small pilot: a few heritage Mandarin speakers use HUIYI for two weeks,
 then report how it went. The goal is to find what gets in their way and
 whether the daily routine is sustainable. A handful of learners cannot

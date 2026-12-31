@@ -131,6 +131,8 @@ function holds(shown: string, word: LessonWord): boolean {
  */
 export function isExposed(word: LessonWord, exposure: Exposure): boolean {
   if (exposure.words.has(wordKey(word.simplified, word.pinyin))) return true
+  // Seen just before an update corrected its reading.
+  if (word.former_readings?.some((old) => exposure.words.has(wordKey(word.simplified, old)))) return true
   if (Array.from(word.simplified).length === 1 && wordReadingKeys(word).some((key) => exposure.readings.has(key))) return true
   return Array.from(exposure.words).some((shown) => holds(shown, word))
 }

@@ -32,6 +32,7 @@ export type LearnerEvent =
       pinyin: string
       readings: string[] // the character readings it introduces: ["一|yi1", "个|ge4"]
       recognition: Recognition
+      primed?: boolean // not_yet only: the pronunciation had been shown just before, so this is no miss. Absent before it was recorded
       check_in_days?: number // placed lessons: when the quick check is due, so they don't all fall on one day
     }
   | {
@@ -145,6 +146,15 @@ function quickCheck(event: LessonEvent, scheduler: Scheduler): CardState {
   return event.recognition === 'placed' && event.check_in_days !== undefined ? { ...card, due: time + event.check_in_days * DAY_MS } : card
 }
 
+/**
+ * A lesson in; whether it shows the learner could not read its word. Not so
+ * if they had just seen its pinyin: like a review looked up first, that says
+ * nothing either way.
+ */
+export function isLessonMiss(event: LessonEvent): boolean {
+  return event.recognition === 'read_wrong' || (event.recognition === 'not_yet' && !event.primed)
+}
+
 /** A state and a lesson in; the readings it teaches that are not yet introduced are, each with its choose card. */
 export function introduceReadings(state: LearnerState, event: LessonEvent | IntroductionEvent, scheduler: Scheduler = LADDER): void {
   for (const reading of event.readings) {
@@ -167,6 +177,8 @@ export function countLesson(state: LearnerState, event: (LessonEvent | Introduct
  * next day, and the anchor word gets a read card. Read correctly before
  * seeing the answer: the read card starts with a quick check in 3 days.
  * Otherwise it is being learned and comes back later in the session.
+ * A word read before its lesson, by ear, has a read card already: the lesson
+ * leaves it alone, or counts as a missed review if the word was not read.
  * Vocabulary "new": a meaning card due the next day. Review: the card is
  * scheduled; a first attempt at an unlocked word creates its card and is
  * kept as evidence, and if it was right the card starts with a quick check
@@ -186,9 +198,9 @@ export function applyEvent(state: LearnerState, event: LearnerEvent & { localDat
     state.lessons.set(event.lesson, event.recognition)
     introduceReadings(state, event, scheduler)
     const key = cardKey('read', event.word, event.pinyin)
-    if (!state.cards.has(key)) {
-      state.cards.set(key, event.recognition === 'read_correct' || placed ? quickCheck(event, scheduler) : scheduler.learning(time))
-    }
+    const card = state.cards.get(key)
+    if (!card) state.cards.set(key, event.recognition === 'read_correct' || placed ? quickCheck(event, scheduler) : scheduler.learning(time))
+    else if (isLessonMiss(event)) state.cards.set(key, scheduler.next(card, 'missed', time))
     if (!placed) countLesson(state, event)
   } else if (event.kind === 'introduction') {
     if (event.readings.every((reading) => state.introduced.has(reading))) return state // taught elsewhere meanwhile

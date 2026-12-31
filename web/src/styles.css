@@ -658,6 +658,18 @@ html[data-pinyin] .philosophy-zh {
 .footer-links a:hover {
   text-decoration: underline;
 }
+.feedback-dialog .button[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+.feedback-link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+@media (hover: hover) {
+  .feedback-link:hover { text-decoration: underline; }
+}
 @media (max-width: 519px) {
   .site-footer {
     flex-direction: column;
@@ -967,6 +979,14 @@ button.link {
   min-width: 0;
   padding: 16px 20px 20px;
 }
+.welcome-purpose {
+  font-size: 17px;
+  font-weight: 550;
+  line-height: 1.4;
+  margin: 0 0 var(--space-2);
+  max-width: 32ch;
+  text-wrap: balance;
+}
 .welcome-guide {
   line-height: 1.45;
   margin: 0 0 var(--space-3);
@@ -1150,6 +1170,14 @@ button.link {
   grid-area: help;
   margin: 0 -8px 0 0;
 }
+.session-tools {
+  grid-area: help;
+  display: flex;
+  align-items: center;
+}
+.session-tools .quiet-button { margin: 0; }
+.session-tools .quiet-button:last-child { margin-right: -8px; }
+.feedback-icon { justify-content: center; min-width: 44px; }
 .session-progress {
   grid-area: progress;
   display: flex;
@@ -1157,6 +1185,19 @@ button.link {
   gap: var(--space-3);
   margin-top: var(--space-1);
 }
+.update-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 740px;
+  margin: 0 auto var(--space-3);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.update-bar .button { flex: none; min-height: 44px; }
 /* Over other pages while a session is open: the way back to it. */
 .resume-bar {
   display: flex;
@@ -1236,6 +1277,65 @@ button.link {
   justify-content: center;
   padding-inline: 3px;
   font-size: .875rem;
+}
+.feedback-dialog h2:focus { outline: none; }
+.feedback-dialog fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 178px), 1fr));
+  gap: 0 12px;
+}
+.feedback-dialog legend {
+  padding: 0 0 4px;
+  font-weight: 550;
+}
+.feedback-kind {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.feedback-kind input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-strong);
+}
+.feedback-comment {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.feedback-comment textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1rem; /* smaller, and an iPhone zooms in */
+  resize: vertical;
+}
+.feedback-sends {
+  margin: 0 0 16px;
+  font-size: .9375rem;
+}
+.feedback-sends > div {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding: 6px 0;
+}
+.feedback-sends dt { color: var(--text-secondary); }
+.feedback-sends dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .key-diagram {
   display: grid;
@@ -2771,12 +2871,15 @@ html[data-pinyin] .navigation nav a {
   font-size: 14px;
   color: var(--text-muted);
 }
-.play { display: flex; justify-content: center; }
+.play { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+/* Closer to the word, so that an entry's characters still fit the first phone screen. */
+.word-page > .play { margin-top: calc(-1 * var(--space-2)); }
+.play-note { font-size: 13px; color: var(--text-muted); text-align: center; }
 .play-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 44px; min-height: 44px; }
 .play-button[data-playing] { border-color: var(--accent-strong); }
 .results li.with-control { display: flex; align-items: center; gap: var(--space-2); }
 .results li.with-control > a { flex: 1; min-width: 0; }
-/* Fixed, so that a failure moves no button. */
+/* Fixed, so that a message moves no button. */
 .audio-toast {
   position: fixed;
   z-index: 20;

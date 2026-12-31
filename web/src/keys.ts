@@ -112,6 +112,11 @@ export function acceptSpace(deliberate = false) {
   return accept
 }
 
+/** For a button's onKeyDown. Held down, a key acts once: not on the dialog it opened, nor again and again. */
+export const onHeldKey = (event: { repeat: boolean; key: string; target: EventTarget; preventDefault(): void }) => {
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ') && (event.target as Element).closest('button')) event.preventDefault()
+}
+
 /**
  * Runs the action when the shortcut is pressed, while the calling component
  * is shown. `toggle`: the action switches something on and off, so a quick

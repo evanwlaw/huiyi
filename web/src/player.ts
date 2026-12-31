@@ -3,7 +3,7 @@
 
 export interface Listener {
   onStart(): void // sound has started
-  onStop(): void // it has ended or been stopped, after starting
+  onStop(): void // it has ended or been stopped, also before it started
   onFail(): void // it could not be played
 }
 
@@ -20,7 +20,7 @@ export function stopClip(owner?: object) {
     element.removeAttribute('src')
     element.load() // drops a download that is still under way, with its queued events
   }
-  if (playing.isStarted) playing.listener.onStop()
+  playing.listener.onStop()
 }
 
 function fail(playing: NonNullable<typeof current>) {

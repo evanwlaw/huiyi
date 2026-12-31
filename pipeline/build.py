@@ -140,10 +140,9 @@ FIELD_SOURCES: dict[str, dict[str, list[str]]] = {
 }
 LICENSE_NOTE = (
     "LICENSE in this folder gives each source's license, credit and changes. "
-    "The files are split so Make Me a Hanzi data (hanzi_components.json, LGPL-3.0-or-later) "
-    "stays identifiable; that split does not by itself establish compliance. "
-    "Unresolved before public release: whether CC BY-SA 4.0 covers the combined database, "
-    "and the terms of g2pW's training data (see LICENSE, section 7)."
+    "The combined data is shared under GPL-3.0. Make Me a Hanzi's own fields stay "
+    "identifiable in hanzi_components.json. "
+    "Unresolved: the terms of g2pW's training data (see LICENSE, section 7)."
 )
 
 

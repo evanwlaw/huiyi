@@ -3,6 +3,7 @@
 // date or order, and nothing before the answer.
 import { readFileSync } from 'node:fs'
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
 import { savedEvents } from './saved.ts'
 
@@ -52,7 +53,7 @@ async function report(page: Page, word: string, value: Report, label?: string) {
   await expect(sense.locator('summary')).toContainText('Saved · ' + LABEL[value])
 }
 const home = (page: Page) => go(page, '#/')
-const practise = async (page: Page) => { await home(page); await page.locator('.cta').click() }
+const practise = async (page: Page) => { await home(page); await pressAndSettle(page.locator('.cta')) }
 const help = (page: Page) => page.getByTestId('practice-help')
 const button = (page: Page, name: string) => page.locator('.session .choice').filter({ hasText: name })
 const card = (page: Page) => page.locator('article.card:visible')
@@ -156,7 +157,7 @@ test('a Not yet left before it was saved does not help after a later Show answer
   await practise(page)
   await button(page, 'Not yet').click()
   await expect(help(page)).toContainText(SOUND)
-  await page.getByRole('button', { name: 'End session', exact: true }).click()
+  await pressAndSettle(page.getByRole('button', { name: 'End session', exact: true }))
   expect((await events(page)).filter(event => event.kind === 'lesson')).toEqual([])
   await practise(page)
   await button(page, 'Show answer').click() // recently seen, so this saves "not_yet" too
@@ -188,7 +189,7 @@ test('a wrong unaided lesson and a reload keep the help; a reloaded not yet is o
   await expect.poll(async () => (await events(page)).some(event => event.kind === 'lesson' && event.recognition === 'read_wrong')).toBe(true)
   await home(page)
   await page.reload()
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   const seen: Record<string, number> = {}
   for (let count = 0; count < 2; count++) {
     const word = (await wordOn(page))!
@@ -244,7 +245,7 @@ test('a paused card keeps its help; undo leaves the retry ordinary', async ({ co
   await sense.locator('summary').click()
   await sense.getByRole('button', { name: 'Undo last change' }).click()
   await expect(sense).toContainText('Last change undone')
-  await page.getByTestId('resume-session').click()
+  await pressAndSettle(page.getByTestId('resume-session'))
   await expect(help(page)).toContainText(SOUND)
   await button(page, 'Continue').click()
   await button(page, 'Show answer').click()
@@ -349,7 +350,7 @@ for (const width of [320, 1440]) {
         { 'huiyi.language': language, 'huiyi.pinyin-position': position, 'huiyi.appearance': theme })
       await home(page)
       await page.reload()
-      await page.locator('.cta').click()
+      await pressAndSettle(page.locator('.cta'))
       await expect(page.getByTestId('lesson-card')).toBeVisible()
       await page.keyboard.press('ArrowLeft')
       await page.keyboard.press('Space') // Not yet

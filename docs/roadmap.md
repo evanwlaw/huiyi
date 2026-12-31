@@ -2,7 +2,7 @@
 
 HUIYI helps heritage speakers read words they already understand by ear. The browser app stores progress locally. The [MVP record](#mvp-record) preserves Phases 0–7 and their open targets.
 
-**Now — Wave 6, read the words you can already say.** A learner marks a word known by ear, practices reading it, and sees how many marked words they can now read. It covers Steps 9 and 10 and about 100 markable words. It ships without audio, which moved to a later wave. Approved 2026-12-30, in progress. Steps 1–4 are complete, and Wave 5 added 39 markable words and the first version of [Step 8](#step-8-teach-characters-through-familiar-words). Nothing is publicly released.
+**Now — Wave 7, put HUIYI online.** Approved 2026-12-30, in progress. Its [plan](#wave-7-plan) publishes the app at `learn.projecthui.com`. Wave 6, “read the words you can already say”, merged on 2026-12-30 in [PR #26](https://github.com/evanwlaw/huiyi/pull/26): a learner marks a word known by ear, practices reading it, and sees how many marked words they can now read, for 100 everyday words. It has no audio. Steps 1–4 are complete. Nothing is publicly released.
 
 ## Product overview
 
@@ -20,12 +20,12 @@ HUIYI has working lessons, reviews, progress and a dictionary. What sets it apar
 | Wider dictionary, personal lists, slang, both scripts | Planned for 1.0, after the core | 11, 13–15 |
 | Optional accounts and sync | Last part of 1.0 | [Architecture](#architecture-decisions) |
 
-- **Waves.** Work is planned in waves, each with one outcome for the learner. Only Wave 6 is approved; the later ones are the recommended order.
+- **Waves.** Work is planned in waves, each with one outcome for the learner. Waves 1–6 are merged. Wave 7 is approved and in progress. Waves 8 and 9 are the recommended order and are not yet approved.
 
 | Wave | Outcome | Steps |
 |---|---|---|
-| 6, in progress | The main idea works from start to finish: mark a word, practice reading it, see progress | 8, 9, 10 |
-| 7 | HUIYI is online at `learn.projecthui.com` for anyone to use, without an account, with recorded words to listen to and a way to report problems: audio, [Send feedback](#send-feedback), known defects fixed, real phones, source licenses, hosting | 5, release checks |
+| 6, merged | The main idea works from start to finish: mark a word, practice reading it, see progress | 8, 9, 10 |
+| 7, in progress | HUIYI is online at `learn.projecthui.com` for anyone to use, without an account, with recorded words to listen to and a way to report problems: [plan](#wave-7-plan), audio, [Send feedback](#send-feedback), known defects fixed, real phones, source licenses, hosting | 5, release checks |
 | 8 | More to read: more words, personal lists, slang, both scripts, and a starting point based on listening as well as reading | 7, 11, 13–15 |
 | 9 | Optional accounts, sync and the 1.0 release | [Architecture](#architecture-decisions) |
 
@@ -42,6 +42,29 @@ Checked the whole roadmap against `main` at `ee0482b` on 2026-12-29, after [PR #
 - **Original audit checks at 7de8d2c** — 586 Python tests and 149 Vitest tests in 18 files passed. TypeScript passed with `--noEmit`. Checked all four MVP output hashes against `mvp_info.json`, queried the real app indexes and reran order, family, lookalike, placement and scheduler evaluations. A direct replay confirmed the 费 schedule and transfer outcomes below. The compatibility run used the current export on both sides. It cannot certify an upgrade. No export regeneration, production build, fresh browser matrix, physical device, listener or learner study in that audit.
 - [x] **Approved scope.** Prioritize the core heritage learning experience first. Keep the original step numbers. Steps 11–15 remain planned for 1.0, including wider lookup, personal collections, slang and improved traditional dictionary support.
 - **Superseded by the no-pilot decision:** pilot the two-learner test on a reviewed subset with safe placement, familiarity reports, differentiated practice, independent reviews and progress. The text-only part works with synthetic learners on two lessons ([Step 6](#step-6-adapt-practice-to-words-learners-understand-by-sound)); no real learner has tried it. A local text-only trial can assess reading but cannot validate listening. Extended Step 7 testing, comprehensive Step 16 coverage and Step 17 traditional-first practice may follow 1.0.
+
+## Wave 7 plan
+
+**Approved by the owner on 2026-12-30, in progress.** Anyone can open `learn.projecthui.com` on a phone or computer, learn without an account, hear words and report mistakes.
+
+1. **Licenses first.** Settled on 2026-12-30: see [license decisions](#license-decisions).
+2. **App work.** Build [Send feedback](#send-feedback), opening the app without a connection, and the fixes below.
+3. **Audio last.** Add recordings from the [chosen source](#step-5-evaluate-mandarin-voices-and-add-dictionary-audio) after the owner has listened to a sample. If audio is delayed, the launch goes ahead without it.
+4. **Launch.** Complete [hosting](#public-hosting) and the [release check](#release-check), then publish with the owner's explicit approval.
+
+**Built on the Wave 7 branch, not merged or published:** opening without a connection ([design](offline.md)), Send feedback ([design](feedback.md)), recorded audio, corrected pinyin that keeps progress, security headers and the license text. Two independent audits cover this work; the second is in progress. Hosting is not set up.
+
+[Defects](defect-log.md) to fix in this wave: DEF-065, DEF-079, DEF-082, DEF-085, DEF-090 and DEF-093. DEF-080 closes when the owner approves the recorded audio. DEF-064 waits until the accuracy report is used, DEF-077 until sync, and DEF-074 is accepted.
+
+**Known limit: Safari can delete progress.** Safari [removes what a site has saved](https://webkit.org/tracking-prevention/) after seven days of Safari use without a visit, which includes all HUIYI progress. The owner decided on 2026-12-30 not to add a Home Screen app, an iPhone tip or a backup reminder. Learners can still download their progress from Home. The lasting fix is saving progress on a server, planned with accounts in Wave 9. Until then, HUIYI must not say that progress is always safe on the device.
+
+### License decisions
+
+Decided by the owner on 2026-12-30, from the coordinator's reading of the licenses. This is not legal advice.
+
+- **Combined word data: GPLv3.** The generated files mix data under CC BY-SA 4.0 and LGPL-3.0-or-later. Creative Commons lists GPLv3 as [compatible with CC BY-SA 4.0](https://creativecommons.org/compatible-licenses/), and LGPL-3.0 data can also be shared under GPLv3. Every source keeps its credit and notice. Others can reuse the data under the same license.
+- **Audio** stays separate from the word data, under CC BY-SA 4.0 with credit to the speakers.
+- **Shanghai artwork** was made by the owner with their own ChatGPT account. OpenAI's terms assign such output to the user.
 
 ## Public hosting
 
@@ -76,6 +99,18 @@ Approved 2026-12-20. These choices set the platform for the rest of 1.0; the [pe
 - [x] **Backend.** A future TypeScript API replaces the planned FastAPI backend, so the app, the API and the replay rules share one language and one copy of the merge code. The `api/` FastAPI plan is superseded.
 - [ ] **Preferred candidates, reviewed when backend work begins.** Hono for the API, Better Auth for accounts, Cloudflare Workers for hosting and Neon PostgreSQL for accounts and synced events. None is adopted yet; each needs a cost, licensing, privacy and data-residency review at that point.
 - [x] **Not now.** No backend, authentication, cloud sync or hosting infrastructure is built during Step 3.
+
+### Security and privacy for accounts
+
+**Owner requirement, 2026-12-30. Not built; accounts stay in Wave 9.** Authentication, privacy and security are designed across the whole stack before any account code is written, and the owner reviews that design first.
+
+- [ ] **Threat model first.** List what is stored, who could want it, and how each part could be attacked or fail: browser, API, database, email, hosting, dependencies and the people with access.
+- [ ] **Authentication.** Use an established library, not custom login code. Prefer methods that store no password. Cover session expiry, sign-out everywhere, account recovery and repeated login attempts.
+- [ ] **Authorization.** Every request can reach only the signed-in learner's own data. Test this by trying to read and change another account's data.
+- [ ] **Privacy.** Collect the least possible, say plainly what is stored, why and for how long, and let a learner download or delete everything. Learning without an account stays possible.
+- [ ] **Data protection.** Encrypt in transit and at rest, keep secrets out of Git and the browser, limit who can reach the production database, and test restoring a backup.
+- [ ] **Operations.** Rate limits, logs without personal details, dependency updates, and a written plan for a breach.
+- [ ] **Independent security review** before accounts open to the public.
 
 ## Development order
 
@@ -465,12 +500,14 @@ Steps 6, 7 and 9 require reviewed clips before piloting their audio features.
 
 - [ ] **Production approval.** Choose the default voice and approve the pronunciation approach, correction process and hosting plan. Resolve licensing, attribution and distribution before shipping clips.
 
-**Owner decision, 2026-12-30.** Wave 6 ships without audio. A later wave uses recordings of real speakers from two collections instead of the Kokoro voices chosen earlier:
+**Owner decision, 2026-12-30.** Wave 6 ships without audio. Wave 7 adds recordings of real speakers from one collection, [audio-cmn](https://github.com/hugolpz/audio-cmn), instead of the Kokoro voices chosen earlier:
 
-- [audio-cmn](https://github.com/hugolpz/audio-cmn) for whole words. It has recordings for 78 of the 100 markable words. Its README states CC BY-SA 4.0, which requires credit and sharing changed clips under the same license.
-- The [AllSet Learning Pronunciation Wiki](https://resources.allsetlearning.com/chinese/pronunciation/) for single syllables. Dong Chinese credits it as CC BY-NC-SA 3.0. **NC means non-commercial use only**, so these clips may not be usable once the app has ads.
+- Yue Tan's recordings for whole words. They cover 78 of the 100 markable words.
+- Chen Wang's recordings for single syllables, about 1,700 in total.
 
-Before importing either one, confirm its license at the source, and decide what to play for the 22 words without a recording.
+Its README states CC BY-SA 4.0 for both. That requires credit and sharing changed clips under the same license. The original Shtooka collection's own notice has not been read. The AllSet Learning Pronunciation Wiki was considered and dropped: its footer forbids commercial use, so its clips would have to be removed if the app had ads. The owner listened to samples of both on 2026-12-30 and approved them. A word without a recording plays its joined syllables; if any syllable is missing, it has no play button.
+
+By spelling, the collection has whole-word recordings for 3,537 of the 4,792 lesson words, so playback covers lessons and the dictionary, not only the markable words. Words with several readings need a check that the recording matches the reading shown.
 
 Kokoro was dropped for single words because its tones were unreliable. On eight test words, the best of 99 measured voices matched the expected pitch shape on 12 of 16 syllables. The measurement is approximate and was not calibrated against listeners.
 

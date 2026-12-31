@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEvent, cardKey, emptyState, replay, wordKey } from './learner.ts'
+import { applyEvent, cardKey, emptyState, replay, wordKey, type LearnerEvent } from './learner.ts'
 import { DAY_MS, isMastered, MASTERED_STEP } from './scheduler.ts'
 import { lessonEvent, readEvent, START, vocabEvent } from './testing.ts'
 
@@ -21,6 +21,24 @@ describe('lessons', () => {
       const card = replay([lessonEvent(7, recognition)]).cards.get(cardKey('read', '不', 'bu4'))!
       expect(card).toMatchObject({ step: -1, due: START })
     }
+  })
+
+  // 不 read right by ear, asked again on day 3 and due on day 10, before its lesson.
+  const read = [readEvent('不', 'got', START, true), readEvent('不', 'got', START + 3 * DAY_MS)]
+  const card = (...events: LearnerEvent[]) => replay([...read, ...events]).cards.get(cardKey('read', '不', 'bu4'))!
+  const DAY_5 = START + 5 * DAY_MS
+
+  it('move an existing reading card as a missed review does, if the word could not be read', () => {
+    const missed = card(readEvent('不', 'missed', DAY_5))
+    expect(missed).toMatchObject({ step: -1, due: DAY_5, lapses: 1 })
+    expect(card(lessonEvent(7, 'not_yet', DAY_5))).toEqual(missed)
+    expect(card(lessonEvent(7, 'read_wrong', DAY_5))).toEqual(missed)
+  })
+
+  it('leave an existing reading card alone if the word was read, placed, or its answer was seen just before', () => {
+    expect(card(lessonEvent(7, 'read_correct', DAY_5))).toEqual(card())
+    expect(card(lessonEvent(7, 'placed', DAY_5))).toEqual(card())
+    expect(card({ ...lessonEvent(7, 'not_yet', DAY_5), primed: true } as LearnerEvent)).toEqual(card())
   })
 
   it('introduce two readings at once when the anchor word needs them (一个)', () => {

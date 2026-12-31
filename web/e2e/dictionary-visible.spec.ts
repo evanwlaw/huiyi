@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 import { clearCues, cueKeys, KEY, savedEvents } from './saved.ts'
 
 // Everything the dictionary says about a word is on its entry without a tap
@@ -109,12 +110,12 @@ for (const looked of ['before', 'after']) {
   test(`a definition read ${looked} the reveal ${looked === 'before' ? 'assists' : 'does not change'} a review of 个`, async ({ page }) => {
     const ge = taught(12, '个', 'ge4', ['个|ge4'])
     await open(page, '', { [KEY]: JSON.stringify([ge]) })
-    await page.locator('.review-action').click()
+    await pressAndSettle(page.locator('.review-action'))
     await expect(page.locator('.read-card .word-ruby')).toHaveAttribute('data-word', '个')
     if (looked === 'after') await page.locator('.choice.primary').click()
     await go(page, '#/word/银行') // Measure word: 个 gè
     await expect(entry(page)).toContainText('gè')
-    await page.getByTestId('resume-session').click()
+    await pressAndSettle(page.getByTestId('resume-session'))
     if (looked === 'before') await page.locator('.choice.primary').click()
     await page.locator('.good').click()
     const review = async () => (await savedEvents(page)).find((event) => event.kind === 'review')
@@ -137,7 +138,7 @@ test('a review whose answer was only in a definition stays due until the window 
 
 test('a paused 行 question leaks no reading before its entry is opened', async ({ page }) => {
   await open(page, '', { [KEY]: JSON.stringify([xing]), 'huiyi.language': 'zh-pinyin' })
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(page.locator('.read-card .word-ruby')).toHaveAttribute('data-word', '行')
   for (const hash of ['#/search', '#/word/行国', '#/about']) {
     await go(page, hash)

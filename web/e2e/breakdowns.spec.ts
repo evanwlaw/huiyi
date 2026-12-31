@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 import { loadData } from '../scripts/data.ts'
 import { cueKeys, cueRecord, KEY, savedEvents } from './saved.ts'
 
@@ -102,14 +103,14 @@ for (const before of [true, false]) {
     await page.clock.setFixedTime(start)
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [KEY, JSON.stringify([{ ...lessons[0], recognition: 'read_correct' }])])
     await page.goto('/')
-    await page.getByRole('button', { name: /Review only/ }).click()
+    await pressAndSettle(page.getByRole('button', { name: /Review only/ }))
     await expect(page.locator('.read-card .word-ruby')).toHaveAttribute('data-word', '的')
     if (!before) await page.locator('.choice.primary').click()
     await page.evaluate(() => { location.hash = '#/progress/readingsIntroduced' })
     await expect(page.locator('.breakdown a')).toContainText('de')
     await expect.poll(async () => (await cueKeys(page)).join('\n')).toContain('的|de5')
     await page.clock.setFixedTime(start + 31 * 60_000)
-    await page.getByTestId('resume-session').click()
+    await pressAndSettle(page.getByTestId('resume-session'))
     if (before) await page.locator('.choice.primary').click()
     await page.locator('.good').click()
     await expect.poll(async () => (await savedEvents(page)).length).toBeGreaterThan(1)

@@ -132,6 +132,13 @@ describe('afterAnswer', () => {
     expect(session.wordsLeft).toBe(7)
   })
 
+  it('repeats an anchor read right by ear before its lesson, if the lesson was not', () => {
+    const state = replay([...firstLessons(6, 'read_correct'), readEvent('不', 'got', START, true)])
+    const session = startSession(state, DATA, START)
+    applyEvent(state, lessonEvent(7, 'not_yet'))
+    expect(afterAnswer(session, state, DATA, session.queue[0], 'lesson').queue).toContainEqual({ type: 'read', word: '不', first: false, reinforcement: true })
+  })
+
   it('does not repeat an anchor the learner read correctly before seeing the answer', () => {
     const state = replay(firstLessons(6, 'read_correct'))
     let session = startSession(state, DATA, START)

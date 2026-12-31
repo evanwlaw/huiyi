@@ -2,6 +2,7 @@
 // goes away and on `pagehide`: the 30 minutes run from the last look
 // (docs/learning-design.md, "Independent reading checks").
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { lessonWords, pressAndSettle } from './heard.ts'
 import { cueRecord, KEY, savedEvents } from './saved.ts'
 
 const DAY = 864e5
@@ -36,7 +37,7 @@ async function start(context: BrowserContext, page: Page, seed: object[], lesson
 
 const go = (page: Page, hash: string) => page.evaluate(hash => { location.hash = hash }, hash)
 const show = (page: Page) => page.getByRole('button', { name: 'Show answer', exact: true }).click()
-const review = (page: Page) => page.locator('.review-action').click()
+const review = (page: Page) => pressAndSettle(page.locator('.review-action'))
 const later = (page: Page) => page.clock.setFixedTime(LATER)
 /** Leaves what is on screen, then starts the app afresh. A reload runs no cleanup, only `pagehide`. */
 async function leave(page: Page, how: 'by link' | 'by reload') {
@@ -68,8 +69,7 @@ async function quickCheck(page: Page) {
   await expect(page.getByTestId('placement-check')).toBeVisible()
   return (await flow.locator('.hanzi-large').textContent())!
 }
-const displayOf = (page: Page, word: string) => page.evaluate(async word =>
-  (await (await fetch('/lesson_words.json')).json()).find((each: { simplified: string }) => each.simplified === word).display as string, word)
+const displayOf = (word: string) => lessonWords().find(each => each.simplified === word)!.display
 async function pick(page: Page, display: string) {
   await page.getByTestId('placement').locator('.choice').filter({ has: page.getByText(display, { exact: true }) }).click()
 }
@@ -91,7 +91,7 @@ for (const how of ['by link', 'by reload'] as const) {
 
   test(`sound clue on 请, left ${how}, holds 情`, async ({ context, page }) => {
     await start(context, page, [read('情', 'qing2')], ['请'])
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await show(page)
     await expect(page.getByTestId('sound-clue')).toContainText('情')
     await later(page)
@@ -110,11 +110,11 @@ for (const how of ['by link', 'by reload'] as const) {
 
   test(`revealed 请 lesson, left ${how}, is assisted the next time`, async ({ context, page }) => {
     await start(context, page, [], ['请'])
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await show(page)
     await later(page)
     await leave(page, how)
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await show(page)
     await expect(page.getByText('You saw this reading recently. This word stays in practice.')).toBeVisible()
   })
@@ -177,7 +177,7 @@ for (const how of ['by link', 'by reload'] as const) {
   test(`a placement question, left ${how}, records its word again and stays unaided`, async ({ context, page }) => {
     await start(context, page, [])
     const word = await quickCheck(page)
-    const display = await displayOf(page, word)
+    const display = await displayOf(word)
     await later(page)
     await leave(page, how)
     expect(await stamped(page, new RegExp(`^p:\\d+:w:${word}\\|`))).toBe(LATER)
@@ -251,7 +251,7 @@ test('a revealed 银行 card paused on Home for 35 minutes is graded unaided', a
 
 test('a revealed 请 lesson paused on Home for 35 minutes is graded unaided', async ({ context, page }) => {
   await start(context, page, [], ['请'])
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await show(page)
   await pause(page)
   await page.getByRole('button', { name: /^Got it/ }).click()
@@ -287,7 +287,7 @@ for (const how of ['by link', 'by reload'] as const) {
     await page.getByTestId('skip-word').click()
     await expect(page.getByTestId('skip-word')).toHaveText('Restore')
     await go(page, '#/')
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     await expect(page.getByTestId('introduction-card')).toContainText('亚')
     await later(page)
     await leave(page, how)

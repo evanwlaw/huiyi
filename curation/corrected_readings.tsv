@@ -1,0 +1,17 @@
+# Taught readings that were corrected after learners could have saved progress
+# under the old one. Read by pipeline/mvp.py, which adds the old readings to
+# the word in lesson_words.json; edit by hand. The app then counts progress
+# saved under the old reading as progress on the corrected one
+# (docs/learning-design.md, "Corrected readings"). Add a row whenever a word's
+# taught reading changes because the old one was wrong or less usual.
+# Never for a word with two real readings: 行 xing2 "OK" and 行 hang2 "row" are
+# different things to know, and the build refuses to join them.
+# When a word is corrected again, point its earlier rows at the newest reading.
+#   word        the simplified word
+#   old_pinyin  the reading the app taught before, tone numbers
+#   pinyin      the reading it teaches now, as in words.json
+#   source      where the old reading was taught, and why it changed
+word	old_pinyin	pinyin	source
+老婆	lao3 po2	lao3 po5	Taught until 0e034f5; corrected in 3b32ead from the mainland light-tone list, see pronunciations.tsv
+打算	da3 suan4	da3 suan5	Taught until 0e034f5; corrected in 3b32ead from the mainland light-tone list, see pronunciations.tsv
+队伍	dui4 wu3	dui4 wu5	Taught until 0e034f5; corrected in 3b32ead from the mainland light-tone list, see pronunciations.tsv

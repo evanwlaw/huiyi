@@ -1,6 +1,7 @@
 // "Words you know by ear" in the ordinary app (no preview pack): marking them,
 // and seeing them as the way into a character. Real characters and data.
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { doubleTap, holdPress, pressAndSettle, settle, twoTaps } from './heard.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
 import { GROUPS, mark, onlyLessons, row } from './familiar.ts'
 import { clearCues, cueKeys, KEY, savedEvents } from './saved.ts'
@@ -43,7 +44,7 @@ test('Home leads to the groups; one press answers, another corrects, and the ans
   await expect(page.getByTestId('familiar-word')).toHaveCount(4)
   await expect(row(page, '没有')).toContainText("don't have; there isn't")
   await expect(row(page, '没有').locator('rt')).toHaveText(['méi', 'yǒu'])
-  await page.waitForTimeout(700) // longer than the double-tap pause
+  await settle(page)
 
   await row(page, '有钱').getByRole('button', { name: 'I use it', exact: true }).click()
   await expect(row(page, '有钱')).toContainText('Saved · I use it')
@@ -113,7 +114,7 @@ test('A marked 学校 and 学生: the 学 entry is unchanged, and the 学校 les
   await expect(related).toContainText('学生')
 
   await page.goto('/#/')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(card(page).locator('.word-ruby')).toHaveAttribute('data-word', '学校')
   await expect(familiar(page)).toHaveCount(0)
   expect(await card(page).textContent()).not.toContain('学生')
@@ -139,7 +140,7 @@ test('B marked nothing: today’s lessons, events, order and due dates; marking 
     if (who === 'A') await mark(page, '学', { 学校: 'use', 学生: 'use' })
     await later(page, NOW + 40 * MINUTE)
     await page.goto('/#/')
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     const order: string[] = []
     for (let step = 0; step < 6 && await card(page).count(); step++) {
       const word = (await card(page).locator('.word-ruby').getAttribute('data-word'))!
@@ -207,13 +208,6 @@ for (const language of ['en', 'zh', 'zh-pinyin']) {
   })
 }
 
-// Longer than careful.ts's double-tap pause: a press a learner means.
-const settle = (page: Page) => page.waitForTimeout(700)
-const box = async (target: Locator) => (await target.boundingBox())!
-const centre = async (target: Locator) => {
-  const at = await box(target)
-  return [at.x + at.width / 2, at.y + at.height / 2] as const
-}
 const answerButtons = (page: Page, word: string) => row(page, word).locator('button[data-answer]')
 
 // A mouse and a fine pointer, so the number keys are shown, as on a desktop.
@@ -225,6 +219,7 @@ test.describe('with a mouse', () => {
       await page.setViewportSize({ width, height: 1000 })
       await start(context, page)
       await page.goto('/#/familiar?group=10')
+      await expect(row(page, '学生')).toBeVisible() // only then does its pause for a second tap begin
       await settle(page)
       for (const [word, other] of [['学生', '学校'], ['大学', '学生'], ['同学', '大学']]) {
         await row(page, other).focus()
@@ -240,10 +235,7 @@ test.describe('with a mouse', () => {
         await row(page, '学校').focus()
         const button = row(page, '学生').getByRole('button', { name: label, exact: true })
         await button.scrollIntoViewIfNeeded()
-        await page.mouse.move(...await centre(button))
-        await page.mouse.down()
-        await page.waitForTimeout(80)
-        await page.mouse.up()
+        await holdPress(page, button)
         await expect(row(page, '学生')).toContainText('Saved · ' + label)
       }
     })
@@ -251,16 +243,14 @@ test.describe('with a mouse', () => {
 })
 
 test('the second tap of a double tap into a group, or from Home, marks nothing', async ({ context, page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setViewportSize({ width: 320, height: 1000 })
   await start(context, page)
   // The offer first: it goes once anything is marked.
   for (const [from, link, word] of [['/#/', 'Mark words', '没有'], ['/#/familiar', 'Next group', '别人']]) {
     await page.goto(from)
     await settle(page)
-    await page.getByRole('link', { name: link }).click()
     const button = row(page, word).getByRole('button', { name: 'I use it', exact: true })
-    await button.click() // the second tap, landing on an answer
-    await settle(page)
+    await doubleTap(page, page.getByRole('link', { name: link }), button)
     await expect(row(page, word)).toContainText('Optional · unanswered')
     await button.click()
     await expect(row(page, word)).toContainText('Saved · I use it')
@@ -284,12 +274,9 @@ test('the last group ends with Done, and a double tap on it does nothing on the 
   await page.reload()
   await expect(page.getByRole('link', { name: 'Next group' })).toHaveCount(0)
   await settle(page)
-  await page.getByRole('link', { name: 'Done' }).click()
-  await expect(page).toHaveURL(/#\/known$/)
   const change = page.getByRole('link', { name: 'Add or change answers' })
-  await change.click() // the second tap, landing on a link of the list
+  await doubleTap(page, page.getByRole('link', { name: 'Done' }), change)
   await expect(page).toHaveURL(/#\/known$/)
-  await settle(page)
   await change.click()
   await expect(page).toHaveURL(/#\/familiar$/)
 })
@@ -301,6 +288,7 @@ test('A and D change group with WASD and single-key shortcuts off, as on a card'
   })
   await start(context, page)
   await page.goto('/#/familiar')
+  await expect(page.getByText(`1 of ${GROUPS.length} groups`)).toBeVisible()
   await page.keyboard.press('d')
   await expect(page.getByText(`2 of ${GROUPS.length} groups`)).toBeVisible()
   await page.keyboard.press('a')
@@ -310,15 +298,15 @@ test('A and D change group with WASD and single-key shortcuts off, as on a card'
 test('a second Undo tapped at once does nothing, on the marking page and in a word entry', async ({ context, page }) => {
   await start(context, page)
   await page.goto('/#/familiar?group=10')
+  await expect(page.getByTestId('familiar-word').first()).toBeVisible()
   await settle(page)
   const word = row(page, '学校')
   await word.getByRole('button', { name: 'I use it', exact: true }).click()
   const undo = word.getByRole('button', { name: 'Undo last change' })
-  await undo.click()
-  await expect(word).toContainText('Optional · unanswered')
-  await page.waitForTimeout(200)
-  await undo.click()
-  await settle(page)
+  await twoTaps(page, async () => {
+    await undo.click()
+    await expect(word).toContainText('Optional · unanswered')
+  }, () => undo.click())
   await expect(word).toContainText('Optional · unanswered')
   await undo.click() // a deliberate press still undoes the undo
   await expect(word).toContainText('Saved · I use it')
@@ -327,11 +315,10 @@ test('a second Undo tapped at once does nothing, on the marking page and in a wo
   const sense = page.getByTestId('familiarity-sense')
   await sense.locator('summary').click()
   await sense.getByRole('button', { name: 'I use it', exact: true }).click()
-  await sense.getByRole('button', { name: 'Undo last change' }).click()
-  await expect(sense.locator('summary')).toContainText('Optional · unanswered')
-  await page.waitForTimeout(200)
-  await sense.getByRole('button', { name: 'Undo last change' }).click()
-  await settle(page)
+  await twoTaps(page, async () => {
+    await sense.getByRole('button', { name: 'Undo last change' }).click()
+    await expect(sense.locator('summary')).toContainText('Optional · unanswered')
+  }, () => sense.getByRole('button', { name: 'Undo last change' }).click())
   await expect(sense.locator('summary')).toContainText('Optional · unanswered')
 })
 
@@ -342,6 +329,7 @@ for (const surface of ['lesson', 'review', 'introduction'] as const) {
     await start(context, page, ['学校'], surface === 'review' ? [review] : [])
     await mark(page, '学', { 大学: 'use', 同学: 'use' })
     await page.goto('/#/familiar?group=5')
+    await expect(page.getByTestId('familiar-word').first()).toBeVisible()
     await settle(page)
     await row(page, '上学').getByRole('button', { name: 'I use it', exact: true }).click()
     await expect(row(page, '上学')).toContainText('Saved · I use it')
@@ -355,20 +343,20 @@ for (const surface of ['lesson', 'review', 'introduction'] as const) {
     await context.route('**/spoken_senses.json', route => isFailing ? route.fulfill({ status: 500 }) : route.fallback())
     await clearCues(page)
     await page.reload()
-    await page.locator(surface === 'review' ? '.review-action' : '.cta').click()
+    await pressAndSettle(page.locator(surface === 'review' ? '.review-action' : '.cta'))
     if (surface !== 'introduction') await show(page)
     const last = surface === 'introduction' ? page.getByRole('button', { name: 'Continue', exact: true })
       : page.getByRole('button', { name: /^Got it/ })
     await expect(last).toBeVisible()
     await expect(familiar(page)).toHaveCount(0)
-    const before = await box(last)
+    const before = await last.boundingBox()
 
     isFailing = false
     const arrived = page.waitForResponse(response => response.url().endsWith('spoken_senses.json') && response.ok())
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await arrived
     await settle(page)
-    expect(await box(last)).toEqual(before)
+    expect(await last.boundingBox()).toEqual(before)
     await expect(familiar(page)).toHaveCount(0)
     expect((await cueKeys(page)).filter(key => /同学|上学/.test(key)), 'only shown pinyin is recorded').toEqual([])
   })
@@ -385,6 +373,7 @@ for (const surface of ['list of marked words', 'lesson examples, reloaded', 'les
     await start(context, page, ['学校'], [review])
     if (isList) {
       await page.goto('/#/familiar?group=5')
+      await expect(page.getByTestId('familiar-word').first()).toBeVisible()
       await settle(page)
       await row(page, '上学').getByRole('button', { name: 'I use it', exact: true }).click()
       await expect(row(page, '上学')).toContainText('Saved · I use it')
@@ -394,7 +383,7 @@ for (const surface of ['list of marked words', 'lesson examples, reloaded', 'les
       await page.goto('/#/known')
       await expect(page.getByTestId('known-words')).toContainText('上学')
     } else {
-      await page.locator('.cta').click()
+      await pressAndSettle(page.locator('.cta'))
       await show(page)
       await expect(card(page).getByRole('button', { name: '校长', exact: true })).toBeVisible()
     }
@@ -471,16 +460,12 @@ test('a double tap into or out of the list does nothing more', async ({ context,
   await start(context, page)
   await mark(page, '学', { 学校: 'use' })
   await settle(page)
-  await homeRow(page).click()
-  await page.getByTestId('known-use').getByRole('link').click() // the second tap, landing on a word
+  await doubleTap(page, homeRow(page), page.getByTestId('known-use').getByRole('link'))
   await expect(page).toHaveURL(/#\/known$/)
-  await settle(page)
-  await page.locator('.back-link').click()
-  await page.locator('.cta').click() // the second tap, landing on Start practice
+  await doubleTap(page, page.locator('.back-link'), page.locator('.cta'))
   await expect(page.locator('article.card')).toHaveCount(0)
   await expect(page).toHaveURL(/#\/$/)
-  await settle(page)
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await expect(page.locator('article.card')).toBeVisible()
 })
 
@@ -493,10 +478,7 @@ test.describe('with a mouse, into the list', () => {
     const press = async (target: Locator, address: RegExp) => {
       await settle(page)
       await target.scrollIntoViewIfNeeded()
-      await page.mouse.move(...await centre(target))
-      await page.mouse.down()
-      await page.waitForTimeout(80)
-      await page.mouse.up()
+      await holdPress(page, target)
       await expect(page).toHaveURL(address)
     }
     await press(offer(page), /#\/familiar$/)

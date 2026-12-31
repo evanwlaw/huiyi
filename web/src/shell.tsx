@@ -5,6 +5,7 @@
 // The same navigation serves as the mobile menu and the persistent rail.
 
 import { composing } from './keys.ts'
+import { FeedbackButton } from './feedback/feedback.tsx'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { BrandText, useText } from './i18n.tsx'
 import { Icon, type IconName } from './icons.tsx'
@@ -277,6 +278,7 @@ function SiteFooter() {
         {INFORMATION.map(({ page, label }) => (
           <a key={page} href={href({ page })}><DestinationLabel label={label} /></a>
         ))}
+        <FeedbackButton />
       </div>
     </footer>
   )

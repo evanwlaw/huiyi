@@ -19,6 +19,7 @@
     "learners": "node scripts/learners.ts",
     "phones": "node scripts/phones.ts",
     "skips": "node scripts/skips.ts",
+    "check-site": "node scripts/check-site.ts",
     "ui-pinyin": "node scripts/ui-pinyin.ts"
   },
   "dependencies": {

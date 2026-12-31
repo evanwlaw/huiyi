@@ -42,6 +42,7 @@ export interface LessonWord {
   entries: Entry[]
   context?: string // unpronounced example disambiguating the target sense
   alternatives?: string[] // same-sense pronunciations, display only
+  former_readings?: string[] // taught before a correction: saved progress may name them (curriculum.ts)
 }
 
 /** How close a reading is to its sound component's (pipeline/families.py). */
@@ -86,6 +87,7 @@ export interface AppData {
   taughtReadings: ReadonlySet<string>
   words: Map<string, LessonWord>
   characters: Map<string, LessonCharacter>
+  corrected: ReadonlyMap<string, ReadonlyMap<string, string>> // word -> a reading it was taught with before -> the one taught now
 }
 
 /** The raw files in; the app's indexed data out. */
@@ -99,6 +101,7 @@ export function indexData(lessons: Lesson[], words: LessonWord[], characters: Le
     )),
     words: new Map(words.map((word) => [word.simplified, word])),
     characters: new Map(characters.map((record) => [record.simplified, record])),
+    corrected: new Map(words.flatMap((word) => (word.former_readings?.length ? [[word.simplified, new Map(word.former_readings.map((old) => [old, word.pinyin]))]] : []))),
   }
 }
 

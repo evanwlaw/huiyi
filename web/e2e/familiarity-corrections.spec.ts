@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 import { legacyEvents, type ProgressEvent } from '../src/model/events.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
 import { failSaves, KEY, savedEvents } from './saved.ts'
@@ -106,7 +107,7 @@ for (const input of ['pointer', 'touch'] as const) {
             const before = await savedEvents(page)
             expect(before).toHaveLength(placed.length)
             const beforeDates = dates(before)
-            await page.locator('.cta').click()
+            await pressAndSettle(page.locator('.cta'))
             const card = page.getByTestId('lesson-card')
             await expect(card.locator('[data-word="尴尬"]')).toBeVisible()
             const sense = card.getByTestId('familiarity-sense')
@@ -325,7 +326,7 @@ for (const scenario of ['no import', 'reports', 'reports at expiry', 'mixed', 'n
       // The 的 entry stayed on screen until minute 20, so its wait ends at minute 50.
       await context.clock.setFixedTime(NOW + (scenario === 'reports' ? 29 : 50) * 60_000)
     }
-    await page.locator('.cta').click()
+    await pressAndSettle(page.locator('.cta'))
     const card = page.getByTestId('lesson-card')
     await expect(card.locator('[data-word="的"]')).toBeVisible()
     await card.getByRole('button', { name: 'Show answer', exact: true }).click()

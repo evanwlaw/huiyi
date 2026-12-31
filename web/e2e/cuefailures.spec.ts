@@ -3,6 +3,7 @@
 // the review is either held (no grade invented) or graded as assisted: the card
 // keeps step 1, due on day 3, never step 2 on day 11.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
 import { cueKeys, savedEvents } from './saved.ts'
 
@@ -36,7 +37,7 @@ async function start(context: BrowserContext, event: object = seed): Promise<Pag
   return page
 }
 
-const review = (page: Page) => page.locator('.review-action').click()
+const review = (page: Page) => pressAndSettle(page.locator('.review-action'))
 const show = (page: Page) => page.getByRole('button', { name: 'Show answer', exact: true }).click()
 const got = (page: Page) => page.getByRole('button', { name: /^Got it/ }).click()
 const retries = async (page: Page) => (await savedEvents(page)).filter(event => event.word === '尴尬' && event.first === false)

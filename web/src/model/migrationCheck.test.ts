@@ -35,13 +35,13 @@ describe('checking a migrated v1 log against the app today', () => {
   })
 
   it('fails on a difference no rejected time explains, even when other times were rejected', async () => {
-    // A lesson recorded twice by two tabs, the second failed: today's app keeps the first due date.
+    // A lesson recorded twice by two tabs, the second failed: today's app counts two lessons, the replay one.
     const twice: LearnerEvent[] = [lessonEvent(7, 'read_correct'), lessonEvent(7, 'not_yet', at(0.01))]
     const clock = [readEvent('不是', 'got', at(365), true), readEvent('他', 'got', at(1), true)]
     for (const log of [twice, [...twice, ...clock]]) {
       const report = await checkMigration(log, DATA)
       expect(report.passed).toBe(false)
-      expect(report.problems.join()).toContain('read|不|bu4')
+      expect(report.problems.join()).toContain('lessonsByDay')
     }
   })
 

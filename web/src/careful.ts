@@ -47,6 +47,23 @@ export function ignorePointerBriefly() {
   setTimeout(() => window.removeEventListener('click', ignore, true), PAUSE_MS)
 }
 
+let wasPressed = false
+let forget: number | undefined
+if (typeof window !== 'undefined') {
+  window.addEventListener('click', (event) => {
+    if (event.detail === 0) return
+    wasPressed = true
+    window.clearTimeout(forget)
+    forget = window.setTimeout(() => { wasPressed = false }, PAUSE_MS)
+  }, true)
+  window.addEventListener('keydown', () => { wasPressed = false }, true)
+}
+
+/** As ignorePointerBriefly, for a change that a mouse or touch press may have caused or not: does nothing after a key. */
+export function ignoreSecondTap() {
+  if (wasPressed) ignorePointerBriefly()
+}
+
 /** What a part of the page shows in; a ref for that part, which takes the focus when it shows something else. */
 export function useFocusOnChange<Element extends HTMLElement>(shown: unknown) {
   const part = useRef<Element>(null)

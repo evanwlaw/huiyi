@@ -1,8 +1,10 @@
 // Pronunciation cues must cross tabs and reloads, and each attempt freezes its own help.
 // A due 尴尬 reading is seeded 4 days after a first success (due on day 3), then helped or not.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { onlyLessons } from './familiar.ts'
+import { pressAndSettle } from './heard.ts'
 import { replay, type LearnerEvent } from '../src/model/learner.ts'
-import { savedEvents } from './saved.ts'
+import { cueKeys, savedEvents } from './saved.ts'
 
 const DAY = 864e5
 const MINUTE = 6e4
@@ -10,20 +12,20 @@ const now = Date.UTC(2026, 11, 20, 12)
 const seed = { kind: 'review', card: 'read', word: '尴尬', pinyin: 'gan1 ga4', answer: 'got', first: true, at: new Date(now - 4 * DAY).toISOString() }
 const KEY = '尴尬|gan1 ga4'
 
-async function start(context: BrowserContext): Promise<Page> {
+async function start(context: BrowserContext, log: object[] = [seed]): Promise<Page> {
   await context.clock.setFixedTime(now)
-  await context.addInitScript(([event]) => {
+  await context.addInitScript(log => {
     if (localStorage.getItem('test.seeded')) return
     localStorage.setItem('test.seeded', '1')
-    localStorage.setItem('huiyi.events.v1', JSON.stringify([event]))
-  }, [seed])
+    localStorage.setItem('huiyi.events.v1', JSON.stringify(log))
+  }, log)
   const page = await context.newPage()
   await page.goto('/')
-  await expect(page.locator('.review-action')).toBeEnabled()
+  await expect(page.locator(log.length ? '.review-action' : '.cta')).toBeEnabled()
   return page
 }
 
-const review = (page: Page) => page.locator('.review-action').click()
+const review = (page: Page) => pressAndSettle(page.locator('.review-action'))
 const show = (page: Page) => page.getByRole('button', { name: 'Show answer', exact: true }).click()
 const got = (page: Page) => page.getByRole('button', { name: /^Got it/ }).click()
 const retries = async (page: Page) => (await savedEvents(page)).filter(event => event.word === '尴尬' && event.first === false)
@@ -159,6 +161,32 @@ test('a reset in the writing tab clears previews made in another tab', async ({ 
   await expect.poll(async () => (await savedEvents(writer)).length).toBe(0)
   await expect.poll(() => cues(other)).toBe(0)
 })
+
+for (const isReset of [true, false]) {
+  test(isReset ? 'what a tab closed during a reset leaves behind does not count: the new learner’s answer is unaided' : 'without the reset, the same look makes the same answer assisted', async ({ context }) => {
+    await onlyLessons(context, ['不'])
+    const page = await start(context, [])
+    await page.evaluate(() => { location.hash = '#/word/不' })
+    await expect.poll(() => cueKeys(page)).toContain('w:不|bu4')
+    await page.evaluate(() => { location.hash = '#/' })
+    if (isReset) {
+      const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([name]) => name.startsWith('huiyi.cue.')))
+      const old = await kept()
+      page.on('dialog', dialog => dialog.accept())
+      await page.getByRole('button', { name: 'Reset progress' }).click()
+      await expect.poll(kept).toEqual([])
+      await page.evaluate(entries => entries.forEach(([name, time]) => localStorage.setItem(name, time)), old) // as if closed before they went
+      expect(old.map(([name]) => name).join()).toContain('w:不|bu4')
+    }
+    await page.reload()
+    await pressAndSettle(page.locator('.cta'))
+    await show(page)
+    await expect(page.getByText('You saw this reading recently.', { exact: false })).toHaveCount(isReset ? 0 : 1)
+    await page.getByRole('button', { name: isReset ? /^Got it/ : 'Continue', exact: !isReset }).click()
+    await expect.poll(async () => (await savedEvents(page)).filter(event => event.kind === 'lesson').map(({ recognition, primed }) => [recognition, primed]))
+      .toEqual([isReset ? ['read_correct', undefined] : ['not_yet', true]])
+  })
+}
 
 test('blocked local storage keeps this tab’s cue and never invents an unaided answer', async ({ context }) => {
   await context.addInitScript(() => {

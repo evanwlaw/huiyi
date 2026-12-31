@@ -2,9 +2,17 @@ import { recentExposure } from '../src/model/exposure.ts'
 import { previewedAnswer } from '../src/model/session.ts'
 import { clearPreviews, includePreviews, rememberPreviews } from '../src/previewExposure.ts'
 import { expect, test, type Page } from '@playwright/test'
+import { pressAndSettle, settle } from './heard.ts'
 import { clearCues, cueKeys, KEY, savedEvents } from './saved.ts'
 import { loadData } from '../scripts/data.ts'
 import { wordsByReading } from '../src/model/lookup.ts'
+
+/** Added as a script may under the app's security headers, which refuse a <style> element. */
+const addStyles = (page: Page, css: string) => page.evaluate((css) => {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(css)
+  document.adoptedStyleSheets.push(sheet)
+}, css)
 
 const now = Date.UTC(2026, 11, 20)
 const at = new Date(now - 90_000_000).toISOString()
@@ -37,7 +45,7 @@ test('restoring a just-previewed 的 cannot earn independent lesson credit', asy
   await page.getByRole('button', { name: 'Restore 的' }).click()
   await expect(page.locator('.skipped-words li')).toHaveCount(0)
   await page.locator('.back-link').click()
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   const card = page.getByTestId('lesson-card')
   await card.locator('.primary').click()
   await expect(card.locator('.good')).toHaveCount(0)
@@ -84,14 +92,14 @@ for (const choice of [true, false]) {
     await page.clock.setFixedTime(now + 30 * 60_000)
     await page.reload()
     await expect(review).toBeEnabled()
-    await review.click()
+    await pressAndSettle(review)
     await expect(page.getByTestId(type + '-card')).toBeVisible()
   })
 
   for (const before of [true, false]) {
     test(type + ' freezes assistance when answered, lookup ' + (before ? 'before' : 'after'), async ({ page }) => {
       await open(page, events)
-      await page.locator('.review-action').click()
+      await pressAndSettle(page.locator('.review-action'))
       const card = page.getByTestId(type + '-card')
       const respond = () => choice ? card.getByRole('button', { name: '他', exact: true }).click() : card.locator('.primary').click()
       await expect(card).toBeVisible()
@@ -99,7 +107,8 @@ for (const choice of [true, false]) {
       const question = await card.innerText()
       await preview(page, topic)
       await page.getByTestId('resume-session').click()
-      await expect(card).toHaveText(question, { useInnerText: true })
+      await expect(card).toHaveText(question, { useInnerText: true }) // at once: a right choice moves on by itself
+      await settle(page)
       if (before) await respond()
       if (!choice) await card.locator('.good').click()
       await expect(page.getByTestId('progress')).toBeVisible()
@@ -118,7 +127,7 @@ test('pronunciation by itself leaves the meaning review eligible', async ({ page
   await open(page, vocabulary)
   await preview(page, 'readingsIntroduced')
   await page.locator('.back-link').click()
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(page.getByTestId('meaning-card')).toBeVisible()
 })
 
@@ -132,7 +141,7 @@ for (const edge of ['padding', 'boundary']) {
     await clearCues(page)
     await page.reload()
     await expect(page.locator('#skipped-count')).toHaveText('1')
-    await page.addStyleTag({ content: '.skipped-words { margin-top: 900px; margin-bottom: 900px; }' })
+    await addStyles(page, '.skipped-words { margin-top: 900px; margin-bottom: 900px; }')
     await page.locator('#skipped').click()
     const rt = page.locator('.skipped-words rt')
     await expect(rt).toHaveText('de')
@@ -156,7 +165,7 @@ for (const edge of ['padding', 'boundary']) {
 
 test('a settled search result with only its pronunciation visible cannot delay meaning', async ({ page }) => {
   await open(page, vocabulary, '#/search')
-  await page.addStyleTag({ content: '.results .result-meaning { transform: translateY(100vh) }' })
+  await addStyles(page, '.results .result-meaning { transform: translateY(100vh) }')
   await page.getByRole('searchbox').fill('他')
   const row = page.locator('.results li[data-word="他"]')
   await expect(row.locator('.pinyin')).toBeInViewport()
@@ -170,10 +179,10 @@ test('a settled search result with only its pronunciation visible cannot delay m
 
 test('a meaning miss after help still records the lapse', async ({ page }) => {
   await open(page, vocabulary)
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(page.getByTestId('meaning-card')).toBeVisible()
   await preview(page, 'newVocabulary')
-  await page.getByTestId('resume-session').click()
+  await pressAndSettle(page.getByTestId('resume-session'))
   const card = page.getByTestId('meaning-card')
   await card.locator('.primary').click()
   await card.getByRole('button', { name: 'Missed' }).click()
@@ -184,7 +193,7 @@ test('the lesson example mini entry also avoids fā for 头发', async ({ page }
   const lesson = loadData().lessons.find(l => l.say_it_in.some(group => group.words.includes('头发')))
   await page.route('**/lessons.json', route => route.fulfill({ json: [lesson] }))
   await page.goto('/')
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await page.getByTestId('lesson-card').locator('.primary').click()
   await page.getByRole('button', { name: '头发', exact: true }).click()
   await expect(page.locator('.mini-characters')).toContainText('发')

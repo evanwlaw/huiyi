@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 import { clearCues, cueKeys, savedEvents } from './saved.ts'
 
 // One entry for a single character, whichever address leads to it
@@ -201,7 +202,7 @@ test('an entry records the answers on screen', async ({ page }) => {
 
 test('a paused question shows its answer nowhere until an entry is opened, then is assisted', async ({ page }) => {
   await open(page, '', { 'huiyi.events.v1': JSON.stringify([xing]), 'huiyi.language': 'zh-pinyin' })
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await expect(page.locator('.read-card .word-ruby')).toHaveAttribute('data-word', '行')
   await go(page, '#/word/行国')
   await expect(page.locator('.lookalikes a')).toHaveCount(2)
@@ -209,7 +210,7 @@ test('a paused question shows its answer nowhere until an entry is opened, then 
   expect(html).not.toMatch(/xíng|xing2|háng|hang2/)
   await go(page, '#/character/行?as=hang2')
   await expect(lead(page)).toHaveText('háng')
-  await page.getByTestId('resume-session').click()
+  await pressAndSettle(page.getByTestId('resume-session'))
   await page.locator('.choice.primary').click()
   await page.locator('.good').click()
   await expect.poll(async () => (await savedEvents(page)).find((event) => event.kind === 'review')).toMatchObject({ word: '行', primed: true })
@@ -217,11 +218,11 @@ test('a paused question shows its answer nowhere until an entry is opened, then 
 
 test('credit fixed at the reveal survives a later look at the entry', async ({ page }) => {
   await open(page, '', { 'huiyi.events.v1': JSON.stringify([xing]) })
-  await page.locator('.review-action').click()
+  await pressAndSettle(page.locator('.review-action'))
   await page.locator('.choice.primary').click()
   await go(page, '#/character/行?as=hang2')
   await expect(lead(page)).toHaveText('háng')
-  await page.getByTestId('resume-session').click()
+  await pressAndSettle(page.getByTestId('resume-session'))
   await page.locator('.good').click()
   await expect.poll(async () => (await savedEvents(page)).some((event) => event.kind === 'review')).toBe(true)
   expect((await savedEvents(page)).find((event) => event.kind === 'review')!.primed).not.toBe(true)

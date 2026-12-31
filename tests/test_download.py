@@ -501,6 +501,17 @@ def small_minimums(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("HSK_WORDS", "HSK_CHARACTERS", "SHIBERU_SIMPLIFIED", "SHIBERU_TRADITIONAL"):
         small = dataclasses.replace(getattr(download, name), min_entries=1)
         monkeypatch.setattr(download, name, small)
+    monkeypatch.setattr(download, "AUDIO_MIN_FILES", {"64k/hsk": 2, "64k/syllabs": 4})
+    monkeypatch.setattr(download, "fetch_commit", lambda *_: fake_recordings(_[-1]))
+
+
+def fake_recordings(folder: Path, readme: str = "* Audio-CMN (CCBYSA-4.0, 2015), Chen Wang, Yue Tan", syllables: str = "xing2 hang2 chang2 zhang3") -> None:
+    """audio-cmn in small: words named by spelling, syllables by pinyin."""
+    for part, names in {"64k/hsk": "行 长", "64k/syllabs": syllables}.items():
+        (folder / part).mkdir(parents=True)
+        for name in names.split():
+            (folder / part / f"cmn-{name}.mp3").write_bytes(name.encode("utf-8"))
+    (folder / "README.md").write_text(readme, "utf-8")
 
 
 def fake_fetch(url: str) -> bytes:
@@ -792,7 +803,19 @@ def test_main_writes_files_and_manifest(
         "shiberu-traditional",
         "unihan-readings",
         "shenyin-1985",
+        "audio-cmn",
     }
+    assert (manifest["audio-cmn"]["commit"], manifest["audio-cmn"]["recordings"]) == (download.AUDIO_COMMIT, {"64k/hsk": 2, "64k/syllabs": 4})
+
+
+@pytest.mark.parametrize("change", [{"readme": "CC-by-nc"}, {"syllables": "xing2 hang2 chang2"}, {"syllables": "xing2 xing3 chang2 zhang3"}])
+def test_recordings_with_another_license_or_missing_files_are_not_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, small_minimums: None, change: dict[str, str]
+) -> None:
+    monkeypatch.setattr(download, "fetch_commit", lambda *_: fake_recordings(_[-1], **change))
+    with pytest.raises(ValueError):
+        download.download_audio(tmp_path, force=False, now="t")
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_main_returns_1_when_cedict_missing(

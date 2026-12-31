@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
+import { pressAndSettle } from './heard.ts'
 
 import { cardKey, replay, type LearnerEvent } from '../src/model/learner.ts'
 import { failSaves, KEY, savedEvents } from './saved.ts'
@@ -212,7 +213,7 @@ test('a lesson keeps the control out of the question and shows the dictionary re
   await dictionary.getByRole('button', { name: 'I understand it', exact: true }).click()
   await expect(dictionary.locator('summary')).toContainText('Saved')
   await home(page)
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   const card = page.getByTestId('lesson-card')
   await expect(card).toBeVisible()
   await expect(card.getByTestId('familiarity-sense')).toHaveCount(0)
@@ -344,11 +345,11 @@ test('the orphaned report downloads separately and discarding it keeps the curre
   await page.reload()
   const report = page.getByTestId('report-recovery')
   await expect(report.getByText(/reset or replaced/)).toBeVisible()
-  await page.locator('.cta').click()
+  await pressAndSettle(page.locator('.cta'))
   await failSaves(page, true)
   await page.getByRole('button', { name: 'Not yet', exact: true }).click()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await page.locator('.session-end').click()
+  await pressAndSettle(page.locator('.session-end'))
   await expect(page.getByText(/could not be saved/)).toBeVisible()
   const grade = await download(page)
   expect(grade.events[0].kind).toBe('lesson')
