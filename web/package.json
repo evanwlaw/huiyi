@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:site": "VITE_FEEDBACK_URL=/api/feedback npm run build",
+    "try-site": "rm -rf dist-test && cp -R dist dist-test && node -e \"const fs=require('fs'),f='dist-test/_headers';fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace('/*\\n','/*\\n  X-Robots-Tag: noindex\\n'))\" && npx wrangler@4 deploy --env test",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",

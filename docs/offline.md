@@ -117,7 +117,8 @@ version that is not the one in `dist`. It exits 1 if anything is wrong.
 
 Clips are not on that list, because a device keeps only those it has played.
 The check asks for every clip named in `audio/manifest.json` and compares its
-size with `dist`, then downloads and compares 20 of them. It prints how many it
+size with `dist` if the host states it, then downloads and compares 20 of them.
+Cloudflare does not state it, so there only `--every-clip` finds a cut-off clip. It prints how many it
 found and compared. `--every-clip` at the end of the command downloads all of
 them, about 48 MB.
 
