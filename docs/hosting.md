@@ -46,6 +46,8 @@ These are not in the repository:
   ([list](offline.md#what-the-host-must-do));
 - **Always Use HTTPS**, on. Without it the site also opens at a plain `http://`
   address, where it cannot work offline and keeps separate progress;
+- **Continuous script monitoring**, off (Security → Settings). When on, some
+  visitors' browsers send reports about the page's files to Cloudflare;
 - the rate rule for feedback ([values](feedback.md#the-receiver));
 - the secret `ALERT_TO`, the address the daily email goes to. It must be
   verified under Email Routing. Set it with

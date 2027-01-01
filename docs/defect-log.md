@@ -6,9 +6,9 @@ What has gone wrong while building HUIYI, why it was not caught sooner, and whet
 
 Updated on 2026-12-31 during Wave 7, covering 2026-12-19 to 2026-12-31.
 
-- **115 defects recorded.** 111 are fixed and 4 are open. 31 were high severity, 41 medium and 43 low. No open defect is high severity.
+- **116 defects recorded.** 112 are fixed and 4 are open. 31 were high severity, 41 medium and 44 low. No open defect is high severity.
 - **102 are product or data defects,** 9 are test defects and 4 are errors in measures or project records.
-- **24 of 115 share one theme:** the app showed an answer without recording it, or recorded one the learner had not seen. It appeared in every build period except the Wave 2 storage work.
+- **24 of 116 share one theme:** the app showed an answer without recording it, or recorded one the learner had not seen. It appeared in every build period except the Wave 2 storage work.
 - **48 were found after the code was committed or the work was handed over,** 63 in review before commit and 4 during the build.
 - **9 came from, or were widened by, an earlier fix:** DEF-003, DEF-013, DEF-033, DEF-034, DEF-036, DEF-037, DEF-046, DEF-058, DEF-074.
 - The app went online on 2026-12-31. Almost all of these were found with synthetic learners, so they show what could go wrong, not harm to real learners.
@@ -80,7 +80,7 @@ Environment failures, such as port clashes between browser suites, are not count
 | Interface | 21 | 0 | 005, 006, 007, 008, 028, 066, 067, 068, 072, 073, 083, 084, 088, 091, 093, 095, 097, 099, 102, 104, 108 |
 | Test reliability | 10 | 1 | 013, 051, 052, 060, 075, 076, 078, 085, 096, 113 |
 | Measurement and records | 8 | 0 | 061, 062, 064, 065, 092, 111, 112, 114 |
-| Integration between parts | 10 | 0 | 016, 050, 077, 087, 090, 094, 105, 109, 110, 115 |
+| Integration between parts | 11 | 0 | 016, 050, 077, 087, 090, 094, 105, 109, 110, 115, 116 |
 | Language data checks | 8 | 3 | 038, 063, 079, 080, 081, 103, 106, 107 |
 
 ### Answer exposure
@@ -317,3 +317,4 @@ Dates are 2026, discovery dates. *Origin* names a session or model only where a 
 | DEF-113 | 12-31 | A new test of the Home line fails in the private preview build, although the app is correct. | Low | Claude, Wave 7 builder | Claude, coordinator’s full run, before commit | That build uses its own word list, which does not have 学校. The builder’s last run covered only some test files in that build. | `86d66c8`: the test skips that build, as five other files do | Test reliability |
 | DEF-114 | 12-31 | The built app leaves out the MIT notice of React, which the license requires in every copy. | Low | Inherited | Claude, coordinator’s license check, after commit | Bundling removes license comments. The credit checks covered data, audio and the font, not code libraries. | `c678acc`: `NOTICES.txt` is made from the libraries in the build, and one without a license stops it | Measurement and records |
 | DEF-115 | 12-31 | Opening `http://learn.projecthui.com` shows the app without a secure connection. It cannot open offline there, and browsers keep its progress apart from the secure address. | Medium | Claude, coordinator’s hosting setup | Claude, coordinator’s check minutes after publishing | The setting is Cloudflare’s, not the app’s, and the hosting guide and `check-site` did not mention it. The test address could not show it. | Always Use HTTPS turned on by the owner, 12-31. The plain address now redirects | Integration between parts |
+| DEF-116 | 12-31 | On some visits to `learn.projecthui.com`, Cloudflare’s script monitoring adds a report-only security header, and the browser then sends reports about the page’s files to `csp-reporting.cloudflare.com`. HUIYI did not ask for it. Nothing is blocked and no cookie is set. | Low | Cloudflare setting, not reviewed in the coordinator’s hosting setup | Claude, coordinator’s check after publishing 0.7.1 | It is added to a sample of visits (1 of 20 in WebKit, 0 of 20 in Chromium), and the 0.7.0 check opened too few. `check-site` does not look for added headers. Whether 0.7.0 had it is unknown | Monitoring turned off by the owner, 12-31. The header then appeared on 0 of 240 visits | Integration between parts |
